@@ -1,4 +1,4 @@
-// js/ui/charts.js — App.ui.chart(el, opts) -> Promise<destroy> (classic script).
+// js/ui/charts.js — App.ui.chart(el, opts) -> Promise<destroy> (ES module).
 // Lazy-loads the local vendored ApexCharts 3.54.1 on first use (no CDN, no network).
 // Series forms: {name, data:[numbers]} with categories[], or {name, data:[{x,y}]},
 // or plain number[] for donut/pie/radialBar. Colors/tooltip/axis port the Recharts
@@ -114,41 +114,14 @@
     catch (e) { hostObserver = null; }
   }
 
-  // Resolve at load time (document.currentScript is null later) and persist it.
-  // charts.js lives in js/ui/, so the vendor file is ../../assets/vendor/apexcharts/.
-  // Resolving against the script URL keeps file:// working from any entry depth.
-  var scriptUrl = (function () {
-    var s = document.currentScript;
-    if (s && s.src) return s.src;
-    var scripts = document.querySelectorAll('script[src$="js/ui/charts.js"]');
-    if (scripts.length) return scripts[scripts.length - 1].src;
-    return null;
-  })();
-  function chartSrc() {
-    if (window.__VA3_APEX_SRC__) return window.__VA3_APEX_SRC__;
-    if (scriptUrl) {
-      return scriptUrl.replace(/\/js\/ui\/charts\.js(\?.*)?$/, '') + '/assets/vendor/apexcharts/apexcharts.min.js';
-    }
-    return 'assets/vendor/apexcharts/apexcharts.min.js';
-  }
   function loadApex() {
     if (window.ApexCharts) return Promise.resolve(window.ApexCharts);
     if (loading) return loading;
-    loading = new Promise(function (resolve, reject) {
-      var el = document.createElement('script');
-      el.src = chartSrc();
-      el.async = true;
-      el.onload = function () {
-        if (window.ApexCharts) resolve(window.ApexCharts);
-        else { loading = null; reject(new Error('ApexCharts loaded but window.ApexCharts is missing')); }
-      };
-      el.onerror = function () {
-        loading = null;
-        el.remove();
-        reject(new Error('Unable to load charts library from ' + el.src));
-      };
-      document.head.appendChild(el);
+    loading = window.App.load('assets/vendor/apexcharts/apexcharts.min.js').then(function () {
+      if (window.ApexCharts) return window.ApexCharts;
+      throw new Error('ApexCharts loaded but window.ApexCharts is missing');
     });
+    loading.catch(function () { loading = null; });
     return loading;
   }
 
@@ -527,7 +500,7 @@
           options.yaxis = { labels: { style: { fontSize: '9px', colors: 'var(--text-300)' }, formatter: o.yFormatter || undefined } };
         }
       }
-      // Strip undefined keys ApexCharts dislikes in some builds (keeps file:// quiet).
+      // Strip undefined keys ApexCharts dislikes in some builds.
       function prune(obj) {
         if (!obj || typeof obj !== 'object') return obj;
         Object.keys(obj).forEach(function (k) {

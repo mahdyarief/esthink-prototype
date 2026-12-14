@@ -41,13 +41,87 @@ App.page('esthink-domainpack', async function (el, ctx) {
   }
   function copyRows(rows) { return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k]; }); return o; }); }
 
+  var FORMAT_RULES = {
+    retail_store: { metric: 'Conversion Rate', threshold: 'Target ≥ 15% · antrean > 8 orang selama 5 mnt' },
+    supermarket: { metric: 'Conversion Rate', threshold: 'Target ≥ 11% · okupansi ≥ 85%' },
+    flagship: { metric: 'Conversion Rate', threshold: 'Target ≥ 18% · antrean > 8 orang selama 5 mnt' },
+    cafe: { metric: 'Bill-to-Visitor Ratio', threshold: 'Target ≥ 0,75 · tunggu rata-rata > 10 mnt' },
+    qsr: { metric: 'Bill-to-Visitor Ratio', threshold: 'Target ≥ 0,80 · tunggu rata-rata > 5 mnt' },
+    restaurant: { metric: 'Bill-to-Visitor Ratio', threshold: 'Target ≥ 0,70 · tunggu rata-rata > 10 mnt' },
+    drive_thru: { metric: 'Bill-to-Visitor Ratio', threshold: 'Target ≥ 0,85 · tunggu kendaraan > 4 selama 5 mnt' }
+  };
+  function previewFormats() {
+    if (D.OUTLET_FORMATS && D.OUTLET_FORMATS.length) return D.OUTLET_FORMATS;
+    return [
+      { id: 'retail_store', label: 'Retail Store' }, { id: 'supermarket', label: 'Supermarket' },
+      { id: 'flagship', label: 'Flagship' }, { id: 'cafe', label: 'Café' },
+      { id: 'qsr', label: 'QSR' }, { id: 'restaurant', label: 'Restaurant' }, { id: 'drive_thru', label: 'Drive-Thru' }
+    ];
+  }
+  function cohortLabel(formatId) {
+    if (typeof D.cohortOf === 'function') return D.cohortOf(formatId);
+    var f = previewFormats().filter(function (x) { return x.id === formatId; })[0];
+    return f ? f.label : formatId;
+  }
+  function siteAlias() {
+    var row = st.terminology.filter(function (r) { return r.canonical === 'Site'; })[0];
+    return row && row.alias ? row.alias : 'Site';
+  }
+  function previewModules() {
+    var retailSite = siteAlias();
+    return [
+      { id: 'retail', name: 'Retail & F&B', navSite: retailSite, reportSite: retailSite,
+        nav: 'Intelligence › Retail & F&B — ' + retailSite, report: 'Laporan Retail & F&B per ' + retailSite,
+        formats: previewFormats().map(function (x) { var r = FORMAT_RULES[x.id] || FORMAT_RULES.retail_store; return { id: x.id, label: x.label, cohort: cohortLabel(x.id), metric: r.metric, threshold: r.threshold }; }) },
+      { id: 'healthcare', name: 'Healthcare', navSite: 'RS/Klinik', reportSite: 'Fasilitas Kesehatan',
+        nav: 'Intelligence › Healthcare — RS/Klinik', report: 'Laporan Healthcare per Fasilitas Kesehatan',
+        formats: [
+          { id: 'rs_a', label: 'RS Tipe A', cohort: 'RS A — rumah sakit besar', metric: 'Bed Occupancy Rate', threshold: 'Ilustrasi: okupansi 70–85% · tunggu IGD > 30 mnt' },
+          { id: 'rs_b', label: 'RS Tipe B', cohort: 'RS B — rumah sakit menengah', metric: 'Bed Occupancy Rate', threshold: 'Ilustrasi: okupansi 65–80% · tunggu poliklinik > 20 mnt' },
+          { id: 'klinik', label: 'Klinik', cohort: 'Klinik — fasilitas rawat jalan', metric: 'Kunjungan per Jam Layanan', threshold: 'Ilustrasi: antrean > 6 pasien selama 10 mnt' }
+        ] },
+      { id: 'manufacturing', name: 'Manufacturing', navSite: 'Plant', reportSite: 'Pabrik',
+        nav: 'Intelligence › Manufacturing — Plant', report: 'Laporan Manufacturing per Pabrik',
+        formats: [
+          { id: 'discrete_plant', label: 'Plant Diskret', cohort: 'Discrete — produksi per unit/barang', metric: 'Throughput per Shift', threshold: 'Ilustrasi: berhenti lini > 10 mnt · antrean barang > 20 unit' },
+          { id: 'process_plant', label: 'Plant Proses', cohort: 'Process — produksi berkelanjutan', metric: 'Utilisasi Kapasitas Proses', threshold: 'Ilustrasi: utilisasi < 60% selama 1 jam · deviasi suhu/tekanan di luar rentang' }
+        ] },
+      { id: 'building', name: 'Building', navSite: 'Gedung', reportSite: 'Gedung',
+        nav: 'Intelligence › Building — Gedung', report: 'Laporan Building per Gedung',
+        formats: [
+          { id: 'mall', label: 'Mal', cohort: 'Mal — gedung komersial ritel', metric: 'Occupancy Rate', threshold: 'Ilustrasi: okupansi ≥ 85% · antrean lobi > 10 orang selama 5 mnt' },
+          { id: 'office', label: 'Kantor', cohort: 'Office — gedung perkantoran', metric: 'Occupancy Rate', threshold: 'Ilustrasi: okupansi ≥ 80% · antrean lift > 8 orang selama 5 mnt' }
+        ] }
+    ];
+  }
+  function curPreviewModule() {
+    var mods = previewModules();
+    return mods.filter(function (m) { return m.id === st.preview.moduleId; })[0] || mods[0];
+  }
+  function curFormat(mod) {
+    var fid = st.preview.formatByModule[mod.id];
+    return mod.formats.filter(function (f) { return f.id === fid; })[0] || mod.formats[0];
+  }
+  function initialPreview() {
+    return {
+      moduleId: 'retail',
+      formatByModule: { retail: previewFormats()[0].id, healthcare: 'rs_a', manufacturing: 'discrete_plant', building: 'mall' },
+      siteName: '',
+      addon: false,
+      sites: { retail: 3, healthcare: 3, manufacturing: 3, building: 3 },
+      msg: '',
+      msgTone: 'info'
+    };
+  }
+
   var st = {
     tab: (ctx.params && ctx.params._tab) || 'term',
     terminology: copyRows(TERMINOLOGY_SEED),
     metrics: copyRows(METRICS_SEED),
     rules: copyRows(RULES_SEED),
     version: D.DOMAIN_PACK.version,
-    mock: shared.mockLoad('ok', 650)
+    mock: shared.mockLoad('ok', 650),
+    preview: initialPreview()
   };
   var disposed = false, poll = null, editing = null, modalHandle = null;
 
@@ -114,7 +188,76 @@ App.page('esthink-domainpack', async function (el, ctx) {
     });
   }
 
+  function previewContent() {
+    var pv = st.preview, mods = previewModules(), cur = curPreviewModule(), f = curFormat(cur);
+    var used = pv.sites[cur.id] || 0;
+    var capped = used >= 3;
+    var pct = Math.min(100, Math.round(used / 3 * 100));
+    var opts = cur.formats.map(function (x) {
+      return h`<option value="${x.id}"${x.id === f.id ? ' selected' : ''}>${x.label}</option>`;
+    });
+    var modRadios = mods.map(function (m) {
+      return h`<div style="display:flex;align-items:center;gap:8px;padding:6px 0">
+        <input type="radio" id="dp-mod-${m.id}" name="dp-preview-module" value="${m.id}" class="radio" data-dp-preview-module="${m.id}"${m.id === pv.moduleId ? ' checked' : ''}>
+        <label for="dp-mod-${m.id}" class="label" style="margin:0">${m.name} — ${m.navSite}<span style="color:var(--text-300)"> (${pv.sites[m.id]} dari 3 ${m.navSite.toLowerCase()} termasuk)</span></label>
+      </div>`;
+    });
+    var nameRows = mods.map(function (m) {
+      var active = m.id === pv.moduleId;
+      return h`<tr${active ? ' style="background:var(--bg-overlay)"' : ''}><td style="font-weight:500;color:var(--text-100)">${m.name}${active ? h` <span class="badge badge-up">Aktif di pratinjau</span>` : ''}</td><td>${m.nav}</td><td>${m.report}</td><td>${pv.sites[m.id]} / 3</td></tr>`;
+    });
+    var bars = mods.map(function (m) {
+      var u = pv.sites[m.id] || 0, p = Math.min(100, Math.round(u / 3 * 100));
+      return h`<div style="margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span>${m.name}</span><span>${u} dari 3 ${m.navSite.toLowerCase()} termasuk${pv.addon ? ' · add-on aktif (simulasi)' : ''}</span></div>
+        <div class="progress" role="progressbar" aria-valuenow="${Math.min(100,p)}" aria-valuemin="0" aria-valuemax="100" aria-label="Kuota ${m.name}: ${u} dari 3 ${m.navSite.toLowerCase()}" style="height:8px;border-radius:99px;background:var(--bg-overlay);overflow:hidden"><div style="height:100%;width:${p}%;background:${u >= 3 ? 'var(--warn)' : 'var(--cyan,#22d3ee)'};transition:width .2s"></div></div>
+      </div>`;
+    });
+    var msg = pv.msg ? ui.inlineNotice({ tone: pv.msgTone, body: pv.msg }) : '';
+    return h`<div style="padding:16px;display:flex;flex-direction:column;gap:16px">
+      <div role="note" style="font-size:12px;color:var(--text-300)">Simulasi pratinjau. Perubahan di halaman ini tidak mengubah hak lisensi nyata Anda dan tidak mengubah menu global.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
+        <fieldset style="border:1px solid var(--border);border-radius:10px;padding:12px;margin:0">
+          <legend style="font-size:12.5px;font-weight:600;color:var(--text-100);padding:0 4px">Pilih modul</legend>
+          ${modRadios}
+        </fieldset>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <p style="font-size:12.5px;line-height:1.6;color:var(--text-300);margin-bottom:6px">Empat lisensi modul terpisah. Setiap modul termasuk 3 lokasi sendiri. Satu add-on hanya menutup 1 lokasi tambahan pada satu modul, lalu habis.</p>
+          ${ui.field({ label: 'Format ' + cur.navSite.toLowerCase(), required: true, control: h`<select class="select" data-dp-preview-format aria-label="Format ${cur.name}">${opts}</select>` })}
+          ${ui.field({ label: 'Nama ' + cur.navSite.toLowerCase() + ' baru (simulasi)', control: h`<input class="input" data-dp-preview-sitename value="${pv.siteName}" placeholder="cth. ${cur.navSite} simulasi" autocomplete="off">` })}
+          <div role="radiogroup" aria-label="Add-on" style="display:flex;gap:16px;align-items:center">
+            <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="radio" name="dp-preview-addon" value="no" class="radio" data-dp-preview-addon="no"${!pv.addon ? ' checked' : ''}> Tanpa add-on</label>
+            <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="radio" name="dp-preview-addon" value="yes" class="radio" data-dp-preview-addon="yes"${pv.addon ? ' checked' : ''}> Dengan add-on (simulasi)</label>
+          </div>
+          <div><button type="button" class="btn-sm" data-dp-preview-addsite>Tambah ${cur.navSite.toLowerCase()} ke pratinjau</button></div>
+        </div>
+      </div>
+      <div aria-live="polite" data-dp-preview-live>${msg}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
+        <div style="border:1px solid var(--border);border-radius:10px;padding:14px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px">Pratinjau navigasi &amp; laporan — ${cur.name}</div>
+          <div style="font-size:12.5px;line-height:1.7">
+            <div>Label menu: <b>${cur.nav}</b></div>
+            <div>Judul laporan: <b>${cur.report}</b></div>
+            <div>Format: <b>${f.label}</b></div>
+            <div>Cohort benchmark: <b>${f.cohort}</b></div>
+            <div>Metrik utama: <b>${f.metric}</b></div>
+            <div>Ambang ilustratif: <b>${f.threshold}</b></div>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-300);margin-top:8px">Alias navigasi memakai istilah ${cur.navSite} dan judul laporan memakai istilah ${cur.reportSite}. Khusus Retail &amp; F&amp;B, bentuk ${cur.navSite} mengikuti edit istilah di tab Terminology. Format menjadi dasar cohort benchmark dan ambang ilustratif.</div>
+        </div>
+        <div style="border:1px solid var(--border);border-radius:10px;padding:14px">
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px">Kuota per modul (simulasi)</div>
+          ${bars}
+          <div style="font-size:11.5px;color:var(--text-300)">Kuota termasuk dihitung terpisah per modul: 3 ${cur.navSite.toLowerCase()} per modul. ${cur.navSite} ke-4 pada modul yang penuh ditolak tanpa add-on; satu add-on hanya menutup satu ${cur.navSite.toLowerCase()} tambahan dan habis setelah dipakai.</div>
+        </div>
+      </div>
+      <div style="overflow-x:auto"><table class="table" data-dp-preview-table><thead><tr><th>Modul</th><th>Label navigasi</th><th>Judul laporan</th><th>${siteAlias()} gratis terpakai</th></tr></thead><tbody>${nameRows}</tbody></table></div>
+    </div>`;
+  }
+
   function tabContent() {
+    if (st.tab === 'preview') return previewContent();
     var loading = st.mock.isLoading(), ready = st.mock.isReady();
     if (st.tab === 'term') {
       return h`<table class="table dtable"><thead><tr><th>Canonical</th><th>Alias tampilan</th><th>Catatan</th><th></th></tr></thead>${loading ? ui.tableSkeleton(4, 5) : h`<tbody>${st.terminology.map(function (r, i) {
@@ -164,7 +307,8 @@ App.page('esthink-domainpack', async function (el, ctx) {
           { id: 'term', label: 'Terminology & Aliases', count: st.terminology.length },
           { id: 'metric', label: 'Metric Definitions', count: st.metrics.length },
           { id: 'rule', label: 'Rule Templates', count: st.rules.length },
-          { id: 'validation', label: 'Validation Pack', count: VALIDATION_PACK.length }
+          { id: 'validation', label: 'Validation Pack', count: VALIDATION_PACK.length },
+          { id: 'preview', label: 'Pratinjau Modul (Simulasi)', count: 4 }
         ] })}
         ${tabContent()}` })}`;
     el.innerHTML = String(ui.esthinkPage({
@@ -181,12 +325,69 @@ App.page('esthink-domainpack', async function (el, ctx) {
     if (!t) return;
     st.tab = e.detail.id;
     render();
+    if (e.detail.id === 'preview') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-dp-tab' }));
   }
   function restartPoll() {
     if (poll) clearInterval(poll);
     poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
   }
+  function onPreviewChange(e) {
+    var t = e.target;
+    if (!t || !t.getAttribute) return;
+    if (t.hasAttribute('data-dp-preview-module')) {
+      st.preview.moduleId = t.value;
+      st.preview.msg = '';
+      render();
+      if (st.preview.moduleId === 'healthcare') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-dp-module' }));
+      var r = el.querySelector('[data-dp-preview-module="' + st.preview.moduleId + '"]');
+      if (r) r.focus();
+      return;
+    }
+    if (t.hasAttribute('data-dp-preview-format')) {
+      st.preview.formatByModule[st.preview.moduleId] = t.value;
+      st.preview.msg = '';
+      render();
+      var s = el.querySelector('[data-dp-preview-format]');
+      if (s) s.focus();
+      return;
+    }
+    if (t.hasAttribute('data-dp-preview-addon')) {
+      st.preview.addon = t.value === 'yes';
+      st.preview.msg = '';
+      render();
+      if (t.value === 'yes' && st.preview.moduleId === 'healthcare') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-dp-addon' }));
+      var a = el.querySelector('[data-dp-preview-addon="' + t.value + '"]');
+      if (a) a.focus();
+      return;
+    }
+    if (t.hasAttribute('data-dp-preview-sitename')) st.preview.siteName = t.value;
+  }
   function onClick(e) {
+    var addSite = e.target.closest ? e.target.closest('[data-dp-preview-addsite]') : null;
+    if (addSite) {
+      var pv = st.preview, mod = curPreviewModule(), used = pv.sites[pv.moduleId] || 0;
+      var nm = pv.siteName && String(pv.siteName).trim() ? String(pv.siteName).trim() : mod.navSite + ' simulasi ' + (used + 1);
+      if (used >= 3 && !pv.addon) {
+        pv.msg = 'Ditolak: kuota 3 ' + mod.navSite.toLowerCase() + ' untuk ' + mod.name + ' sudah penuh. Tambahkan satu add-on untuk menerima satu ' + mod.navSite.toLowerCase() + ' tambahan. Ini hanya simulasi — hak nyata tidak berubah.';
+        pv.msgTone = 'warn';
+        pv._quotaFull = true;
+      } else if (used >= 4) {
+        pv.msg = 'Ditolak: add-on hanya menutup satu ' + mod.navSite.toLowerCase() + ' tambahan. Add-on sudah habis untuk modul ini. Ini hanya simulasi — hak nyata tidak berubah.';
+        pv.msgTone = 'warn';
+      } else {
+        pv.sites[pv.moduleId] = used + 1;
+        pv.addon = false;
+        pv.msg = 'Diterima (simulasi): ' + nm + ' ditambahkan ke ' + mod.name + '. Terpakai ' + pv.sites[pv.moduleId] + ' dari 3 ' + mod.navSite.toLowerCase() + ' termasuk' + (used >= 3 ? ' (memakai satu add-on; add-on kini habis)' : '') + '.';
+        pv.msgTone = 'success';
+        pv.siteName = '';
+      }
+      render();
+      if (pv.moduleId === 'healthcare') window.dispatchEvent(new CustomEvent('et:success', { detail: pv._quotaFull ? 'xplat-dp-quota-full' : 'xplat-dp-addsite-ok' }));
+      pv._quotaFull = false;
+      var b = el.querySelector('[data-dp-preview-addsite]');
+      if (b) b.focus();
+      return;
+    }
     var edit = e.target.closest ? e.target.closest('[data-action="domainpack-edit"]') : null;
     if (edit && !edit.disabled) { openEdit(edit.getAttribute('data-kind'), Number(edit.getAttribute('data-index'))); return; }
     if (e.target.closest && e.target.closest('[data-action="domainpack-publish"]')) {
@@ -205,6 +406,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
   }
 
   el.addEventListener('click', onClick);
+  el.addEventListener('change', onPreviewChange);
   el.addEventListener('va3:tab-change', onTab);
   render(); restartPoll();
   return function () {
@@ -213,6 +415,8 @@ App.page('esthink-domainpack', async function (el, ctx) {
     if (poll) clearInterval(poll);
     if (modalHandle) { try { modalHandle.close(); } catch (e) { /* gone */ } modalHandle = null; }
     el.removeEventListener('click', onClick);
+    el.removeEventListener('change', onPreviewChange);
     el.removeEventListener('va3:tab-change', onTab);
+    st.preview = initialPreview();
   };
 });

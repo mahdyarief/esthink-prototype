@@ -1,7 +1,19 @@
-// App core namespace: h/raw/css templating, lazy script loading (App.load),
+// App core namespace: h/raw/css templating, lazy module loading (App.load),
 // esp lib loading (App.lib/App.libSync), page registry. See V2-CONTRACTS SS1-2.
 (function () {
   "use strict";
+
+  var thrower = function (name) {
+    return function () { throw new Error("React not available (removed) (" + name + ")"); };
+  };
+  var reactStub = {};
+  ["useState", "useEffect", "useMemo", "useRef", "useCallback", "useContext", "useReducer", "useLayoutEffect", "memo", "forwardRef", "createElement", "Fragment", "Suspense", "StrictMode"].forEach(function (n) {
+    reactStub[n] = thrower(n);
+  });
+  reactStub.default = reactStub;
+  window.React = reactStub;
+  window.ReactDOM = { createRoot: thrower("ReactDOM.createRoot"), render: thrower("ReactDOM.render") };
+
   var App = (window.App = window.App || {});
 
   function Trusted(s) {
@@ -49,24 +61,12 @@
     return parts.join(";");
   }
 
-  var loadCache = {};
-  // App.load(paths) -> Promise. Injects <script src> once each, dedupes by path.
   function load(paths) {
     var list = Array.isArray(paths) ? paths : [paths];
     return Promise.all(list.map(function (path) {
-      if (loadCache[path]) return loadCache[path];
-      loadCache[path] = new Promise(function (resolve, reject) {
-        var s = document.createElement("script");
-        s.src = path;
-        s.async = true;
-        s.onload = function () { resolve(path); };
-        s.onerror = function () {
-          delete loadCache[path];
-          reject(new Error("Gagal memuat " + path + " (script load failed)"));
-        };
-        (document.head || document.documentElement).appendChild(s);
+      return import(new URL(path, document.baseURI).href).catch(function (e) {
+        throw new Error("Gagal memuat " + path + ": " + (e && e.message ? e.message : e));
       });
-      return loadCache[path];
     })).then(function () { return true; });
   }
 

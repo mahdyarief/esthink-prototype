@@ -226,7 +226,7 @@
       "esthink-x-mfg-live", "esthink-x-mfg-oee",
       "esthink-x-bld-live", "esthink-x-bld-energy",
       "esthink-x-bh-overview", "esthink-x-bh-fin", "esthink-x-bh-profit", "esthink-x-bh-cash", "esthink-x-bh-growth", "esthink-x-bh-coa",
-      "esthink-alerts", "esthink-admin", "esthink-bi-dash", "esthink-bi-prep", "esthink-bi-pipeline", "esthink-bi-model", "esthink-bi-metric", "esthink-bi-builder", "esthink-bi-explore", "esthink-bi-lineage", "chat",
+      "esthink-alerts", "esthink-admin", "esthink-connectors", "esthink-bi-dash", "esthink-bi-prep", "esthink-bi-pipeline", "esthink-bi-model", "esthink-bi-metric", "esthink-bi-builder", "esthink-bi-explore", "esthink-bi-lineage", "esthink-reports", "chat",
       "esthink-x-edge-pii", "esthink-x-edge-ot", "esthink-x-edge-admin", "esthink-x-edge-ldap",
       "ticket-all", "ticket-progress", "ticket-mine", "ticket-reported", "ticket-group",
       "location-hierarchy", "topo-groups", "users", "integrations",
@@ -266,9 +266,10 @@
     "esthink-x-bld-live": ["retail"], "esthink-x-bld-energy": ["retail"], "esthink-x-bh-overview": ["retail"],
     "esthink-x-bh-fin": ["retail"], "esthink-x-bh-profit": ["retail"], "esthink-x-bh-cash": ["retail"],
     "esthink-x-bh-growth": ["retail"], "esthink-x-bh-coa": ["retail"], "esthink-alerts": ["retail", "alerts"],
-    "esthink-admin": ["retail"], "esthink-bi-dash": ["retail"], "esthink-bi-prep": ["retail"],
+    "esthink-admin": ["retail"], "esthink-connectors": ["retail"], "esthink-domainpack": ["retail"], "esthink-bi-dash": ["retail"], "esthink-bi-prep": ["retail"],
     "esthink-bi-pipeline": ["retail"], "esthink-bi-model": ["retail"], "esthink-bi-metric": ["retail"],
     "esthink-bi-builder": ["retail"], "esthink-bi-explore": ["retail"], "esthink-bi-lineage": ["retail"],
+    "esthink-reports": ["retail", "reports"],
     "esthink-x-edge-pii": ["retail"], "esthink-x-edge-ot": ["retail"], "esthink-x-edge-admin": ["retail"],
     "esthink-x-edge-ldap": ["retail"],
   };
@@ -334,6 +335,30 @@
     if (qIdx >= 0) { new URLSearchParams(raw.slice(qIdx + 1)).forEach(function (v, k) { query[k] = v; }); }
     try { navId = decodeURIComponent(navId); } catch (e) {}
     return { navId: navId || null, query: query };
+  }
+
+  function isCatalogHash() {
+    var d = window.ETDemo;
+    if (!d || d.active) return false;
+    var ph = parseHash();
+    // Catalog only in the esthink shell context: explicit ?app=esthink, or
+    // no ?app= at all (hash-only transition from login/header, where the
+    // current shell is esthink or none). Another app (?app=esopt/admin)
+    // never renders the ESTHINK catalog. Free Use is unaffected.
+    var app = urlAppParam();
+    return ph.navId === "journeys" && (app === "esthink" || app === null) && (app === "esthink" || !App.state || (App.state && App.state.shell === "esthink"));
+  }
+  function scenarioExit() {
+    // During a scenario, logout/shell-switch must not touch login, shell
+    // params, hash or real storage: leave via Free Use full reload only.
+    if (window.ETDemo && typeof window.ETDemo.exit === "function") { window.ETDemo.exit(); return true; }
+    return false;
+  }
+  function showCatalogNow() {
+    cleanupOutlet();
+    if (layoutHandle && layoutHandle.destroy) { try { layoutHandle.destroy(); } catch (e) {} }
+    layoutHandle = null;
+    if (window.ETDemo && window.ETDemo.showCatalog) window.ETDemo.showCatalog();
   }
 
   function cleanupOutlet() {
@@ -411,6 +436,10 @@
 
   function gotoShellV2(id) {
     if (!isLoginAppId(id)) return false;
+    // Scenario guard (first, before any shell/hash/login mutation): a
+    // direct App.gotoShell during a scenario only exits to Free Use.
+    // Free Use (no active scenario) is completely unaffected.
+    if (window.ETDemo && window.ETDemo.active) { scenarioExit(); return; }
     // Respect canOpen for app switching (top bar / App.gotoShell). Exceptions
     // keep existing flows working: a super_admin inside an active support
     // session may enter a product shell for review, and gate screens must be
@@ -426,10 +455,9 @@
       if (!isSupportEntry && !isFallbackBack) return false;
     }
     if (libs.shell && libs.shell.gotoShell) {
-      // shell.js gotoShell dispatches esp:shellchange; we also listen and re-init.
+      // shell.js gotoShell dispatches esp:shellchange synchronously;
+      // onShellChange re-inits, so no second init here.
       libs.shell.gotoShell(id);
-      // If pushState path ran (no subdomain), re-init now (listener may also fire).
-      setTimeout(function () { init(true).catch(function () {}); }, 0);
       return;
     }
     var u = new URL(location.href); u.searchParams.set("app", id);
@@ -438,6 +466,10 @@
   }
 
   function doLogout() {
+    // Scenario guard FIRST: direct App.logout() during a scenario only
+    // exits to Free Use (full reload ?app=esthink, real storage). No
+    // clearAuth, no hash edits, no login gate in this document.
+    if (window.ETDemo && window.ETDemo.active) { scenarioExit(); return; }
     if (libs.shell && libs.shell.endSupportSession) libs.shell.endSupportSession("logout");
     if (libs.auth && libs.auth.clearAuth) libs.auth.clearAuth();
     clearReturnTo();
@@ -597,6 +629,12 @@
       var c = renderFn(outlet, ctx);
       if (c && typeof c.then === "function") c = await c;
       outletCleanup = typeof c === "function" ? c : null;
+      // Scenario route steps complete ONLY here: a permitted page actually
+      // mounted (not denied, not landing fallback, not an error card).
+      // hashchange alone never advances a step (see js/demo/runtime.js).
+      if (window.ETDemo && window.ETDemo.active && typeof window.ETDemo._onRouteMounted === "function") {
+        try { window.ETDemo._onRouteMounted(navId); } catch (e) {}
+      }
     } catch (e) {
       console.error(e);
       outletCleanup = errorCard(outlet, navId, e);
@@ -606,8 +644,33 @@
 
   async function init(force) {
     if (!rootEl) { rootEl = document.getElementById("root") || document.body; }
+    // Guard: a shell switch (or any re-init) while a scenario is active
+    // must not leave a stale guide able to complete steps. Runtime.js
+    // listens for esp:shellchange itself; this covers init paths that
+    // reach here without that event (e.g. onLogin -> gotoShell race).
+    // Catalog (no active scenario) is unaffected.
+    if (force && window.ETDemo && window.ETDemo.active) {
+      var wantShell = decodeURIComponent((location.search.match(/[?&]app=([^&]*)/) || [])[1] || "");
+      if (wantShell && wantShell !== "esthink") {
+        window.dispatchEvent(new Event("et:scenario-stop"));
+      }
+    }
     await ensureLibs();
+    if (isCatalogHash()) { showCatalogNow(); return; }
     var auth = libs.auth ? libs.auth.loadAuth() : null;
+    // Scenario: sign in with the chapter account via the existing demo auth
+    // (store@kri.test / demo-user). Storage is in-memory (runtime.js), so
+    // this is fresh on every load. Tenant/package/licence gates below and
+    // canOpen still apply; scenario is restricted to ESTHINK by runtime.
+    var demoCh = window.ETDemo && window.ETDemo.active;
+    if (!auth && demoCh && demoCh.email && libs.auth && libs.auth.authenticate) {
+      var demoSession = null;
+      try { demoSession = libs.auth.authenticate(demoCh.email, "demo-user"); } catch (e) { demoSession = null; }
+      if (demoSession && canOpen(demoSession, "esthink")) {
+        if (libs.auth.saveAuth) libs.auth.saveAuth(demoSession);
+        auth = demoSession;
+      }
+    }
     // Load tenants (best-effort, like App.jsx useEffect) for tenant id resolution.
     var tenants = [];
     try { tenants = await libs.api.listTenants(); } catch (e) { tenants = []; }
@@ -632,6 +695,13 @@
           if (urlShell) { gotoShellV2(other); return; }
         }
       }
+    }
+    // Shell changed since last init: the mounted layout still belongs to
+    // the old shell, so tear it down before replacing state; init remounts.
+    if (App.state && App.state.shell && App.state.shell !== st.shell) {
+      cleanupOutlet();
+      if (layoutHandle && layoutHandle.destroy) { try { layoutHandle.destroy(); } catch (e) {} }
+      layoutHandle = null;
     }
     App.state = st;
     document.title = (libs.shell.PRODUCTS[st.shell] ? libs.shell.PRODUCTS[st.shell].label + " \u2014 " + libs.shell.PRODUCTS[st.shell].sub : document.title);
@@ -708,11 +778,13 @@
       clearReturnTo();
       if (!mayOpenNav(st, (window.SUB_TO_HUB && window.SUB_TO_HUB[initial] || [])[0] || initial)) initial = null;
     }
-    if (!initial) initial = h2.navId || landingNavId(st) || homeForShell(st.shell);
+    if (demoCh) initial = demoCh.startRoute;
+    else if (!initial) initial = h2.navId || landingNavId(st) || homeForShell(st.shell);
     await renderRoute(initial, h2.query, h2.query);
   }
 
   function onHashChange() {
+    if (isCatalogHash()) { showCatalogNow(); return; }
     if (!App.state) { rememberReturnTo(); return; }
     var ph = parseHash();
     renderRoute(ph.navId || landingNavId(App.state) || homeForShell(App.state.shell), {}, ph.query).catch(function () {});
@@ -722,6 +794,9 @@
   async function boot() {
     if (booted) return; booted = true;
     rootEl = document.getElementById("root") || document.body;
+    // Standalone catalog (?app=esthink#/journeys) before login: render in
+    // #root and return without booting the shell/login.
+    if (isCatalogHash()) { if (window.ETDemo) window.ETDemo.catalog = true; if (window.ETDemo && window.ETDemo.showCatalog) window.ETDemo.showCatalog(); return; }
     window.__v2Navigate = navigateTo;
     App.navigate = navigateTo;
     App.logout = doLogout;

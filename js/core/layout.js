@@ -217,6 +217,7 @@
     'esthink-outlets': ['ESTHINK', 'Data & Administration', 'Outlets & Domain Pack'],
     'esthink-zones': ['ESTHINK', 'Data & Administration', 'Zone & Service Point'],
     'esthink-sources': ['ESTHINK', 'Data & Administration', 'Sumber Data & Connector'],
+    'esthink-connectors': ['ESTHINK', 'Data & Administration', 'Registry Konektor'],
     'esthink-import': ['ESTHINK', 'Data & Administration', 'Import POS & KDS'],
     'esthink-mapping': ['ESTHINK', 'Data & Administration', 'Pemetaan Kamera'],
     'esthink-license': ['ESTHINK', 'Data & Administration', 'Lisensi & Kuota'],
@@ -233,6 +234,7 @@
     'esthink-bi-pipeline': ['ESTHINK', 'Analytics Studio', 'Pipeline Monitor'],
     'esthink-bi-lineage': ['ESTHINK', 'Analytics Studio', 'Lineage Explorer'],
     'esthink-bi-explore': ['ESTHINK', 'Analytics Studio', 'Explore'],
+    'esthink-reports': ['ESTHINK', 'Analytics Studio', 'Reports & Penjadwalan'],
     'esthink-whitelabel': ['ESTHINK', 'Phase 2', 'White-label'],
     'esthink-savedviews': ['ESTHINK', 'Phase 2', 'Saved Views'],
     'esthink-configurator': ['ESTHINK', 'Phase 2', 'Sales Configurator'],
@@ -255,7 +257,7 @@
     'esthink-x-edge-ldap': ['ESTHINK', 'Edge & Compliance', 'Directory (LDAP/AD)'],
   };
   var SHOW_PHASE2 = false;
-  var PHASE2_IDS = ['esthink-readiness', 'esthink-domainpack', 'esthink-whitelabel', 'esthink-savedviews', 'esthink-configurator'];
+  var PHASE2_IDS = ['esthink-readiness', 'esthink-whitelabel', 'esthink-savedviews', 'esthink-configurator'];
   var HIDDEN_SEARCH = new Set(['esthink-pinned', 'locations', 'country-master', 'lumora-dashboard', 'lumora-heatmap', 'lumora-queue', 'lumora-flow', 'esthink-csat-form',
     'subscriptions', 'company-master', 'ai-packages'].concat(SHOW_PHASE2 ? [] : PHASE2_IDS));
 
@@ -604,7 +606,9 @@
           var tools = [];
           if (can('alerts')) tools.push(navItemHtml(I('Bell', 'Alert & Actions', 'esthink-alerts')));
           tools.push(navItemHtml(I('Database', 'Data & Administration', 'esthink-admin')));
-          tools.push(group({ icon: 'Layers', label: 'Analytics Studio', ids: ['esthink-bi-dash', 'esthink-bi-prep', 'esthink-bi-pipeline', 'esthink-bi-model', 'esthink-bi-metric', 'esthink-bi-builder', 'esthink-bi-explore', 'esthink-bi-lineage'] }, [
+          if (can('retail')) tools.push(navItemHtml(I('Network', 'Registry Konektor', 'esthink-connectors')));
+          tools.push(navItemHtml(I('Layers', 'Domain Pack Builder', 'esthink-domainpack')));
+          tools.push(group({ icon: 'Layers', label: 'Analytics Studio', ids: ['esthink-bi-dash', 'esthink-bi-prep', 'esthink-bi-pipeline', 'esthink-bi-model', 'esthink-bi-metric', 'esthink-bi-builder', 'esthink-bi-explore', 'esthink-bi-lineage', 'esthink-reports'] }, [
             I('LayoutDashboard', 'Dashboard', 'esthink-bi-dash', { sub: true }),
             I('Sliders', 'Data Preparation', 'esthink-bi-prep', { sub: true }),
             I('Activity', 'Pipeline Monitor', 'esthink-bi-pipeline', { sub: true }),
@@ -613,6 +617,7 @@
             I('BarChart3', 'Report Builder', 'esthink-bi-builder', { sub: true }),
             I('List', 'Explore', 'esthink-bi-explore', { sub: true }),
             I('GitBranch', 'Lineage Explorer', 'esthink-bi-lineage', { sub: true }),
+            can('reports') ? I('FileText', 'Reports & Penjadwalan', 'esthink-reports', { sub: true }) : null,
           ]));
           if (can('ai-chat')) tools.push(navItemHtml(I('MessageSquare', 'AI Chat', 'chat')));
           tools.push(group({ icon: 'Lock', label: 'Edge & Compliance', ids: ['esthink-x-edge-pii', 'esthink-x-edge-ot', 'esthink-x-edge-admin', 'esthink-x-edge-ldap'] }, [
@@ -624,7 +629,6 @@
           if (SHOW_PHASE2) {
             tools.push(group({ icon: 'Boxes', label: 'Phase 2 (nanti)', ids: PHASE2_IDS }, [
               I('ClipboardCheck', 'Impl. Readiness', 'esthink-readiness', { sub: true }),
-              I('Layers', 'Domain Pack Builder', 'esthink-domainpack', { sub: true }),
               I('Palette', 'White-label', 'esthink-whitelabel', { sub: true }),
               I('Bookmark', 'Saved Views', 'esthink-savedviews', { sub: true }),
               I('Sliders', 'Sales Configurator', 'esthink-configurator', { sub: true }),
@@ -733,7 +737,7 @@
         return H`${results.map(function (r, i) {
           var meta = OBJECT_TYPES[r.kind] || OBJECT_TYPES.page;
           var bg = i === search.hi ? 'var(--bg-overlay)' : 'transparent';
-          return H`<div role="option" aria-selected="${i === search.hi ? 'true' : 'false'}" tabindex="0" data-search-pick="${i}" style="padding:8px 12px;cursor:pointer;display:flex;align-items:center;gap:10px;background:${bg};border-bottom:1px solid var(--border-dim)"><span class="tag" style="font-size:9px;flex-shrink:0;min-width:64px;text-align:center">${meta.label}</span><div style="flex:1;min-width:0"><div style="font-size:12.5px;color:var(--text-100);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.title}${r.kind !== 'page' && r.id !== r.title ? H`<span style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-300);margin-left:6px">${r.id}</span>` : ''}</div>${r.subtitle ? H`<div style="font-size:10.5px;color:var(--text-300);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.subtitle}</div>` : ''}</div><div style="flex-shrink:0;text-align:right">${r.status ? H`<div style="font-size:10px;font-weight:700;color:${STATUS_TONE(r.status)};text-transform:uppercase;letter-spacing:.03em">${r.status}</div>` : ''}${r.location ? H`<div style="font-size:10px;color:var(--text-300)">${r.location}</div>` : ''}</div></div>`;
+          return H`<div role="option" aria-selected="${i === search.hi ? 'true' : 'false'}" tabindex="0" data-search-pick="${i}" class="search-result-row" style="padding:8px 12px;cursor:pointer;display:flex;align-items:center;gap:10px;background:${bg};border-bottom:1px solid var(--border-dim)"><span class="tag" style="font-size:9px;flex-shrink:0;min-width:64px;text-align:center">${meta.label}</span><div style="flex:1;min-width:0"><div class="search-result-title" style="font-size:12.5px;color:var(--text-100)">${r.title}${r.kind !== 'page' && r.id !== r.title ? H`<span style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-300);margin-left:6px">${r.id}</span>` : ''}</div>${r.subtitle ? H`<div class="search-result-sub" style="font-size:10.5px;color:var(--text-300)">${r.subtitle}</div>` : ''}</div><div style="flex-shrink:0;text-align:right">${r.status ? H`<div style="font-size:10px;font-weight:700;color:${STATUS_TONE(r.status)};text-transform:uppercase;letter-spacing:.03em">${r.status}</div>` : ''}${r.location ? H`<div style="font-size:10px;color:var(--text-300)">${r.location}</div>` : ''}</div></div>`;
         })}`;
       }
 
@@ -751,25 +755,34 @@
         var emailStyle = isAdminShell
           ? 'font-size:11px;color:var(--text-300);margin-top:2px'
           : "font-size:11px;color:var(--text-300);font-family:var(--font-mono);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-        return H`<div role="menu" aria-label="Menu pengguna" data-user-menu style="position:absolute;top:calc(100% + 8px);right:0;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);min-width:220px;z-index:50;box-shadow:var(--shadow-md);overflow:hidden${userMenuOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border-dim)"><div style="font-size:13px;font-weight:600;color:var(--text-100)">${auth.name || ''}</div><div${isAdminShell ? raw(' class="mono"') : ''} style="${emailStyle}">${auth.email || ''}</div><div style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:10.5px;color:var(--cyan);background:var(--cyan-dim);padding:${pad};border-radius:${radius}">${icon('Shield', 11, { 'aria-hidden': 'true' })} ${meta.label}</div></div><div role="menuitem" tabindex="0" data-action="logout" style="display:flex;align-items:center;gap:8px;padding:11px 14px;font-size:12.5px;cursor:pointer;color:var(--down)">${icon('LogOut', 14, { 'aria-hidden': 'true' })} Keluar</div></div>`;
+        return H`<div role="menu" aria-label="Menu pengguna" id="user-menu" class="user-menu" data-user-menu style="position:absolute;top:calc(100% + 8px);right:0;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);min-width:220px;z-index:50;box-shadow:var(--shadow-md);overflow:hidden${userMenuOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border-dim)"><div style="font-size:13px;font-weight:600;color:var(--text-100);overflow-wrap:anywhere">${auth.name || ''}</div><div${isAdminShell ? raw(' class="mono"') : ''} style="${emailStyle}">${auth.email || ''}</div>${tenantName || isAdminShell ? H`<div class="user-menu-tenant" style="font-size:11px;color:var(--cyan);margin-top:6px;overflow-wrap:anywhere">${tenantName || 'Lintas semua company'}</div>` : ''}<div style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:10.5px;color:var(--cyan);background:var(--cyan-dim);padding:${pad};border-radius:${radius}">${icon('Shield', 11, { 'aria-hidden': 'true' })} ${meta.label}</div></div><button type="button" role="menuitem" class="user-menu-item" data-action="logout" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer;color:var(--down)">${icon('LogOut', 14, { 'aria-hidden': 'true' })} Keluar</button></div>`;
       }
       function topbarHtml() {
         var right = [];
         if (!isAdminShell) {
           var placeholder = isEsthink ? 'Cari outlet, zona, alert, laporan…' : undefined;
-          right.push(H`<div data-search-root style="position:relative"><div style="display:flex;align-items:center;gap:6px;background:var(--bg-overlay);border:1px solid var(--border-base);border-radius:var(--radius);padding:5px 10px;width:240px">${icon(search.loading ? 'Loader2' : 'Search', 13, { style: 'color:var(--text-300);flex-shrink:0' + (search.loading ? ';animation:spin 1s linear infinite' : ''), 'aria-hidden': 'true' })}<input class="input" data-search-input value="${search.q}" placeholder="${placeholder || 'Cari aset, tiket, IP, kendaraan…'}" aria-label="Pencarian global" style="background:none;border:none;outline:none;box-shadow:none;height:auto;padding:0;color:var(--text-100);font-size:12px;width:100%"/></div><div role="listbox" aria-label="Hasil pencarian" data-search-results style="position:absolute;top:calc(100% + 6px);left:0;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);min-width:430px;max-width:520px;max-height:420px;overflow-y:auto;z-index:60;box-shadow:var(--shadow-md)">${searchResultsHtml()}</div></div>`);
-          right.push(H`<div class="tenant-pill" style="cursor:default" aria-label="Company: ${tenantName || ''}">${icon('Globe', 13, { 'aria-hidden': 'true' })}<span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px">${tenantName || ''}</span></div>`);
+          right.push(H`<div class="topbar-search" data-search-root style="position:relative"><div class="topbar-search-box" style="display:flex;align-items:center;gap:6px;background:var(--bg-overlay);border:1px solid var(--border-base);border-radius:var(--radius);padding:5px 10px">${icon(search.loading ? 'Loader2' : 'Search', 13, { style: 'color:var(--text-300);flex-shrink:0' + (search.loading ? ';animation:spin 1s linear infinite' : ''), 'aria-hidden': 'true' })}<input class="input" data-search-input value="${search.q}" placeholder="${placeholder || 'Cari aset, tiket, IP, kendaraan…'}" aria-label="Pencarian global" aria-controls="topbar-search-results" aria-expanded="${search.open ? 'true' : 'false'}" style="background:none;border:none;outline:none;box-shadow:none;height:auto;padding:0;color:var(--text-100);font-size:12px;width:100%;min-width:0;flex:1"/></div><div role="listbox" aria-label="Hasil pencarian" id="topbar-search-results" class="topbar-search-results" data-search-results style="position:absolute;top:calc(100% + 6px);background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);max-height:420px;overflow-y:auto;z-index:60;box-shadow:var(--shadow-md)">${searchResultsHtml()}</div></div>`);
+          right.push(H`<div class="tenant-pill topbar-tenant" style="cursor:default" title="${tenantName || ''}" aria-label="Company: ${tenantName || ''}">${icon('Globe', 13, { 'aria-hidden': 'true' })}<span class="topbar-tenant-name">${tenantName || ''}</span></div>`);
           var other = isEsopt ? 'esthink' : 'esopt';
           if (productLicensed(entitled, other)) {
-            right.push(H`<button type="button" class="tenant-pill" style="border-style:dashed" data-action="switch-product" data-other="${other}" title="Buka ${shellHost(other)}" aria-label="Pindah ke ${PRODUCTS[other].label}">${icon('Layers', 13, { 'aria-hidden': 'true' })}<span style="font-size:11.5px">${PRODUCTS[other].label}</span></button>`);
+            right.push(H`<button type="button" class="tenant-pill topbar-switch" style="border-style:dashed" data-action="switch-product" data-other="${other}" title="Buka ${shellHost(other)}" aria-label="Pindah ke ${PRODUCTS[other].label}">${icon('Layers', 13, { 'aria-hidden': 'true' })}<span style="font-size:11.5px">${PRODUCTS[other].label}</span></button>`);
           }
           right.push(H`<button type="button" class="alert-btn" aria-label="Notifikasi: 7 alert aktif">${icon('Bell', 16, { 'aria-hidden': 'true' })}<span class="alert-badge-dot" aria-hidden="true">7</span></button>`);
           right.push(H`<button type="button" class="lang-btn" data-action="lang" aria-label="Bahasa: ${lang}. Ganti bahasa">${lang}</button>`);
         } else {
-          right.push(H`<div class="tenant-pill" style="cursor:default" aria-label="Cakupan: lintas company">${icon('Shield', 13, { 'aria-hidden': 'true' })}<span style="font-size:11.5px">Lintas semua company</span></div>`);
-          right.push(H`<div class="tenant-pill" style="cursor:default" title="Alamat shell"><span class="mono" style="font-size:10.5px">${shellHost('admin')}</span></div>`);
+          right.push(H`<div class="tenant-pill topbar-tenant" style="cursor:default" aria-label="Cakupan: lintas company">${icon('Shield', 13, { 'aria-hidden': 'true' })}<span style="font-size:11.5px">Lintas semua company</span></div>`);
+          right.push(H`<div class="tenant-pill topbar-host" style="cursor:default" title="Alamat shell"><span class="mono topbar-host-name" style="font-size:10.5px">${shellHost('admin')}</span></div>`);
         }
-        right.push(H`<div style="position:relative" data-user-root><button type="button" class="avatar" data-action="user-menu" aria-haspopup="menu" aria-expanded="${userMenuOpen ? 'true' : 'false'}" aria-label="Menu pengguna: ${auth.name || ''}">${meta.initials}</button>${userMenuHtml()}</div>`);
+        if (isEsthink) {
+          // fix2: header ESTHINK saja. Pola lama beda di 701-900px dan di
+          // <=700px menggeser kolom tanpa tambah kolom, jadi bertabrakan
+          // dengan pencarian dan avatar. Pola baru: tambah kolom eksplisit
+          // di kedua pita, tombol jalan di alur grid, menu turun di atas
+          // konten (bukan menimpa tombol lain). Klik pakai assign, jadi
+          // muat ulang penuh walau query ?app=esthink sama.
+          right.push(H`<style>@media(max-width:900px){.topbar:has(.et-journeys-btn){grid-template-columns:auto minmax(0,1fr) auto auto auto auto}.topbar:has(.et-journeys-btn) .et-journeys-btn{grid-column:auto;grid-row:1}.topbar:has(.et-journeys-btn) .topbar-user{grid-column:auto;grid-row:1}}@media(max-width:700px){.topbar:has(.et-journeys-btn) .topbar-search{grid-column:2}.topbar:has(.et-journeys-btn) .topbar-tenant{grid-column:1/-1;grid-row:2}.topbar:has(.et-journeys-btn) .topbar-switch{grid-column:3/-1;grid-row:2}}</style><a href="?app=esthink#/journeys" class="alert-btn et-journeys-btn" data-et-journeys-trigger aria-label="Perjalanan terpandu" title="Perjalanan terpandu" style="text-decoration:none;justify-content:center">${icon('Map', 16, { 'aria-hidden': 'true' })}</a>`);
+        }
+        right.push(H`<div class="topbar-user" style="position:relative" data-user-root><button type="button" class="avatar" data-action="user-menu" aria-haspopup="menu" aria-controls="user-menu" aria-expanded="${userMenuOpen ? 'true' : 'false'}" aria-label="Menu pengguna: ${auth.name || ''}">${meta.initials}</button>${userMenuHtml()}</div>`);
         return H`<div class="topbar"><button type="button" class="menu-btn" data-action="menu" aria-label="Buka menu navigasi" aria-expanded="false">${icon('Menu', 18, { 'aria-hidden': 'true' })}</button><div class="breadcrumb" data-breadcrumb>${breadcrumbHtml()}</div><div class="topbar-right">${right}</div></div>`;
       }
 
@@ -805,6 +818,7 @@
         if (userBtn) userBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
       function renderSearchResults() {
+        if (searchInput) searchInput.setAttribute('aria-expanded', search.open && !!search.q.trim() ? 'true' : 'false');
         if (searchResultsEl) searchResultsEl.innerHTML = String(searchResultsHtml());
       }
       function renderSidebar() {
@@ -840,6 +854,17 @@
       // ---------- events (delegated on wrap) ----------
       function onClick(e) {
         var t = e.target;
+        // fix2: klik peta perjalanan. assign selalu muat ulang penuh,
+        // walau alamat kini sudah ?app=esthink dan hanya hash berubah.
+        var journeys = t.closest ? t.closest('[data-et-journeys-trigger]') : null;
+        if (journeys) {
+          e.preventDefault();
+          var ju = new URL(location.href);
+          ju.search = '?app=esthink';
+          ju.hash = '#/journeys';
+          location.assign(ju.toString());
+          return;
+        }
         var group = t.closest ? t.closest('[data-group]') : null;
         if (group) {
           var key = group.getAttribute('data-group');
@@ -909,10 +934,10 @@
           return;
         }
         var pick = t.closest ? t.closest('[data-search-pick]') : null;
-        if (pick && e.key === 'Enter') { e.preventDefault(); pickSearch(parseInt(pick.getAttribute('data-search-pick'), 10)); return; }
+        if (pick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickSearch(parseInt(pick.getAttribute('data-search-pick'), 10)); return; }
         if (e.key === 'Escape') {
           if (search.open) { search.open = false; renderSearchResults(); }
-          if (userMenuOpen) setUserMenu(false);
+          if (userMenuOpen) { setUserMenu(false); if (userBtn) userBtn.focus(); }
           if (sidebarOpen) setSidebar(false);
           return;
         }

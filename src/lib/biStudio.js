@@ -534,17 +534,43 @@ const BI_RELATIONS = exports.BI_RELATIONS = [{
 }];
 
 // ── Penyimpanan lokal (prototype) ─────────────────────────────────────────────
-const KEY = 'esthink_bi_studio_v1';
-function loadStudio() {
+// Kunci dibatasi per tenant aktif + akun + peran ESTHINK + outlet, dibaca dari
+// window.App.state (state router: tenant, auth, support). Tanpa satu pun unsur
+// wajib itu, kembali ke memori saja (load null, save no-op) — jangan menulis ke
+// kunci bersama lama (esthink_bi_studio_v1) dan jangan mengimpor datanya.
+const KEY = 'esthink_bi_studio_v1'; // kunci lama tanpa scope: dibiarkan utuh, tak pernah dibaca/ditulis lagi
+function studioScopeKey() {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const st = (typeof window !== 'undefined' && window.App && window.App.state) || null;
+    if (!st) return null;
+    const auth = st.auth || {};
+    const email = String(auth.email || '').trim().toLowerCase();
+    const role = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
+    const support = st.support || null;
+    const tenant = st.tenant || null;
+    const tenantPart = String((support && (support.tenantId ?? support.tenantName)) || (tenant && (tenant.id ?? tenant.name)) || st.tenantName || (auth && auth.tenant) || '').trim();
+    const outlets = Array.isArray(auth.outlets) ? auth.outlets.map(v => String(v).trim()).filter(Boolean).sort() : [];
+    if (!email || !role || !tenantPart) return null;
+    const enc = v => encodeURIComponent(String(v)).replace(/%/g, '-');
+    return KEY + ':' + enc(tenantPart) + ':' + enc(email) + ':' + enc(role) + ':' + enc(outlets.join(','));
+  } catch { return null; }
+}
+function loadStudio() {
+  const k = studioScopeKey();
+  if (!k) return null;
+  try {
+    const s = JSON.parse(localStorage.getItem(k) || 'null');
     if (s) return s;
   } catch {/* abaikan */}
   return null;
 }
 function saveStudio(state) {
+  const k = studioScopeKey();
+  if (!k) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const clean = Object.assign({}, state);
+    if (Array.isArray(clean.datasets)) clean.datasets = clean.datasets.map(d => { if (d && typeof d === 'object' && 'sourceFile' in d) { const c = Object.assign({}, d); delete c.sourceFile; return c; } return d; });
+    localStorage.setItem(k, JSON.stringify(clean));
   } catch {/* abaikan */}
 }
 

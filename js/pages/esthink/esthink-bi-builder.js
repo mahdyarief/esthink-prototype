@@ -20,6 +20,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   var destroys = [], pendingMounts = [];
   var studio = SH.createStudio(B, function () { if (!suppress) render(); });
   var suppress = false;
+  var rendering = false;
+  var renderQueued = false;
   var st0 = studio.get();
   var initial = null;
   if (ctx.params && ctx.params.open) {
@@ -48,6 +50,131 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   var drillOnMap = {};
   var drillPath = {};
   var focusKey = null;
+  var draftVersion = draft.version || 1;
+  var cloneInfo = null;
+  var SHARE_ROLES = ['Organization Admin', 'Outlet Manager', 'Viewer'];
+  var shareRolesLocal = (draft.share && draft.share.roles && draft.share.roles.length) ? draft.share.roles.slice() : ['Organization Admin'];
+  var shareMsg = '';
+  var recipientRole = 'Organization Admin';
+  var schedLocal = { freq: 'weekly', day: 'Senin', time: '08:00', enabled: true, saved: false };
+  var schedMsg = '';
+  function isPartialRange() { return !!(range && range.to && String(range.to) >= '2026-11-25'); }
+  function widgetMetaHtml(v) {
+    if (v.type === 'text') return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px"><span><b>Terakhir diperbarui:</b> —</span> · <span><b>Cakupan:</b> — (catatan teks)</span> · <span><b>Metode:</b> teks manual</span></div>`;
+    var st = studio.get();
+    var labels = (v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).label; });
+    var descs = (v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).desc; }).filter(Boolean);
+    var rows = 0;
+    try { rows = SH.visualData(B, v, { measureDefs: st.measures, calcDefs: st.calcs, filters: {}, from: range.from, to: range.to }).rows.length; } catch (e) { rows = 0; }
+    var partial = isPartialRange();
+    return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span><b>Terakhir diperbarui:</b> ${range.to} (simulasi)</span><span>·</span><span><b>Cakupan:</b> ${labels.length ? rows + ' baris hasil (simulasi)' : 'belum ada ukuran'}</span><span>·</span><span><b>Metode:</b> ${labels.length ? 'Metric Engine — ' + labels.join(', ') : '—'}${descs.length ? h` · ${descs[0]}` : ''}</span>${partial ? SH.pill('Periode parsial', 'warn') : SH.pill('Periode lengkap', 'ok')}</div>`;
+  }
+  function shareScheduleHtml() {
+    return h`<div>${gapBPanelHtml()}${shareScheduleInner()}</div>`;
+  }
+  var GAPB_TYPES = [['kpi', 'Kartu KPI'], ['line', 'Garis'], ['bar', 'Batang'], ['stacked', 'Batang bertumpuk'], ['table', 'Tabel & pivot'], ['heatmap', 'Heatmap'], ['gauge', 'Gauge'], ['funnel', 'Funnel'], ['denah', 'Denah zona'], ['text', 'Teks/catatan']];
+  var gapBState = { msg: '', edgeMsg: '', edgeRuns: 0, edgeKinds: {}, count: 0, added: 0 };
+  function gapBCount() { return (draft.visuals || []).length; }
+  function gapBPanelHtml() {
+    var typeBtns = GAPB_TYPES.map(function (t) { return h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-add="${t[0]}">${t[1]}</button>`; });
+    var edgeBtns = [['builder', 'Dashboard builder'], ['metric', 'Metric builder'], ['prep', 'Data preparation']].map(function (t) { return h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-edge="${t[0]}">${t[1]} di Edge</button>`; });
+    return h`<div class="card px-[15px] py-[15px]" style="margin-top:14px" data-gapb-panel>
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px">Penyusun dashboard (FR-S01/S02/S14 · simulasi lokal)</div>
+      <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:10px">Tambahkan widget dari semantic layer (Metric Engine saja — bukan query langsung ke sumber). Setiap widget menampilkan kesegaran, cakupan, dan metode; periode parsial diberi label. Ubah lebar widget pada panel visual, lalu simpan draf. Paritas Edge: builder, metric builder, dan data preparation berjalan di Edge Box tanpa internet (simulasi 0 byte egress).</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" role="group" aria-label="Tambah widget">${typeBtns}</div>
+      <div style="font-size:12px;margin-top:8px">Widget pada kanvas: <b data-gapb-count>${gapBCount()}</b> · target 6 widget</div>
+      <div role="status" aria-live="polite" data-gapb-out style="font-size:12px;margin-top:6px;min-height:18px">${gapBState.msg}</div>
+      <div style="margin-top:12px;border-top:1px solid var(--border-dim);padding-top:10px">
+        <div style="font-weight:700;font-size:12px;margin-bottom:6px">Paritas Edge — tanpa internet (G12 · simulasi)</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${edgeBtns}</div>
+        <div role="status" aria-live="polite" data-gapb-edge-out style="font-size:12px;margin-top:6px;min-height:18px">${gapBState.edgeMsg}</div>
+      </div>
+    </div>`;
+  }
+  function gapBAdd(type) {
+    var need = { kpi: 'pendapatan', gauge: 'pendapatan', funnel: 'pengunjung', text: '' };
+    addVisual(type, need[type] !== undefined ? need[type] : 'pendapatan');
+    var v = selVOf();
+    if (v && type === 'line') patchVisual(v.id, { axis: ['tanggal'] });
+    if (v && (type === 'bar' || type === 'stacked' || type === 'heatmap' || type === 'table' || type === 'denah')) patchVisual(v.id, { axis: ['outlet'] });
+    if (v && type === 'text') patchVisual(v.id, { text: 'Catatan simulasi: enam widget dari Metric Engine.' });
+    render();
+    gapBState.count = gapBCount();
+    gapBState.added += 1;
+    gapBState.msg = 'Widget ' + type + ' ditambahkan (simulasi) · total ' + gapBState.count + ' widget pada kanvas · ditambahkan sesi ini: ' + gapBState.added + '. Widget hanya membaca Metric Engine.';
+    render();
+    etOk('gap-b-widget-added');
+    if (gapBState.added >= 6) etOk('gap-b-six-widgets');
+  }
+  function gapBEdge(kind) {
+    gapBState.edgeRuns += 1;
+    gapBState.edgeKinds[kind] = true;
+    var label = kind === 'builder' ? 'Dashboard builder' : kind === 'metric' ? 'Metric builder' : 'Data preparation';
+    // Sample lokal kecil: hitung terfilter, total, dan rasio secara nyata.
+    var rows = [
+      { id: 'A', nilai: 1200, status: 'lulus' },
+      { id: 'B', nilai: 800, status: 'perlu-review' },
+      { id: 'C', nilai: 2000, status: 'lulus' },
+      { id: 'D', nilai: 400, status: 'perlu-review' }
+    ];
+    var picked;
+    if (kind === 'builder') picked = rows.filter(function (r) { return r.status === 'lulus'; });
+    else if (kind === 'metric') picked = rows.filter(function (r) { return r.nilai >= 800; });
+    else picked = rows.filter(function (r) { return r.nilai <= 800; });
+    var total = rows.reduce(function (sum, r) { return sum + r.nilai; }, 0);
+    var pickedSum = picked.reduce(function (sum, r) { return sum + r.nilai; }, 0);
+    var ratio = total ? pickedSum / total * 100 : 0;
+    gapBState.edgeMsg = label + ' di Edge (simulasi lokal): ' + picked.length + ' dari ' + rows.length + ' baris terfilter (' + picked.map(function (r) { return r.id + '=' + r.nilai; }).join(', ') + ') · total terfilter ' + pickedSum + ' dari total ' + total + ' · rasio ' + ratio.toFixed(1).replace('.', ',') + '% · 0 byte egress · langkah Edge sesi ini: ' + gapBState.edgeRuns + '.';
+    render();
+    etOk('gap-b-edge-' + kind);
+    if (gapBState.edgeKinds.builder && gapBState.edgeKinds.metric && gapBState.edgeKinds.prep) etOk('gap-b-edge-parity');
+  }
+  function shareScheduleInner() {
+    var canSee = shareRolesLocal.indexOf(recipientRole) >= 0;
+    var rows = (draft.visuals || []).map(function (v) {
+      var t = v.title || SH.autoTitle(v, studio.get().measures, studio.get().calcs, B);
+      return h`<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:12px"><span>${t}</span>${canSee ? SH.pill('Terlihat oleh penerima', 'ok') : SH.pill('Tidak terlihat', 'warn')}</div>`;
+    });
+    var roleChecks = SHARE_ROLES.map(function (r) {
+      return h`<label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" class="input" style="width:auto;flex:none" data-bi-share-role="${r}"${shareRolesLocal.indexOf(r) >= 0 ? ' checked' : ''}> ${r}</label>`;
+    });
+    var recipOpts = SHARE_ROLES.map(function (r) { return h`<option value="${r}"${recipientRole === r ? ' selected' : ''}>${r}</option>`; });
+    var freqOpts = [['none', 'Tidak terjadwal'], ['daily', 'Harian'], ['weekly', 'Mingguan'], ['monthly', 'Bulanan']].map(function (p) { return h`<option value="${p[0]}"${schedLocal.freq === p[0] ? ' selected' : ''}>${p[1]}</option>`; });
+    var dayOpts = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map(function (d) { return h`<option value="${d}"${schedLocal.day === d ? ' selected' : ''}>${d}</option>`; });
+    return h`<div class="card px-[15px] py-[15px]" style="margin-top:14px" data-bi-share-panel>
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px">Berbagi, salinan, dan jadwal lokal (pratinjau)</div>
+      <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:12px">Simulasi. Pratinjau ini tidak mengubah menu global dan tidak membuat tautan publik. Penerima hanya melihat isi ini setelah masuk (login) sesuai perannya sendiri; mode tampil berjalan di Cloud &amp; Edge (simulasi).</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
+        <div>
+          <div style="font-weight:700;font-size:12px;margin-bottom:6px">Salinan dashboard</div>
+          <div style="font-size:12px;color:var(--text-300);line-height:1.6;margin-bottom:8px">${cloneInfo ? h`<span>Anda sedang mengedit salinan dari “${cloneInfo.from}”. Perubahan pada salinan ini tidak mengubah dashboard asal. Setiap simpan menaikkan nomor versi salinan.</span>` : h`<span>Buat salinan yang dapat diedit. Mengedit salinan tidak mengubah dashboard asal, dan pembaruan paket domain tidak menimpa salinan khusus ini.</span>`}</div>
+          <button type="button" class="btn-sm-outline" data-bi-clone-dash>${icon('Copy', 13)} Duplikat sebagai salinan yang dapat diedit</button>
+          <div style="font-size:12px;margin-top:6px">Versi draf saat ini: <b>${draftVersion}</b></div>
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:12px;margin-bottom:6px">Bagikan per peran (pratinjau penerima)</div>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px" role="group" aria-label="Peran penerima yang diizinkan">${roleChecks}</div>
+          ${ui.field({ label: 'Lihat sebagai peran', control: h`<select class="select" data-bi-recipient-role aria-label="Lihat sebagai peran">${recipOpts}</select>` })}
+          <div data-bi-recipient-preview aria-live="polite" style="margin-top:8px">
+            ${!draft.visuals.length ? h`<div style="font-size:12px;color:var(--text-300)">Belum ada visual untuk dilihat penerima.</div>` : (!canSee ? h`<div style="font-size:12px">Peran <b>${recipientRole}</b> belum dipilih pada daftar berbagi. Tidak ada data visual yang terlihat untuk peran ini.</div>` : h`<div>${rows}</div><div style="font-size:11.5px;color:var(--text-300);margin-top:4px">${recipientRole === 'Organization Admin' ? 'Peran ini dapat melihat semua visual dan dapat mengedit salinannya sendiri.' : 'Peran ini hanya membaca. Ia tidak dapat mengedit dashboard ini.'}</div>`)}
+          </div>
+          <button type="button" class="btn-sm-outline" data-bi-share-apply style="margin-top:8px">Terapkan pengaturan berbagi ke draf</button>
+          ${shareMsg ? h`<div role="status" aria-live="polite" data-bi-share-msg style="font-size:12px;margin-top:6px">${shareMsg}</div>` : ''}
+        </div>
+        <div>
+          <div style="font-weight:700;font-size:12px;margin-bottom:6px">Jadwal lokal (tanpa pengiriman)</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${ui.field({ label: 'Frekuensi', control: h`<select class="select" data-bi-schedule-freq aria-label="Frekuensi jadwal lokal">${freqOpts}</select>` })}
+            ${schedLocal.freq === 'weekly' ? ui.field({ label: 'Hari', control: h`<select class="select" data-bi-schedule-day aria-label="Hari jadwal lokal">${dayOpts}</select>` }) : ''}
+            ${ui.field({ label: 'Waktu (HH:MM)', control: h`<input class="input" data-bi-schedule-time value="${schedLocal.time}" placeholder="08:00" aria-label="Waktu jadwal lokal">` })}
+            <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" class="input" style="width:auto;flex:none" data-bi-schedule-on${schedLocal.enabled ? ' checked' : ''}> Jadwal lokal aktif</label>
+          </div>
+          <button type="button" class="btn-sm-outline" data-bi-schedule-save style="margin-top:8px">Simpan jadwal lokal</button>
+          <div role="status" aria-live="polite" data-bi-sched-msg style="font-size:12px;margin-top:6px">${schedMsg || (schedLocal.saved ? 'Jadwal lokal tersimpan di halaman ini (simulasi). Tidak ada pengiriman dan tidak ada tautan publik yang dibuat.' : 'Jadwal hanya disimpan di halaman ini. Tidak ada email atau notifikasi yang dikirim.')}</div>
+        </div>
+      </div>
+    </div>`;
+  }
 
   function blankReport(st) {
     var ds = st.datasets[0];
@@ -129,8 +256,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return Object.assign({}, d, { visuals: at < 0 ? rest.concat([moving]) : rest.slice(0, at).concat([moving]).concat(rest.slice(at)) });
     });
   }
+  function etOk(d) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: d })); } catch (e) {} }
   function save(publish, pin) {
-    var rec = Object.assign({}, draft, { range: clone(range), updated: '25 Nov 2026', status: publish ? 'Terbit' : 'Draf' });
+    var rec = Object.assign({}, draft, { range: clone(range), updated: '25 Nov 2026', status: publish ? 'Terbit' : 'Draf', version: draftVersion, share: { roles: shareRolesLocal.slice() } });
     if (publish) rec.pinned = !!pin;
     suppress = true;
     studio.update(function (s) {
@@ -139,7 +267,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     });
     suppress = false;
     draft = rec; dirty = false; pub = null;
-    if (!publish) { ui.toast('success', 'Draf tersimpan'); render(); return; }
+    if (!publish) { etOk('studio-dashboard-draft-saved'); ui.toast('success', 'Draf tersimpan'); render(); return; }
     ui.toast('success', pin ? '"' + rec.name + '" dipublikasikan · tampil di menu Intelligence › ' + B.dashDomain(rec) : '"' + rec.name + '" dipublikasikan · bisa dibuka di Analytics Studio › Dashboard');
     ctx.navigate(pin ? 'esthink-pinned' : 'esthink-bi-dash', { open: rec.id });
   }
@@ -234,11 +362,13 @@ App.page('esthink-bi-builder', async function (el, ctx) {
 
   function render() {
     if (disposed) return;
+    if (rendering) { renderQueued = true; return; }
+    rendering = true;
     pendingMounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} }); pendingMounts = []; destroys.forEach(function (d) { try { d(); } catch (e) {} });
     destroys = [];
     var st = studio.get();
     var ds = dsOf();
-    if (!ds) { el.innerHTML = String(ui.emptyState({ icon: 'Layers', title: 'Belum ada model data', hint: 'Hubungkan sumber data lebih dulu di Langkah 1.' })); return; }
+    if (!ds) { rendering = false; el.innerHTML = String(ui.emptyState({ icon: 'Layers', title: 'Belum ada model data', hint: 'Hubungkan sumber data lebih dulu di Langkah 1.' })); return; }
     var F = B.fieldsOf(ds, st.measures, st.calcs);
     var filters = {};
     Object.keys(slicerVals).forEach(function (k) { if (slicerVals[k] && slicerVals[k].length) filters[k] = slicerVals[k]; });
@@ -263,6 +393,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     </aside>`;
 
     var cardSpecs = [];
+    var widgetMetas = [];
     var cards = draft.visuals.map(function (v) {
       var path = drillPath[v.id] || [];
       var baseAxis = v.axis && v.axis[0];
@@ -304,16 +435,22 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         else cross = cross && String(cross.value) === String(value) && cross.dim === dim ? null : { dim: dim, value: value };
         render();
       } });
-      return built.html;
+      var meta = widgetMetaHtml(v);
+      // App.h returns Trusted, not a string: never call string methods on built.html.
+      // built.html is already a Trusted h template from visualCardHtml; interpolate it as-is.
+      // Metadata is inserted into the card root via DOM after render (see below), so the
+      // grid span, drag handle and resize handle on the card root stay intact.
+      if (built.html) { widgetMetas.push({ vid: v.id, meta: meta }); return built.html; }
+      return meta;
     });
-    var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px]" style="grid-column:span 3;min-height:120px;display:grid;place-items:center;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)"><div style="text-align:center;font-size:12px">${icon('Plus', 18)}<br>Visual baru<br><span style="font-size:10.5px">atau seret field ke area kosong</span></div></button>`;
+    var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px] bi-add-card" style="grid-column:span 3;min-height:120px;display:grid;place-items:center;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)"><div style="text-align:center;font-size:12px">${icon('Plus', 18)}<br>Visual baru<br><span style="font-size:10.5px">atau seret field ke area kosong</span></div></button>`;
     var canvas = h`<main style="min-width:0">
       <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <input aria-label="Nama report" data-bi-name value="${draft.name}" class="input" style="width:260px;font-weight:700">
         ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims })}
       </div>
       ${cross ? h`<div style="margin-bottom:10px"><span class="tag" style="display:inline-flex;gap:6px;align-items:center">${icon('MousePointerClick', 12)} Difilter dari visual: ${dimName(cross.dim)} = ${B.dimLabel(cross.dim, cross.value)} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Hapus filter" data-bi-clear-cross>${icon('X', 11)}</button></span></div>` : ''}
-      <div data-bi-canvas style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-height:300px;padding:6px;border-radius:10px;border:1px dashed var(--border-base)">${cards}${addCard}</div>
+      <div data-bi-canvas class="bi-canvas-grid" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-height:300px;padding:6px;border-radius:10px;border:1px dashed var(--border-base)">${cards}${addCard}</div>
     </main>`;
 
     var rightPanel;
@@ -331,8 +468,16 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       title: 'Report Builder', domain: 'Analytics Studio · Langkah 3',
       subtitle: 'Seret field ke kanvas atau ke kotak Sumbu, Legenda, dan Nilai. Geser judul visual untuk memindahkannya, tarik sudut kanan bawah untuk mengubah ukurannya.',
       actions: actions,
-      body: h`<div>${SH.stepBar(3)}<div style="display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start">${leftPanel}${canvas}${rightPanel}</div></div>`
+      body: h`<div><style>.bi-builder-layout{width:100%}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}</style>${SH.stepBar(3)}<div class="bi-builder-layout" style="display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start">${leftPanel}${canvas}${rightPanel}</div>${shareScheduleHtml()}</div>`
     }));
+    widgetMetas.forEach(function (wm) {
+      var cardEl = el.querySelector('[data-bi-card="' + wm.vid + '"]');
+      if (!cardEl) return;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = String(wm.meta);
+      var node = tmp.firstElementChild;
+      if (node) cardEl.appendChild(node);
+    });
     if (focusKey) {
       var nf = el.querySelector('[data-bi-focus="' + focusKey.replace(/"/g, '') + '"]');
       if (nf) { nf.focus(); try { nf.setSelectionRange(nf.value.length, nf.value.length); } catch (e) {} }
@@ -345,6 +490,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (calcOpen) openCalc();
     if (alertFor) openAlert(alertFor);
     if (pub) openPublish();
+    rendering = false;
+    if (renderQueued) { renderQueued = false; render(); }
   }
 
   function openCalc() {
@@ -426,7 +573,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     });
     handle.el.addEventListener('click', function (e) {
       if (e.target.closest('[data-bi-pub-cancel]')) { pub = null; handle.close(); }
-      else if (e.target.closest('[data-bi-pub-ok]')) { var pin = pub.pin; pub = null; handle.close(); save(true, pin); }
+      else if (e.target.closest('[data-bi-pub-ok]')) { var pin = pub.pin; pub = null; handle.close(); draftVersion += 1; save(true, pin); }
     });
   }
 
@@ -441,7 +588,70 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   function onClick(e) {
     onStep(e); if (disposed) return;
     var t = e.target;
-    if (t.closest && t.closest('[data-bi-save-draft]')) { save(false); return; }
+    var gapAdd = t.closest && t.closest('[data-gapb-add]');
+    if (gapAdd) { gapBAdd(gapAdd.getAttribute('data-gapb-add')); return; }
+    var gapEdge = t.closest && t.closest('[data-gapb-edge]');
+    if (gapEdge) { gapBEdge(gapEdge.getAttribute('data-gapb-edge')); return; }
+    if (t.closest && t.closest('[data-bi-clone-dash]')) {
+      var srcName = draft.name;
+      var cp = clone(draft);
+      cp.id = B.uid('dash');
+      cp.kind = 'custom';
+      cp.name = srcName + ' (salinan)';
+      delete cp.pinned;
+      cloneInfo = { from: srcName };
+      draftVersion = 1;
+      draft = cp;
+      dirty = true;
+      sel = draft.visuals && draft.visuals[0] ? draft.visuals[0].id : null;
+      schedLocal = { freq: 'weekly', day: 'Senin', time: '08:00', enabled: true, saved: false };
+      schedMsg = '';
+      shareRolesLocal = (cp.share && cp.share.roles && cp.share.roles.length) ? cp.share.roles.slice() : ['Organization Admin'];
+      if (shareRolesLocal.indexOf(recipientRole) < 0) recipientRole = shareRolesLocal[0];
+      shareMsg = 'Salinan dibuat dan kini menjadi draf yang sedang diedit. Dashboard asal tetap utuh; simpan salinan ini untuk menaikkan versinya.';
+      render();
+      etOk('studio-dashboard-cloned');
+      var cb = el.querySelector('[data-bi-clone-dash]');
+      if (cb) cb.focus();
+      return;
+    }
+    if (t.closest && t.closest('[data-bi-share-apply]')) {
+      draft = Object.assign({}, draft, { share: { roles: shareRolesLocal.slice() } });
+      dirty = true;
+      shareMsg = 'Pengaturan berbagi diterapkan ke draf lokal ini. Pratinjau penerima di atas memakai daftar yang sama.';
+      render();
+      etOk('studio-dashboard-share-applied');
+      var sb = el.querySelector('[data-bi-share-apply]');
+      if (sb) sb.focus();
+      return;
+    }
+    if (t.closest && t.closest('[data-bi-schedule-save]')) {
+      var timeOk = /^([01]\d|2[0-3]):[0-5]\d$/.test(schedLocal.time || '');
+      if (!schedLocal.enabled) {
+        schedLocal.saved = true;
+        schedMsg = 'Jadwal lokal tersimpan di halaman ini (simulasi): tidak terjadwal (nonaktif). Tidak ada pengiriman dan tidak ada tautan publik yang dibuat.';
+      } else if (schedLocal.freq === 'none') {
+        // No schedule: time is not required and no day is shown.
+        schedLocal.saved = true;
+        schedMsg = 'Jadwal lokal tersimpan di halaman ini (simulasi): tidak terjadwal. Tidak ada pengiriman dan tidak ada tautan publik yang dibuat.';
+      } else if (!timeOk) {
+        schedMsg = 'Waktu jadwal belum valid. Isi dengan format 24 jam HH:mm (00:00-23:59), misalnya 08:00. Jadwal tidak disimpan.';
+        schedLocal.saved = false;
+      } else {
+        schedLocal.saved = true;
+        var freqLabel = schedLocal.freq === 'daily' ? 'harian ' + schedLocal.time
+          : schedLocal.freq === 'weekly' ? 'mingguan ' + schedLocal.day + ' ' + schedLocal.time
+          : schedLocal.freq === 'monthly' ? 'bulanan ' + schedLocal.time
+          : 'tidak terjadwal';
+        schedMsg = 'Jadwal lokal tersimpan di halaman ini (simulasi): ' + freqLabel + '. Tidak ada pengiriman dan tidak ada tautan publik yang dibuat.';
+      }
+      render();
+      if (schedLocal.saved) etOk('studio-dashboard-schedule-saved');
+      var scb = el.querySelector('[data-bi-schedule-save]');
+      if (scb) scb.focus();
+      return;
+    }
+    if (t.closest && t.closest('[data-bi-save-draft]')) { draftVersion += 1; save(false); return; }
     if (t.closest && t.closest('[data-bi-publish]')) { pub = { pin: draft.pinned == null ? true : !!draft.pinned }; render(); return; }
     if (t.closest && t.closest('[data-bi-clear-cross]')) { cross = null; render(); return; }
     if (t.closest && t.closest('[data-bi-add-visual]')) { var sv = sel; sel = null; addVisual('bar'); render(); return; }
@@ -543,6 +753,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return;
     }
     if (t.matches && t.matches('[data-bi-name]')) { draft = Object.assign({}, draft, { name: t.value }); dirty = true; updateDirtyPill(); return; }
+    if (t.matches && t.matches('[data-bi-schedule-time]')) { schedLocal.time = t.value; schedMsg = ''; schedLocal.saved = false; return; }
     if (t.matches && t.matches('[data-bi-panel]')) {
       var key = t.getAttribute('data-bi-panel');
       var sv = selVOf();
@@ -574,6 +785,19 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   }
   function onChange(e) {
     var t = e.target;
+    if (t.matches && t.matches('[data-bi-recipient-role]')) { recipientRole = t.value; render(); var rr = el.querySelector('[data-bi-recipient-role]'); if (rr) rr.focus(); return; }
+    if (t.matches && t.matches('[data-bi-schedule-freq]')) { schedLocal.freq = t.value; schedLocal.saved = false; schedMsg = ''; render(); var sf = el.querySelector('[data-bi-schedule-freq]'); if (sf) sf.focus(); return; }
+    if (t.matches && t.matches('[data-bi-schedule-day]')) { schedLocal.day = t.value; schedLocal.saved = false; schedMsg = ''; render(); var sd = el.querySelector('[data-bi-schedule-day]'); if (sd) sd.focus(); return; }
+    if (t.matches && t.matches('[data-bi-schedule-on]')) { schedLocal.enabled = t.checked; schedLocal.saved = false; schedMsg = ''; render(); var so = el.querySelector('[data-bi-schedule-on]'); if (so) so.focus(); return; }
+    if (t.matches && t.matches('[data-bi-share-role]')) {
+      var role = t.getAttribute('data-bi-share-role');
+      shareRolesLocal = t.checked ? (shareRolesLocal.indexOf(role) >= 0 ? shareRolesLocal : shareRolesLocal.concat([role])) : shareRolesLocal.filter(function (r) { return r !== role; });
+      if (!shareRolesLocal.length) { shareMsg = 'Minimal satu peran harus dipilih agar pratinjau penerima dapat melihat isi.'; }
+      render();
+      var sr = el.querySelector('[data-bi-share-role="' + role + '"]');
+      if (sr) sr.focus();
+      return;
+    }
     if (t.matches && t.matches('[data-bi-dataset]')) { changeDataset(t.value); render(); return; }
     if (t.matches && t.matches('[data-bi-site]')) { site = t.value; render(); return; }
     if (t.matches && t.matches('[data-bi-from]')) { range = { from: t.value || range.from, to: range.to }; dirty = true; render(); return; }
@@ -712,6 +936,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     pendingMounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} }); pendingMounts = []; destroys.forEach(function (d) { try { d(); } catch (e) {} });
     destroys = [];
     studio.dispose();
+    cloneInfo = null;
+    shareMsg = '';
+    schedMsg = '';
+    schedLocal = { freq: 'weekly', day: 'Senin', time: '08:00', enabled: true, saved: false };
     el.removeEventListener('click', onClick);
     el.removeEventListener('dblclick', onDblClick);
     el.removeEventListener('keydown', onKeyDown);

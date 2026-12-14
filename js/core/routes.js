@@ -105,6 +105,7 @@ window.ROUTES = {
   "esthink-outlets": {"file": "js/pages/esthink/esthink-outlets.js", "bc": ["ESTHINK", "Data & Administration", "Outlets & Domain Pack"], "screen": "esthink-outlets"},
   "esthink-zones": {"file": "js/pages/esthink/esthink-zones.js", "bc": ["ESTHINK", "Data & Administration", "Zone & Service Point"], "screen": "esthink-zones"},
   "esthink-sources": {"file": "js/pages/esthink/esthink-sources.js", "bc": ["ESTHINK", "Data & Administration", "Sumber Data & Connector"], "screen": "esthink-sources"},
+  "esthink-connectors": {"file": "js/pages/esthink/esthink-sources.js", "bc": ["ESTHINK", "Data & Administration", "Registry Konektor"], "screen": "esthink-connectors"},
   "esthink-import": {"file": "js/pages/esthink/esthink-import.js", "bc": ["ESTHINK", "Data & Administration", "Import POS & KDS"], "screen": "esthink-import"},
   "esthink-mapping": {"file": "js/pages/esthink/esthink-mapping.js", "bc": ["ESTHINK", "Data & Administration", "Pemetaan Kamera"], "screen": "esthink-mapping"},
   "esthink-license": {"file": "js/pages/esthink/esthink-license.js", "bc": ["ESTHINK", "Data & Administration", "Lisensi & Kuota"], "screen": "esthink-license"},
@@ -121,6 +122,7 @@ window.ROUTES = {
   "esthink-bi-pipeline": {"file": "js/pages/esthink/esthink-bi-pipeline.js", "bc": ["ESTHINK", "Analytics Studio", "Pipeline Monitor"], "screen": "esthink-bi-pipeline"},
   "esthink-bi-lineage": {"file": "js/pages/esthink/esthink-bi-lineage.js", "bc": ["ESTHINK", "Analytics Studio", "Lineage Explorer"], "screen": "esthink-bi-lineage"},
   "esthink-bi-explore": {"file": "js/pages/esthink/esthink-bi-explore.js", "bc": ["ESTHINK", "Analytics Studio", "Explore"], "screen": "esthink-bi-explore"},
+  "esthink-reports": {"file": "js/pages/esthink/esthink-reports.js", "bc": ["ESTHINK", "Analytics Studio", "Reports & Penjadwalan"], "screen": "esthink-reports"},
   "esthink-whitelabel": {"file": "js/pages/esthink/esthink-whitelabel.js", "bc": ["ESTHINK", "Phase 2", "White-label"], "screen": "esthink-whitelabel"},
   "esthink-savedviews": {"file": "js/pages/esthink/esthink-savedviews.js", "bc": ["ESTHINK", "Phase 2", "Saved Views"], "screen": "esthink-savedviews"},
   "esthink-configurator": {"file": "js/pages/esthink/esthink-configurator.js", "bc": ["ESTHINK", "Phase 2", "Sales Configurator"], "screen": "esthink-configurator"},
@@ -155,7 +157,7 @@ window.ROUTES = {
   "admin/staff": {"file": "js/pages/admin/staff.js", "bc": ["Admin Console", "Pengguna Estrada"], "screen": "staff"},
 };
 window.ADMIN_ONLY = ['ai-packages','subscriptions','company-master'];
-window.HIDDEN_SEARCH = ['esthink-pinned','locations','country-master','lumora-dashboard','lumora-heatmap','lumora-queue','lumora-flow','esthink-csat-form','subscriptions','company-master','ai-packages','esthink-readiness','esthink-domainpack','esthink-whitelabel','esthink-savedviews','esthink-configurator'];
+window.HIDDEN_SEARCH = ['esthink-pinned','locations','country-master','lumora-dashboard','lumora-heatmap','lumora-queue','lumora-flow','esthink-csat-form','subscriptions','company-master','ai-packages','esthink-readiness','esthink-whitelabel','esthink-savedviews','esthink-configurator'];
 window.SUB_TO_HUB = {
   "esthink-survey": ["esthink-experience", "survey"],
   "esthink-actions": ["esthink-alerts", "inbox"],
@@ -168,5 +170,5 @@ window.SUB_TO_HUB = {
   "esthink-license": ["esthink-admin", "license"],
   "esthink-audit": ["esthink-admin", "audit"],
 };
-window.PHASE2_IDS = ['esthink-readiness','esthink-domainpack','esthink-whitelabel','esthink-savedviews','esthink-configurator'];
+window.PHASE2_IDS = ['esthink-readiness','esthink-whitelabel','esthink-savedviews','esthink-configurator'];
 window.SHOW_PHASE2 = false;

@@ -1,0 +1,95 @@
+// ESTHINK fase 2 (Studio + Reports) — guided chapter definitions.
+// Side-effect module: pushes chapter objects into (window.ETChapters ||= []).
+// No imports (avoid circular dependencies). Step success comes only from real
+// page handlers via CustomEvent 'et:success' with the event detail named here.
+// Reports chapter is the FR-S04 expansion scheduling surface (Epic K FR-K01-07
+// are baseline, so no K-only chapter); no real delivery or public link.
+(window.ETChapters ||= []).push(
+  {
+    id: 'studio-prep',
+    group: 'Analytics Studio',
+    title: 'Unggah dataset, catat ke registri, tambah langkah filter',
+    goal: 'Unggah CSV contoh dari browser, catat baris valid ke registri dataset lokal, lalu tambah langkah Filter baris pada pipeline terpilih tanpa menulis balik ke sumber.',
+    role: 'Pengguna perusahaan KRI',
+    email: 'store@kri.test',
+    prerequisite: "Masuk sebagai store@kri.test (demo-user). Pipeline awal terpilih adalah pipeline pertama yang tampil. Berkas contoh: outlet_id,tanggal,kategori,jumlah dengan baris O-KGF,2026-11-01,Elektronik,12 dan O-KMG,2026-11-01,F&B,30. Kolom outlet_id dikenali sebagai kolom site yang sah.",
+    fr: ['FR-S07', 'FR-S08', 'FR-S15'],
+    outcome: 'Validasi lokal menunjukkan 2 baris valid, dataset tercatat di registri lokal, dan satu langkah Filter baris muncul pada Langkah transformasi.',
+    startRoute: 'esthink-bi-prep',
+    steps: [
+      { instruction: 'Klik Unggah dataset (CSV/XLSX), lalu pilih berkas CSV berisi header outlet_id,tanggal,kategori,jumlah dan baris O-KGF,2026-11-01,Elektronik,12 serta O-KMG,2026-11-01,F&B,30. Tunggu hasil validasi lokal tampil dengan 2 baris valid. Berkas hanya dibaca di browser ini.', target: '[data-bi-prep-upload]', event: 'studio-prep-upload-validated' },
+      { instruction: 'Klik Catat ke registri dataset pada kartu Hasil validasi lokal. Dataset tercatat sebagai contoh simulasi; mengunggah berkas yang sama lagi tidak menambah baris (idempoten).', target: '[data-bi-prep-commit]', event: 'studio-dataset-registered' },
+      { instruction: 'Pada kartu Langkah transformasi, klik Filter baris. Satu langkah filter baru harus muncul dan pratinjau sampel di bawahnya terhitung ulang.', target: '[data-bi-prep-addstep="filter"]', event: 'studio-prep-step-added' },
+    ],
+  },
+  {
+    id: 'studio-metric',
+    group: 'Analytics Studio',
+    title: 'Buat metrik Draft lalu Reviewed sampai Certified',
+    goal: 'Buat metrik turunan Pendapatan per Pengunjung Uji dari ukuran awal Pendapatan dibagi Pengunjung, simpan sebagai Draft, tandai Reviewed, lalu Sertifikasi. Metrik hanya boleh dipakai resmi sesudah Certified.',
+    role: 'Pengguna perusahaan KRI',
+    email: 'store@kri.test',
+    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Formulir awal: Ukuran A Pendapatan, Operasi bagi, Ukuran B Pengunjung, Skala 1, Format Rupiah. Catatan metode terisi otomatis dan pembagi Pengunjung tidak nol, jadi gerbang Reviewed/Certified lolos. Slug metrik hasil: m_pendapatan-per-pengunjung-uji.',
+    fr: ['FR-S05', 'FR-S06', 'FR-S11'],
+    outcome: 'Kartu metrik Pendapatan per Pengunjung Uji melewati Draft v1, Reviewed v2, lalu Certified v3 dengan jejak sesi tercatat. Editor tidak dapat langsung mensertifikasi dari Draft.',
+    startRoute: 'esthink-bi-metric',
+    steps: [
+      { instruction: 'Isi Nama metrik dengan Pendapatan per Pengunjung Uji. Biarkan Ukuran A Pendapatan, Operasi bagi, Ukuran B Pengunjung, Skala 1, dan Format Rupiah. Lalu klik Simpan sebagai Draft.', target: '[data-bi-metric-save]', event: 'studio-metric-draft-saved' },
+      { instruction: 'Pada kartu Pendapatan per Pengunjung Uji, klik Tandai Reviewed. Catatan metode sudah terisi otomatis dan validasi pembagi harus lolos.', target: '[data-bi-metric-review="m_pendapatan-per-pengunjung-uji"]', event: 'studio-metric-reviewed' },
+      { instruction: 'Pada kartu yang sama, klik Sertifikasi. Status harus berubah Certified dan kartu menyatakan metrik dapat dipakai di rule/alert, report resmi, dan Business Health.', target: '[data-bi-metric-certify="m_pendapatan-per-pengunjung-uji"]', event: 'studio-metric-certified' },
+    ],
+  },
+  {
+    id: 'studio-pipeline-lineage',
+    group: 'Analytics Studio',
+    title: 'Lihat detail pipeline gagal, coba ulang, lalu telusuri lineage',
+    goal: 'Buka detail kegagalan pipeline Absensi staf (HRIS), coba ulang sampai status Sukses, lalu telusuri asal angka pada Lineage Explorer dan unduh ekspor lineage CSV lokal.',
+    role: 'Pengguna perusahaan KRI',
+    email: 'store@kri.test',
+    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Baris gagal contoh: Absensi staf (HRIS), 29 Nov 2026 02:00, error koneksi timeout. Sesudah coba ulang, baris itu menjadi Sukses dan label stale hilang.',
+    fr: ['FR-S09', 'FR-S10'],
+    outcome: 'Detail kegagalan tampil, coba ulang mengubah status menjadi Sukses, lineage menyorot jalur metrik Pendapatan, dan berkas lineage.csv terunduh.',
+    startRoute: 'esthink-bi-pipeline',
+    steps: [
+      { instruction: 'Pada baris Absensi staf (HRIS) berstatus Gagal tanggal 29 Nov 2026 02:00, klik Detail. Detail harus memuat error koneksi dan dampak dashboard stale.', target: '[data-bi-mon-detail="3"]', event: 'studio-pipeline-detail-opened' },
+      { instruction: 'Klik Coba ulang sekarang pada detail yang terbuka. Status baris itu harus berubah Sukses dan tombol Coba ulang pada detail itu hilang.', target: '[data-bi-mon-retry="3"]', event: 'studio-pipeline-retried' },
+      { instruction: 'Buka halaman Lineage Explorer dari Analytics Studio. Halaman ini menunjukkan kolom Sumber, Tabel, Dataset, Metrik, dan Widget.', route: 'esthink-bi-lineage' },
+      { instruction: 'Pada kolom Metrik, klik simpul Pendapatan. Jalur terkaitnya tersorot dan varian lineage lain meredup.', target: '[data-bi-lineage-node="m:pendapatan"]', event: 'studio-lineage-highlighted' },
+      { instruction: 'Klik Ekspor lineage (CSV). Berkas lineage.csv dengan kolom dari dan ke harus terunduh dari browser.', target: '[data-bi-lineage-export]', event: 'studio-lineage-exported' },
+    ],
+  },
+  {
+    id: 'studio-share-schedule',
+    group: 'Analytics Studio',
+    title: 'Terapkan berbagi per peran, simpan jadwal lokal, buat salinan',
+    goal: 'Terapkan pengaturan berbagi per peran ke draf tanpa tautan publik, simpan jadwal lokal Mingguan Senin 08:00 yang aktif, lalu buat salinan dashboard yang dapat diedit tanpa mengubah asalnya.',
+    role: 'Pengguna perusahaan KRI',
+    email: 'store@kri.test',
+    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Panel berbagi, salinan, dan jadwal lokal berada di bagian bawah Report Builder. Jadwal awal contoh: Mingguan, Senin, 08:00, aktif. Simpan hanya berlaku selama halaman terbuka dan tidak mengirim apa pun.',
+    fr: ['FR-S03', 'FR-S04', 'FR-S11'],
+    outcome: 'Pesan pengaturan berbagi diterapkan tampil, pesan jadwal lokal tersimpan tampil, dan draf menjadi salinan yang dapat diedit dengan asal tetap utuh.',
+    startRoute: 'esthink-bi-builder',
+    steps: [
+      { instruction: 'Pada panel Bagikan per peran (pratinjau penerima), biarkan pilihan peran yang tampil apa adanya, lalu klik Terapkan pengaturan berbagi ke draf. Tidak ada tautan publik yang dibuat dan penerima tetap harus masuk sesuai perannya.', target: '[data-bi-share-apply]', event: 'studio-dashboard-share-applied' },
+      { instruction: 'Pada Jadwal lokal (tanpa pengiriman), biarkan Frekuensi Mingguan, Hari Senin, Waktu 08:00, dan Jadwal lokal aktif tercentang. Lalu klik Simpan jadwal lokal.', target: '[data-bi-schedule-save]', event: 'studio-dashboard-schedule-saved' },
+      { instruction: 'Klik Duplikat sebagai salinan yang dapat diedit pada kartu Salinan dashboard. Panel menyatakan Anda mengedit salinan dan dashboard asal tetap utuh.', target: '[data-bi-clone-dash]', event: 'studio-dashboard-cloned' },
+    ],
+  },
+  {
+    id: 'studio-reports-schedule',
+    group: 'Reports & Penjadwalan',
+    title: 'Jadwalkan laporan mingguan lalu jeda dan lanjutkan jadwal contoh',
+    goal: 'Simpan jadwal laporan Weekly Performance Report Mingguan 09:45 WIB untuk peran terbatas, lalu jeda dan lanjutkan jadwal harian contoh. Ini permukaan penjadwalan FR-S04; tidak ada pengiriman nyata dan tidak ada tautan publik.',
+    role: 'Pengguna perusahaan KRI',
+    email: 'store@kri.test',
+    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Jadwal contoh awal: Daily Operations Report Harian 06:00 WIB untuk Outlet Manager berstatus Aktif (id local-1). Formulir jadwal lokal berada di kartu Jadwalkan laporan (lokal).',
+    fr: ['FR-S04', 'FR-S11'],
+    outcome: 'Baris jadwal baru 09:45 tampil dan status formulir menyatakan ditambahkan lokal saja. Jadwal local-1 berubah Jeda lalu Aktif kembali. Halaman tetap menandai laporan sebagai draf yang perlu review.',
+    startRoute: 'esthink-reports',
+    steps: [
+      { instruction: 'Pada formulir Jadwalkan laporan (lokal): pilih Laporan Weekly Performance Report, Frekuensi Mingguan, Waktu 09:45, Zona waktu WIB (UTC+7), dan Peran penerima Eksekutif. Lalu klik Simpan jadwal lokal. Penerima dibatasi pada peran terpilih dan tidak ada alamat email yang dipakai.', target: '[data-testid="rp-schedule-form"] button[type="submit"]', event: 'reports-schedule-saved' },
+      { instruction: 'Pada baris Daily Operations Report Harian 06:00 di tabel Jadwal tersimpan di halaman ini, klik Jeda. Status baris itu harus berubah Jeda.', target: '[data-testid="rp-schedule-row"][data-id="local-1"] [data-action="rp-pause"]', event: 'reports-schedule-paused' },
+      { instruction: 'Pada baris Daily Operations Report yang sama, klik Lanjutkan. Status baris itu harus kembali Aktif.', target: '[data-testid="rp-schedule-row"][data-id="local-1"] [data-action="rp-resume"]', event: 'reports-schedule-resumed' },
+    ],
+  },
+);

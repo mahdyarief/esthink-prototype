@@ -1,0 +1,268 @@
+// Katalog perjalanan terpandu ESTHINK.
+// Halaman mandiri publik sebelum masuk. Masuk lewat ?app=esthink#/journeys.
+// Bab dibaca dari window.ETChapters.
+// File ini tidak punya import. File ini tidak mengubah router, layout,
+// App.state, atau storage.
+(function () {
+  "use strict";
+
+  var App = window.App || {};
+  var STYLE_ID = "et-catalog-style";
+
+  var CSS = [
+    ".et-cat{height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg-base);color:var(--text-100);padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}",
+    ".et-cat-inner{width:100%;max-width:1080px;margin:0 auto;padding:20px 16px 32px;box-sizing:border-box}",
+    ".et-cat-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;margin-bottom:6px}",
+    ".et-cat-title{font-family:var(--font-display);font-size:24px;font-weight:800;line-height:1.15;margin:0}",
+    ".et-cat-sub{font-size:13px;color:var(--text-300);line-height:1.5;margin:6px 0 0;max-width:720px}",
+    ".et-cat-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}",
+    ".et-cat-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:18px 0 6px}",
+    ".et-cat-filters .et-cat-field{display:flex;flex-direction:column;gap:5px}",
+    ".et-cat-filters label{font-size:11px;color:var(--text-300);text-transform:uppercase;letter-spacing:.08em}",
+    ".et-cat-filters .input{min-height:40px}",
+    ".et-cat-count{font-size:12px;color:var(--text-300);margin:10px 0 0}",
+    ".et-cat-group-h{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--cyan);margin:26px 0 8px}",
+    ".et-cat-tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border-dim);border-radius:var(--radius);background:var(--bg-elevated)}",
+    "table.et-cat-table{width:100%;border-collapse:collapse;min-width:680px}",
+    ".et-cat-table th{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-300);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border-dim);white-space:nowrap}",
+    ".et-cat-table td{font-size:13px;vertical-align:top;padding:12px;border-bottom:1px solid var(--border-dim)}",
+    ".et-cat-table tr:last-child td{border-bottom:none}",
+    ".et-cat-ch-title{font-weight:700;line-height:1.3}",
+    ".et-cat-goal{font-size:12px;color:var(--text-300);line-height:1.45;margin-top:3px}",
+    ".et-cat-meta{font-size:12px;color:var(--text-300);line-height:1.5;white-space:nowrap}",
+    ".et-cat-outcome{font-size:12px;color:var(--text-300);line-height:1.45}",
+    ".et-cat-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}",
+    ".et-cat-chip{font-size:10.5px;font-family:var(--font-mono);border:1px solid var(--border-base);border-radius:999px;padding:2px 7px;color:var(--text-300)}",
+    ".et-cat-start{white-space:nowrap}",
+    ".et-cat-empty{padding:28px 16px;text-align:center;border:1px solid var(--border-dim);border-radius:var(--radius);background:var(--bg-elevated)}",
+    ".et-cat-empty h2{font-size:16px;margin:0 0 6px}",
+    ".et-cat-empty p{font-size:13px;color:var(--text-300);margin:0 0 14px}",
+    ".et-cat-free{display:inline-flex;align-items:center;gap:6px;min-height:36px;text-decoration:none}",
+    ".et-cat-details{display:none;margin-top:8px}",
+    ".et-cat-details summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--cyan);padding:8px 0}",
+    ".et-cat-details summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:2px}",
+    ".et-cat-details-body{margin-top:2px;padding-top:8px;border-top:1px solid var(--border-dim)}",
+    ".et-cat-details dl{margin:0;display:grid;gap:8px}",
+    ".et-cat-details dt{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-300)}",
+    ".et-cat-details dd{margin:2px 0 0;font-size:12px;color:var(--text-300);line-height:1.45;overflow-wrap:anywhere;word-break:break-word}",
+    "@media(max-width:700px){.et-cat-inner{padding:16px 12px 28px}.et-cat-title{font-size:20px}.et-cat-actions{margin-left:0}.et-cat-filters .et-cat-field{flex:1 1 100%}.et-cat-filters .input{width:100%;box-sizing:border-box}table.et-cat-table{min-width:0}.et-cat-table th.et-cat-hide-m,.et-cat-table td.et-cat-hide-m{display:none}.et-cat-table td{padding:10px 8px}.et-cat-table td:first-child{min-width:0;overflow-wrap:anywhere}.et-cat-details{display:block}}"
+  ].join("\n");
+
+  function ensureStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    var st = document.createElement("style");
+    st.id = STYLE_ID;
+    st.textContent = CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function esc(s) {
+    if (App._escape) return App._escape(s == null ? "" : s);
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function chapters() {
+    var list = window.ETChapters;
+    return Array.isArray(list) ? list.filter(function (c) { return c && c.id; }) : [];
+  }
+  function groups(list) {
+    var out = [], seen = {};
+    list.forEach(function (c) {
+      var g = c.group || "Lainnya";
+      if (!seen[g]) { seen[g] = true; out.push(g); }
+    });
+    return out;
+  }
+  function parseHashQuery() {
+    var hash = location.hash || "";
+    var m = hash.match(/^#\/journeys\?(.+)$/);
+    var q = {};
+    if (m) {
+      try {
+        new URLSearchParams(m[1]).forEach(function (v, k) { q[k] = v; });
+      } catch (e) {}
+    }
+    return q;
+  }
+  function queryString(patch) {
+    var q = parseHashQuery();
+    Object.keys(patch).forEach(function (k) {
+      if (patch[k] == null || patch[k] === "") delete q[k];
+      else q[k] = patch[k];
+    });
+    var parts = [];
+    ["search", "group"].forEach(function (k) { if (q[k]) parts.push(k + "=" + encodeURIComponent(q[k])); });
+    return parts.length ? "?" + parts.join("&") : "";
+  }
+  function setHash(patch) {
+    var h = "#/journeys" + queryString(patch);
+    if (location.hash !== h) {
+      try { history.replaceState(null, "", h); }
+      catch (e) { location.hash = h; }
+    }
+    render();
+  }
+  function matches(c, search, group) {
+    if (group && (c.group || "") !== group) return false;
+    if (!search) return true;
+    var hay = [c.id, c.group, c.title, c.goal, c.role, c.email, c.prerequisite, c.outcome, c.startRoute,
+      (c.fr || []).join(" ")].join(" ").toLowerCase();
+    return hay.indexOf(search.toLowerCase()) >= 0;
+  }
+  function freeUseUrl() {
+    var u = new URL(location.href);
+    u.search = "?app=esthink";
+    u.hash = "";
+    return u.toString();
+  }
+  function startHref(c) {
+    var u = new URL(location.href);
+    u.search = "?app=esthink&scenario=" + encodeURIComponent(c.id);
+    u.hash = "";
+    return u.toString();
+  }
+  function iconHtml(name, size) {
+    try {
+      var v = App.icon ? App.icon(name, size || 15) : null;
+      if (v && typeof v === "object" && typeof v.__html === "string") return v.__html;
+      if (v) return String(v);
+    } catch (e) {}
+    return "";
+  }
+  function detailItem(label, value) {
+    return "<div><dt>" + esc(label) + "</dt><dd>" + esc(value || "-") + "</dd></div>";
+  }
+  function row(c) {
+    var steps = Array.isArray(c.steps) ? c.steps.length : 0;
+    var fr = (Array.isArray(c.fr) ? c.fr : []).map(function (f) {
+      return '<span class="et-cat-chip">' + esc(f) + "</span>";
+    }).join("");
+    var meta = [];
+    if (c.role) meta.push(esc(c.role));
+    if (c.email) meta.push(esc(c.email));
+    if (c.startRoute) meta.push('<span style="font-family:var(--font-mono)">' + esc(c.startRoute) + "</span>");
+    var details = "<details class=\"et-cat-details\"><summary>Peran dan hasil</summary>" +
+      "<div class=\"et-cat-details-body\"><dl>" +
+      detailItem("Peran", c.role) +
+      detailItem("Email demo", c.email) +
+      detailItem("Halaman mulai", c.startRoute) +
+      detailItem("Prasyarat", c.prerequisite) +
+      detailItem("Hasil", c.outcome) +
+      "</dl></div></details>";
+    return "<tr data-et-chapter=\"" + esc(c.id) + "\">" +
+      "<td><div class=\"et-cat-ch-title\">" + esc(c.title || c.id) + "</div>" +
+      (c.goal ? "<div class=\"et-cat-goal\">" + esc(c.goal) + "</div>" : "") +
+      (fr ? "<div class=\"et-cat-chips\">" + fr + "</div>" : "") + details + "</td>" +
+      "<td class=\"et-cat-hide-m\"><div class=\"et-cat-meta\">" + meta.join("<br>") + "</div>" +
+      (c.prerequisite ? "<div class=\"et-cat-goal\">Prasyarat: " + esc(c.prerequisite) + "</div>" : "") + "</td>" +
+      "<td class=\"et-cat-hide-m et-cat-outcome\">" + esc(c.outcome || "-") + "</td>" +
+      "<td style=\"text-align:right\"><span class=\"et-cat-meta\">" + (steps || "-") + " langkah</span><br>" +
+      "<a class=\"btn et-cat-start\" data-variant=\"outline\" data-size=\"sm\" href=\"" + esc(startHref(c)) + "\">" +
+      iconHtml("Play", 14) + "Mulai</a></td></tr>";
+  }
+
+  var debounce = null;
+
+  function render() {
+    var root = document.getElementById("root") || document.body;
+    var all = chapters();
+    var q = parseHashQuery();
+    var search = q.search || "";
+    var group = q.group || "";
+    var shown = all.filter(function (c) { return matches(c, search, group); });
+    var groupOpts = groups(all).map(function (g) {
+      return "<option value=\"" + esc(g) + "\"" + (g === group ? " selected" : "") + ">" + esc(g) + "</option>";
+    }).join("");
+
+    var body;
+    if (!shown.length) {
+      body = "<div class=\"et-cat-empty\"><h2>Tidak ada bab yang cocok</h2><p>Ubah kata pencarian atau filter kelompok.</p>" +
+        "<a class=\"btn\" data-variant=\"outline\" href=\"#/journeys\" data-et-clear>Hapus filter</a></div>";
+    } else {
+      var byGroup = {}, order = [];
+      shown.forEach(function (c) {
+        var g = c.group || "Lainnya";
+        if (!byGroup[g]) { byGroup[g] = []; order.push(g); }
+        byGroup[g].push(c);
+      });
+      body = order.map(function (g) {
+        return "<h2 class=\"et-cat-group-h\">" + esc(g) + "</h2>" +
+          "<div class=\"et-cat-tablewrap\"><table class=\"et-cat-table\"><thead><tr>" +
+          "<th>Bab</th><th class=\"et-cat-hide-m\">Masuk sebagai</th><th class=\"et-cat-hide-m\">Hasil</th>" +
+          "<th style=\"text-align:right\"><span class=\"sr-only\">Mulai</span></th></tr></thead><tbody>" +
+          byGroup[g].map(row).join("") + "</tbody></table></div>";
+      }).join("");
+    }
+
+    root.innerHTML =
+      "<div class=\"et-cat\" data-et-catalog>" +
+      "<div class=\"et-cat-inner\">" +
+      "<div class=\"et-cat-head\"><div>" +
+      "<h1 class=\"et-cat-title\">Perjalanan terpandu ESTHINK</h1>" +
+      "<p class=\"et-cat-sub\">Jelajahi data contoh fase 2. Aksi dalam pratinjau terpandu adalah simulasi lokal. " +
+      "Mulai bab untuk masuk dengan akun demo yang sesuai.</p></div>" +
+      "<div class=\"et-cat-actions\">" +
+      "<button type=\"button\" class=\"btn et-cat-free\" data-variant=\"outline\" data-size=\"sm\" data-et-free>" +
+      iconHtml("LayoutDashboard", 15) + "Pakai bebas</button>" +
+      "</div></div>" +
+      "<div class=\"et-cat-filters\" role=\"search\">" +
+      "<div class=\"et-cat-field\" style=\"flex:1 1 260px;min-width:200px\"><label for=\"et-cat-search\">Cari bab, peran, atau data</label>" +
+      "<input id=\"et-cat-search\" class=\"input\" type=\"search\" data-et-search value=\"" + esc(search) +
+      "\" placeholder=\"Cari bab, peran, atau data\" autocomplete=\"off\"></div>" +
+      "<div class=\"et-cat-field\"><label for=\"et-cat-group\">Kelompok</label>" +
+      "<select id=\"et-cat-group\" class=\"input\" data-et-group-select><option value=\"\">Semua kelompok</option>" + groupOpts + "</select></div>" +
+      "</div>" +
+      "<p class=\"et-cat-count\">" + shown.length + " dari " + all.length + " bab</p>" +
+      body +
+      "</div></div>";
+
+    document.title = "Perjalanan terpandu | ESTHINK";
+
+    var input = root.querySelector("[data-et-search]");
+    if (input) {
+      input.addEventListener("input", function () {
+        var v = input.value;
+        if (debounce) clearTimeout(debounce);
+        debounce = setTimeout(function () { setHash({ search: v, group: group }); }, 200);
+      });
+    }
+    var sel = root.querySelector("[data-et-group-select]");
+    if (sel) {
+      sel.addEventListener("change", function () { setHash({ search: search, group: sel.value }); });
+    }
+    var clear = root.querySelector("[data-et-clear]");
+    if (clear) {
+      clear.addEventListener("click", function (e) {
+        e.preventDefault();
+        setHash({ search: "", group: "" });
+      });
+    }
+    var free = root.querySelector("[data-et-free]");
+    if (free) {
+      free.addEventListener("click", function () {
+        location.assign(freeUseUrl());
+      });
+    }
+  }
+
+  function showCatalog() {
+    ensureStyle();
+    if (window.ETDemo) {
+      window.ETDemo.catalog = true;
+      window.ETDemo.active = null;
+    }
+    render();
+    var root = document.getElementById("root");
+    var top = root ? root.querySelector(".et-cat") : null;
+    if (top) top.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }
+
+  // Buat placeholder hanya bila belum ada. Jangan reset nilai
+  // yang sudah terpasang.
+  if (!window.ETDemo) {
+    window.ETDemo = { active: null, catalog: false };
+  }
+  if (window.ETDemo.active === undefined) window.ETDemo.active = null;
+  if (window.ETDemo.catalog === undefined) window.ETDemo.catalog = false;
+  window.ETDemo.showCatalog = showCatalog;
+})();

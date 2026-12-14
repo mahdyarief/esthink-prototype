@@ -1,4 +1,4 @@
-// esp loader: tiny CommonJS-like registry for classic <script> files (file:// safe).
+// esp registry: tiny CommonJS-like module registry loaded as an ES module.
 // esp.require(fromId, spec) resolves ./ ../ against fromId's dir trying x.js,
 // x/index.js; caches exports; circular requires get partial exports (CommonJS-like).
 (function (global) {

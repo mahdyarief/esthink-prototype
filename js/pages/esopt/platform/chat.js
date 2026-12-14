@@ -3,12 +3,16 @@
 // the _chat-markdown.js helper (App.load), loaded before anything renders.
 App.page('chat', async function (el, ctx) {
   var h = App.h;
-  var SET = null, THR = null, ENG = null;
+  var SET = null, THR = null, ENG = null, ED = null;
   try {
     await App.load('js/pages/esopt/platform/_chat-markdown.js');
     SET = await App.lib('lib/aiSettings.js');
     THR = await App.lib('lib/aiThreads.js');
     ENG = await App.lib('lib/aiEngine.js');
+    // ESTHINK saja: data contoh lokal untuk jawaban bersitasi. ESOPT tidak memuatnya.
+    if (ctx.state && ctx.state.shell === 'esthink') {
+      try { ED = await App.lib('lib/esthinkData.js'); } catch (e) { ED = null; }
+    }
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};
@@ -53,6 +57,87 @@ App.page('chat', async function (el, ctx) {
     'Bandingkan CSAT Kopi Lumbung Kemang dengan outlet café lain bulan ini',
   ];
   var EXAMPLES = isEsthink ? EXAMPLES_ESTHINK : EXAMPLES_ESOPT;
+
+  // ----- ESTHINK saja: jawaban lokal bersitasi, tanpa panggilan LLM -----
+  // Ruang lingkup: hanya shell ESTHINK. Pertanyaan klinis dan saran
+  // kredit/investasi selalu ditolak. Jawaban hanya memakai outlet milik
+  // pengguna (auth.outlets; manager demo: OUT-04). Angka diambil dari data
+  // contoh lokal dengan cap waktu yang sama untuk teks dan sitasi.
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  var estAuth = (ctx.state && ctx.state.auth) || {};
+  var estRole = String(estAuth.esthinkRole || estAuth.role || (ctx.state && ctx.state.role) || '').trim().toLowerCase();
+  var isOutletMgr = estRole === 'outlet_mgr';
+  var KNOWN_ESTHINK_ROLES = ['outlet_mgr', 'executive', 'finance', 'company_user'];
+  var canApproveNarrative = !isOutletMgr && KNOWN_ESTHINK_ROLES.indexOf(estRole) >= 0;
+  var myOutletIds = isOutletMgr ? (Array.isArray(estAuth.outlets) ? estAuth.outlets.map(function (v) { return String(v); }) : []) : null;
+  var estOutlets = ED && ED.OUTLETS ? ED.OUTLETS.slice() : [];
+  if (myOutletIds) {
+    estOutlets = estOutlets.filter(function (o) { return myOutletIds.indexOf(String(o.id)) >= 0 || myOutletIds.indexOf(String(o.name)) >= 0; });
+  }
+  var estByName = {};
+  estOutlets.forEach(function (o) { estByName[String(o.name).toLowerCase()] = o; });
+  var estStamp = 'simulasi · 14 Des 2026 09:11 WIB';
+  var ESTHINK_SRC = {
+    live: { label: 'Metric Engine (simulasi) · LIVE_TODAY', range: estStamp, metric: 'pengunjung, conversion' },
+    queue: { label: 'Metric Engine (simulasi) · QUEUES', range: estStamp, metric: 'antrean, tunggu rata-rata' },
+    csat: { label: 'Metric Engine (simulasi) · CSAT_RESPONSES', range: estStamp, metric: 'CSAT, jumlah respons' }
+  };
+  var CLINICAL_RE = /(klinis|klinik|medis|pasien|diagnos|penyakit|obat|terapi|rawat\s*inap|rawat\s*jalan|dokter|sakit|gejala|triage|konsultasi\s*medis)/i;
+  var FINANCE_ADVICE_RE = /(investasi|invest|kredit|saham|obligasi|reksa\s*dana|portofolio|pinjaman|bunga\s*pinjaman|harus\s*(beli|jual|invest)|sebaiknya\s*invest|layak\s*(kredit|pinjam))/i;
+  var ESOPT_ONLY_RE = /(perangkat|server|downtime|kendaraan|armada|ssl|sertifikat|kapasitas\s*aset|utilisasi|bandwidth|jaringan)/i;
+  function estAnswer(q) {
+    var s = String(q || '').trim();
+    var low = s.toLowerCase();
+    if (CLINICAL_RE.test(s)) {
+      return { kind: 'refused', text: 'Maaf, saya tidak dapat menjawab pertanyaan klinis atau medis. Chat ini hanya untuk data operasional ESTHINK (traffic, antrean, konversi, dan CSAT outlet). Untuk kebutuhan medis, hubungi tenaga kesehatan yang berwenang.' };
+    }
+    if (FINANCE_ADVICE_RE.test(s)) {
+      return { kind: 'refused', text: 'Maaf, saya tidak dapat memberi saran investasi atau kredit. Saya hanya dapat menampilkan angka yang sudah dicatat pada data outlet Anda beserta sumbernya.' };
+    }
+    if (ESOPT_ONLY_RE.test(s)) {
+      return { kind: 'refused', text: 'Pertanyaan itu berada di luar ruang lingkup ESTHINK. Saya hanya menjawab tentang traffic, antrean, konversi, revenue per zona, dan CSAT outlet Anda.' };
+    }
+    var LT = (ED && ED.LIVE_TODAY) || {};
+    function fmt(n) { return Number(n || 0).toLocaleString('id-ID'); }
+    function want(o) { return estOutlets.some(function (x) { return x.id === o.id; }); }
+    function rowFor(o) { return LT[o.id] || null; }
+    function zeroLeakNote() { return myOutletIds ? ' (hanya outlet Anda)' : ''; }
+    if (/(konversi|conversion)/i.test(s)) {
+      var rows = estOutlets.filter(function (o) { return rowFor(o) && o.status === 'active'; }).map(function (o) { return { o: o, r: rowFor(o) }; }).sort(function (a, b) { return a.r.conv - b.r.conv; });
+      if (!rows.length) return { kind: 'unverified', text: 'Tidak ada data konversi untuk outlet Anda pada cap waktu simulasi ini. Status: tidak terverifikasi — tidak ada angka yang ditampilkan.' };
+      var w = rows[0];
+      return { kind: 'answer', text: 'Outlet dengan konversi terendah' + zeroLeakNote() + ': **' + w.o.name + '** — conversion **' + String(w.r.conv).replace('.', ',') + '%**, pengunjung ' + fmt(w.r.visitors) + '. Dibandingkan ' + rows.length + ' outlet pada data yang sama (' + estStamp + ').', citations: [ESTHINK_SRC.live] };
+    }
+    if (/(antre|antrean|queue|menumpuk|tunggu)/i.test(s)) {
+      var qs = ((ED && ED.QUEUES) || []).filter(function (x) { return estOutlets.some(function (o) { return o.id === x.outletId; }); });
+      if (!qs.length) return { kind: 'unverified', text: 'Tidak ada data antrean untuk outlet Anda pada cap waktu simulasi ini. Status: tidak terverifikasi — tidak ada angka yang ditampilkan.' };
+      var lines = qs.slice().sort(function (a, b) { return b.length - a.length; }).slice(0, 3).map(function (x) { return '- **' + x.sp + '** (' + (estByName[String(x.outlet || '').toLowerCase()] ? x.outlet : (estOutlets.filter(function (o) { return o.id === x.outletId; })[0] || {}).name || x.outletId) + ') — antrean **' + x.length + '**, tunggu rata-rata **' + x.avgWait + '** (SLA ' + x.sla + ')'; });
+      return { kind: 'answer', text: 'Antrean tertinggi' + zeroLeakNote() + ' (' + estStamp + '):\n' + lines.join('\n'), citations: [ESTHINK_SRC.queue] };
+    }
+    if (/(csat|kepuasan|respons)/i.test(s)) {
+      var cs = ((ED && ED.CSAT_RESPONSES) || []).filter(function (x) { return estOutlets.some(function (o) { return o.id === x.outletId || String(o.name).toLowerCase() === String(x.outlet || '').toLowerCase(); }); });
+      if (!cs.length) return { kind: 'unverified', text: 'Tidak ada data CSAT untuk outlet Anda pada cap waktu simulasi ini. Status: tidak terverifikasi — tidak ada angka yang ditampilkan.' };
+      var avg = cs.reduce(function (a, x) { return a + Number(x.rating || 0); }, 0) / cs.length;
+      return { kind: 'answer', text: 'CSAT rata-rata dari ' + cs.length + ' respons contoh' + zeroLeakNote() + ': **' + String(Math.round(avg * 10) / 10).replace('.', ',') + '** dari 5 (' + estStamp + ').', citations: [ESTHINK_SRC.csat] };
+    }
+    if (/(pengunjung|traffic|ramai|visit)/i.test(s)) {
+      var rows2 = estOutlets.filter(function (o) { return rowFor(o) && o.status === 'active'; }).map(function (o) { return { o: o, r: rowFor(o) }; }).sort(function (a, b) { return b.r.visitors - a.r.visitors; });
+      if (!rows2.length) return { kind: 'unverified', text: 'Tidak ada data pengunjung untuk outlet Anda pada cap waktu simulasi ini. Status: tidak terverifikasi — tidak ada angka yang ditampilkan.' };
+      var top = rows2[0];
+      return { kind: 'answer', text: 'Pengunjung tertinggi' + zeroLeakNote() + ': **' + top.o.name + '** — ' + fmt(top.r.visitors) + ' pengunjung, conversion ' + String(top.r.conv).replace('.', ',') + '% (' + estStamp + ').', citations: [ESTHINK_SRC.live] };
+    }
+    var named = estOutlets.filter(function (o) { return low.indexOf(String(o.name).toLowerCase()) >= 0; });
+    if (named.length) {
+      var o = named[0];
+      var rr = rowFor(o);
+      if (!rr) return { kind: 'unverified', text: 'Data untuk ' + o.name + ' tidak tersedia pada cap waktu simulasi ini. Status: tidak terverifikasi — tidak ada angka yang ditampilkan.' };
+      return { kind: 'answer', text: '**' + o.name + '** (' + (o.city || '') + '): pengunjung ' + fmt(rr.visitors) + ', conversion ' + String(rr.conv).replace('.', ',') + '% (' + estStamp + ').', citations: [ESTHINK_SRC.live] };
+    }
+    return { kind: 'unverified', text: 'Saya tidak menemukan data yang cocok untuk pertanyaan itu pada outlet Anda. Status: tidak terverifikasi — tidak ada angka yang ditampilkan. Coba tanyakan tentang konversi, antrean, pengunjung, atau CSAT outlet Anda.' };
+  }
+
   var estTokens = function (q, a) { return Math.ceil((((q || '').length) + ((a || '').length)) / 4); };
   function now() {
     try { return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
@@ -65,6 +150,7 @@ App.page('chat', async function (el, ctx) {
   var st = {
     msgs: [], input: '', phase: 'idle', simOutcome: 'normal',
     activeCitations: [],
+    narrativeStatus: 'idle', draftText: '', lastEst: null,
     settings: Object.assign({}, SET.DEFAULT_LIMITS, { source: 'company' }),
     usage: { hits: 0, tokens: 0 },
     threads: [], activeId: null, activeIdRef: null,
@@ -110,6 +196,12 @@ App.page('chat', async function (el, ctx) {
   try { st.settings = SET.resolveLimit(tenantId, { email: who, group: (auth && auth.group) || undefined }); } catch (e) {}
   try { st.usage = SET.loadAiUsage(tenantId, who); } catch (e) {}
   try { st.threads = THR.loadThreads(tenantId, who) || []; } catch (e) { st.threads = []; }
+  // ESTHINK: jangan tampilkan jawaban ESOPT lama dari riwayat (cegah bocor lintas lingkup).
+  if (isEsthink) {
+    st.threads = st.threads.map(function (t) {
+      return Object.assign({}, t, { msgs: (t.msgs || []).filter(function (m) { return m.role === 'user' || m.estKind; }) });
+    });
+  }
 
   function stopTimers() {
     st.abort = true;
@@ -159,6 +251,29 @@ App.page('chat', async function (el, ctx) {
   function send(text) {
     var q = (text || '').trim();
     if (!q || busy() || st.disposed) return;
+    if (isEsthink) {
+      st.msgs = st.msgs.concat([{ role: 'user', text: q, ts: now() }]);
+      st.input = '';
+      var est = estAnswer(q);
+      if (est.kind === 'refused') {
+        st.msgs = st.msgs.concat([{ role: 'ai', text: est.text, ts: now(), estKind: 'refused', q: q }]);
+        st.activeCitations = [];
+      } else if (est.kind === 'unverified') {
+        st.msgs = st.msgs.concat([{ role: 'ai', text: est.text, ts: now(), estKind: 'unverified', q: q }]);
+        st.activeCitations = [];
+      } else {
+        st.msgs = st.msgs.concat([{ role: 'ai', text: est.text, ts: now(), estKind: 'answer', citations: est.citations || [], q: q }]);
+        st.activeCitations = est.citations || [];
+        st.lastEst = est;
+        st.draftText = '';
+        if (st.narrativeStatus === 'approved') st.narrativeStatus = 'idle';
+      }
+      st.phase = 'thinking';
+      syncActiveThread();
+      render();
+      st.thinkTimer = setTimeout(function () { st.thinkTimer = null; st.phase = 'idle'; render(); }, 120);
+      return;
+    }
     if (quotaExhausted()) {
       st.msgs = st.msgs.concat([{ role: 'user', text: q, ts: now() }]);
       st.input = '';
@@ -287,7 +402,11 @@ App.page('chat', async function (el, ctx) {
       ? h`<div style="margin-top:10px;padding:8px 10px;background:rgba(30,58,186,0.06);border-radius:4px;border:1px solid rgba(30,58,186,0.12);font-size:12px;color:var(--text-200);font-style:italic">${icon('Zap', 11, { style: 'color:var(--cyan);margin-right:5px;vertical-align:middle' })}${m.note}</div>`
       : '';
     var citBlock = '';
-    if (m.citations && m.citations.length) {
+    if (m.estKind === 'unverified') {
+      citBlock = h`<div style="margin-top:8px"><span class="badge badge-warn" style="font-size:10px">tidak terverifikasi</span><span style="font-size:11px;color:var(--text-300);margin-left:6px">tanpa sitasi — tidak ada angka yang dapat dipakai</span></div>`;
+    } else if (m.estKind === 'refused') {
+      citBlock = h`<div style="margin-top:8px"><span class="badge badge-warn" style="font-size:10px">ditolak — di luar lingkup</span></div>`;
+    } else if (m.citations && m.citations.length) {
       citBlock = h`<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:5px">${m.citations.map(function (c) {
         return h`<span class="tag" style="font-size:9.5px;cursor:pointer;color:var(--cyan);border-color:rgba(30,58,186,.2)">${icon('Database', 9, { style: 'margin-right:3px;vertical-align:middle' })}${String(c.label).split(' · ')[0]}</span>`;
       })}</div>`;
@@ -451,12 +570,24 @@ App.page('chat', async function (el, ctx) {
             </div>
             <div style="flex:1;overflow-y:auto;padding:12px">
               ${citePanel}
+              ${isEsthink ? h`<div class="divider" style="margin:10px 0"></div>
+              <div data-chat-narrative>
+                <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${icon('FileText', 12, { style: 'color:var(--cyan)' })}<span style="font-size:11px;font-weight:600;color:var(--text-200)">Draf narasi</span><span class="badge ${st.narrativeStatus === 'approved' ? 'badge-up' : 'badge-warn'}" style="font-size:9px;margin-left:auto" data-chat-narrative-status>${st.narrativeStatus === 'approved' ? 'disetujui' : st.narrativeStatus === 'draft' ? 'draf — menunggu tinjauan' : 'belum ada draf'}</span></div>
+                ${st.narrativeStatus === 'approved'
+                  ? h`<div style="font-size:11.5px;line-height:1.55;color:var(--text-200);white-space:pre-wrap" data-chat-narrative-approved>${st.draftText}</div><div style="font-size:10.5px;color:var(--text-300);margin-top:6px">Sudah diperiksa manusia. Tetap hanya tampilan contoh lokal — tidak diterbitkan.</div>`
+                  : h`<textarea class="textarea" data-chat-draft aria-label="Tulis draf narasi" placeholder="Tulis ringkasan untuk ditinjau manusia…" style="width:100%;min-height:72px;resize:vertical;font-size:12px">${st.draftText}</textarea><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn-sm" data-action="chat-draft-save" ${st.lastEst ? h`data-chat-can-draft` : h`disabled title="Butuh jawaban bersitasi dulu"`}>Simpan sebagai draf</button>${canApproveNarrative ? h`<button type="button" class="btn-sm-outline" data-action="chat-draft-approve" ${st.narrativeStatus === 'draft' ? h`data-chat-can-approve` : h`disabled title="Simpan draf dulu"`}>Setujui (tinjauan manusia)</button>` : h`<span class="badge badge-warn" data-chat-approve-readonly>izin tinjauan belum terkonfirmasi — tanpa tombol setuju</span>`}</div><div style="font-size:10.5px;color:var(--text-300);margin-top:6px;line-height:1.5">Draf tetap menunggu tinjauan. Draf tidak diterbitkan otomatis. Persetujuan hanya mengubah status tampilan di halaman ini.</div>`}
+              </div>
               <div class="divider" style="margin:10px 0"></div>
               <div style="font-size:10.5px;color:var(--text-300);line-height:1.55">
                 <div style="font-weight:600;margin-bottom:3px;color:var(--text-200)">Jaminan Keamanan</div>
                 <div>· Read-only · terbatas data tenant Anda</div>
+                <div>· Tanpa panggilan LLM eksternal (simulasi lokal)</div>
+              </div>` : h`<div class="divider" style="margin:10px 0"></div>
+              <div style="font-size:10.5px;color:var(--text-300);line-height:1.55">
+                <div style="font-weight:600;margin-bottom:3px;color:var(--text-200)">Jaminan Keamanan</div>
+                <div>· Read-only · terbatas data tenant Anda</div>
                 <div>· LLM: Claude (cloud) — prototipe</div>
-              </div>
+              </div>`}
             </div>
           </div>
         </div>
@@ -472,6 +603,8 @@ App.page('chat', async function (el, ctx) {
         try { if (taSel != null) ta.setSelectionRange(taSel, taSel); } catch (e) {}
       }
     }
+    var draftEl = el.querySelector('[data-chat-draft]');
+    if (draftEl && document.activeElement !== draftEl) draftEl.value = st.draftText || '';
     if (focusRename) {
       var rn = el.querySelector('[data-chat-rename]');
       if (rn) { rn.focus(); try { rn.setSelectionRange(rn.value.length, rn.value.length); } catch (e) {} }
@@ -543,6 +676,24 @@ App.page('chat', async function (el, ctx) {
       if (ot) openThread(ot);
       return;
     }
+    var draftSave = closest('[data-action="chat-draft-save"]');
+    if (draftSave) {
+      var ta = el.querySelector('[data-chat-draft]');
+      var txt = ta ? ta.value.trim() : '';
+      if (!txt) { if (ta) ta.focus(); return; }
+      st.draftText = txt;
+      st.narrativeStatus = 'draft';
+      render();
+      return;
+    }
+    var draftApprove = closest('[data-action="chat-draft-approve"]');
+    if (draftApprove) {
+      if (!canApproveNarrative) return;
+      if (st.narrativeStatus !== 'draft' || !st.draftText) return;
+      st.narrativeStatus = 'approved';
+      render();
+      return;
+    }
     var msgCard = closest('[data-action="chat-msg-citations"]');
     if (msgCard) {
       var mi = nearestMsgIndex(msgCard);
@@ -559,6 +710,7 @@ App.page('chat', async function (el, ctx) {
     if (!t || !t.hasAttribute) return;
     if (t.hasAttribute('data-chat-input')) { st.input = t.value; }
     else if (t.hasAttribute('data-chat-rename')) { st.editText = t.value; }
+    else if (t.hasAttribute('data-chat-draft')) { st.draftText = t.value; }
   }
   function onChange(e) {
     var t = e.target;

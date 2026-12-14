@@ -12,14 +12,21 @@
     return App.raw("");
   }
 
-  // Media-query layout that inline styles cannot express: cards stack below
-  // 900px / 3 columns at >= 900px, and the container widens only on desktop.
+  // fix2: tautan katalog login. Anchor biasa tidak cukup: bila alamat kini
+  // sudah ?app=esthink, hanya hash berubah dan browser tidak muat ulang,
+  // router lama tetap di login. onClick di bawah pakai location.assign.
+  // CSS: di layar lebar tombol tetap di kanan atas. Di <=700px tombol
+  // menjadi ikon saja (label aria tetap ada) dan tetap di kanan atas,
+  // jadi tidak menimpa kolom kartu aplikasi di bawahnya. Tombol tidak
+  // ikut gulir: posisi fixed terhadap viewport, di luar .login-wrap.
   var LOGIN_STYLE =
     "<style>" +
     ".login-apps{display:grid;grid-template-columns:1fr;gap:10px}" +
     ".login-wrap{width:100%;max-width:400px;margin:0 auto}" +
     ".login-formwrap{width:100%;max-width:400px;margin:0 auto}" +
     ".login-app-card:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}" +
+    ".et-login-journeys{position:fixed;top:12px;right:12px;z-index:30;display:inline-flex;align-items:center;gap:6px;min-height:36px}" +
+    "@media(max-width:700px){.et-login-journeys .et-login-journeys-label{display:none}.et-login-journeys{padding:6px;justify-content:center}}" +
     "@media(min-width:900px){.login-apps{grid-template-columns:repeat(3,1fr)}" +
     ".login-wrap{max-width:880px}}" +
     "</style>";
@@ -133,6 +140,7 @@
       var submitDisabled = apps.length > 0 && !st.selected;
       el.innerHTML = String(h`<div style="height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;padding:24px;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--bg-base)">
         ${App.raw(LOGIN_STYLE)}
+        <a href="?app=esthink#/journeys" class="btn et-login-journeys" data-variant="outline" data-size="sm" data-et-login-journeys aria-label="Perjalanan terpandu" title="Perjalanan terpandu">${icon("Map", 15)}<span class="et-login-journeys-label">Perjalanan terpandu</span></a>
         <div class="login-wrap" style="margin:auto 0">
           <div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:22px">
             <div style="display:flex;align-items:center;gap:10px">
@@ -191,6 +199,17 @@
     }
 
     function onClick(e) {
+      var journeys = e.target.closest && e.target.closest("[data-et-login-journeys]");
+      if (journeys) {
+        e.preventDefault();
+        // fix2: muat ulang penuh walau query/hash sama. Jangan andalkan
+        // perubahan hash untuk pindah dari login ke katalog.
+        var u = new URL(location.href);
+        u.search = "?app=esthink";
+        u.hash = "#/journeys";
+        location.assign(u.toString());
+        return;
+      }
       var card = e.target.closest && e.target.closest("[data-login-app]");
       if (card) { selectApp(card.getAttribute("data-login-app"), true); return; }
       var q = e.target.closest("[data-login-quick]");

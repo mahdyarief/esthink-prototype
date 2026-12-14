@@ -13,8 +13,27 @@
 
   // ── studio store (biStore useStudio) ──────────────────────────────────────
   var EVT = 'esthink-bi-studio-change';
-  var cache = null;
+  var cache = null, cacheScope = '__none__';
+  function studioScopeKeyOf(B) {
+    // Kunci scope yang sama dengan yang dipakai biStudio (loadStudio/saveStudio),
+    // dibangun dari window.App.state — supaya cache di sini dan storage sepakat.
+    try {
+      var st = (window.App && window.App.state) || null;
+      if (!st) return null;
+      var auth = st.auth || {};
+      var email = String(auth.email || '').trim().toLowerCase();
+      var role = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
+      var support = st.support || null, tenant = st.tenant || null;
+      var tenantPart = String((support && (support.tenantId != null ? support.tenantId : support.tenantName)) || (tenant && (tenant.id != null ? tenant.id : tenant.name)) || st.tenantName || auth.tenant || '').trim();
+      var outlets = Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v).trim(); }).filter(Boolean).sort() : [];
+      if (!email || !role || !tenantPart) return null;
+      var enc = function (v) { return encodeURIComponent(String(v)).replace(/%/g, '-'); };
+      return 'esthink_bi_studio_v1:' + enc(tenantPart) + ':' + enc(email) + ':' + enc(role) + ':' + enc(outlets.join(','));
+    } catch (e) { return null; }
+  }
   function studioGet(B) {
+    var scope = studioScopeKeyOf(B);
+    if (scope !== cacheScope) { cache = null; cacheScope = scope; }
     if (!cache) { try { cache = B.mergeSeed(B.loadStudio()) || B.seedStudio(); } catch (e) { cache = B.seedStudio(); } }
     return cache;
   }
@@ -24,11 +43,16 @@
     return {
       get: function () { return studioGet(B); },
       update: function (fn) {
-        cache = typeof fn === 'function' ? fn(studioGet(B)) : fn;
+        var scope = studioScopeKeyOf(B);
+        if (scope !== cacheScope) { cache = null; cacheScope = scope; }
+        var cur = studioGet(B);
+        var next = typeof fn === 'function' ? fn(cur) : fn;
+        if (studioScopeKeyOf(B) !== scope) { cache = null; cacheScope = studioScopeKeyOf(B); return; }
+        cache = next;
         try { B.saveStudio(cache); } catch (e) { /* localStorage unavailable */ }
         window.dispatchEvent(new Event(EVT));
       },
-      reset: function () { cache = B.seedStudio(); try { B.saveStudio(cache); } catch (e) {} window.dispatchEvent(new Event(EVT)); },
+      reset: function () { var scope = studioScopeKeyOf(B); cache = B.seedStudio(); cacheScope = scope; try { B.saveStudio(cache); } catch (e) {} window.dispatchEvent(new Event(EVT)); },
       dispose: function () { window.removeEventListener(EVT, listener); }
     };
   }
@@ -569,6 +593,7 @@
     var suppress = false, destroyed = false;
     var sel = null, upload = null, focus = null;
     var dsId = null, rowDim = 'outlet', colDim = '', measure = 'pendapatan', outlets = [];
+    var sqlSim = null, sqlAudit = []; // FR-S13: simulasi SQL read-only lokal (sesi halaman saja)
     function update(fn) { suppress = true; studio.update(fn); suppress = false; }
     function setPipes(fn) {
       update(function (s) {
@@ -582,9 +607,122 @@
       setPipes(function (ps) { return ps.map(function (x) { return x.id === id ? patchFn(x) : x; }); });
       void st0;
     }
+    function scopeGuardRender() {
+      var scope = studioScopeKeyOf(null);
+              if (scope !== cacheScope) { cache = null; cacheScope = scope; uploadRes = null; rawGrid = null; upload = null; registered = []; committedKeys = {}; sqlSim = null; sqlAudit = []; monRuns = clone(RUNS); monStatus = 'semua'; monPipe = 'semua'; monDetail = -1; }
+    }
     function fmtNum(v) { return v == null ? '—' : (typeof v === 'number' ? v.toLocaleString('id-ID') : String(v)); }
+    function etOk(detail) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); } catch (e) {} }
+
+    // ── Paket S: unggahan lokal nyata (CSV/XLSX), registri, monitor, lineage ──
+    // Semua status di bawah adalah state halaman lokal (simulasi) dan hilang saat unmount.
+    var MAX_FILE_BYTES = 50 * 1024 * 1024; // contoh pilot: 50 MB per berkas
+    var MAX_ROWS_SAMPLE = 10000; // contoh kuota simulasi: baris diproses per unggahan
+    var uploadRes = null, uploadErr = '', rawGrid = null, siteColIdx = -1, committedKeys = {}, registered = [], regNotice = '';
+    var monRuns = clone(RUNS), monStatus = 'semua', monPipe = 'semua', monDetail = -1, lineageData = null;
+    function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1024 * 1024 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+    function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+    function csvText(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n'); }
+    function downloadText(name, text, type) {
+      var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
+      var a = document.createElement('a'); var url = URL.createObjectURL(blob);
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    }
+    function hashStr(s) { var x = 5381; for (var i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) >>> 0; return x.toString(36); }
+    function parseCsvText(text) {
+      var rows = [], row = [], cur = '', q = false, i, c;
+      text = String(text || '').replace(/^\uFEFF/, '');
+      for (i = 0; i < text.length; i++) {
+        c = text[i];
+        if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+        else if (c === '"') q = true;
+        else if (c === ',' || c === ';' || c === '\t') { row.push(cur.trim()); cur = ''; }
+        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur.trim()); cur = ''; rows.push(row); row = []; }
+        else cur += c;
+      }
+      row.push(cur.trim()); rows.push(row);
+      return rows;
+    }
+    function isPiiHeader(name) { return /nik|ktp|no[_ ]?ktp|email|telepon|no[_ ]?hp|nomor[_ ]?hp|password|kata[_ ]?sandi|token|gaji/i.test(String(name || '')); }
+    function knownSites() {
+      var out = [];
+      (B.BI_OUTLETS || []).forEach(function (o) { if (o.outlet_id) out.push(String(o.outlet_id)); if (o.outlet) out.push(String(o.outlet)); });
+      return out;
+    }
+    function autoSiteCol(headers) {
+      for (var i = 0; i < headers.length; i++) if (/outlet|site|cabang|toko/i.test(headers[i]) && !isPiiHeader(headers[i])) return i;
+      return -1;
+    }
+    function validateGrid(grid, sIdx) {
+      var res = { headers: [], piiCols: [], valid: [], errors: [], total: 0, fileError: '' };
+      var rows = (grid || []).filter(function (r) { return r && r.some(function (c) { return String(c || '').trim() !== ''; }); });
+      if (!rows.length) { res.fileError = 'Tidak ada baris terbaca di berkas ini.'; return res; }
+      res.headers = rows[0].map(function (c) { return String(c || '').trim(); });
+      if (res.headers.some(function (x) { return !x; })) res.fileError = 'Ada judul kolom yang kosong. Perbaiki baris judul lalu unggah lagi.';
+      var seenH = {}, dupH = '';
+      res.headers.forEach(function (x) { var k = x.toLowerCase(); if (seenH[k]) dupH = x; seenH[k] = 1; });
+      if (dupH && !res.fileError) res.fileError = 'Judul kolom ganda: ' + dupH + '. Setiap judul harus unik.';
+      res.piiCols = res.headers.map(function (x) { return isPiiHeader(x); });
+      if (rows.length - 1 > MAX_ROWS_SAMPLE) { res.fileError = 'Jumlah baris melebihi kuota contoh simulasi (' + MAX_ROWS_SAMPLE.toLocaleString('id-ID') + ' baris diproses per unggahan). Pecah berkas menjadi beberapa bagian.'; return res; }
+      var known = knownSites().map(function (x) { return x.toLowerCase(); });
+      var seenKey = {};
+      rows.slice(1).forEach(function (cells, ri) {
+        var lineNo = ri + 2;
+        res.total++;
+        var vals = res.headers.map(function (_x, ci) { return String(cells[ci] == null ? '' : cells[ci]).trim(); });
+        var fail = '';
+        if (cells.length !== res.headers.length) fail = 'Jumlah kolom tidak sama dengan judul (' + cells.length + ' vs ' + res.headers.length + ')';
+        else if (sIdx >= 0 && !vals[sIdx]) fail = 'Kolom site kosong';
+        else if (sIdx >= 0 && known.length && known.indexOf(vals[sIdx].toLowerCase()) < 0) fail = 'Site tidak dikenal: ' + vals[sIdx];
+        var key = vals.filter(function (_v, ci) { return !res.piiCols[ci]; }).join('|').toLowerCase();
+        if (!fail && (seenKey[key] || committedKeys[key])) fail = 'Duplikat — baris ini sudah pernah diimpor (idempoten), tidak dicatat dua kali';
+        if (fail) res.errors.push({ line: lineNo, reason: fail, vals: vals });
+        else { seenKey[key] = 1; res.valid.push({ line: lineNo, vals: vals, key: key }); }
+      });
+      return res;
+    }
+    function revalidate() {
+      if (!rawGrid || !uploadRes) return;
+      var v = validateGrid(rawGrid, siteColIdx);
+      uploadRes.headers = v.headers; uploadRes.piiCols = v.piiCols; uploadRes.valid = v.valid; uploadRes.errors = v.errors; uploadRes.total = v.total; uploadRes.fileError = v.fileError;
+    }
+    function handleUpload(file) {
+      var scopeAtStart = studioScopeKeyOf(null);
+      uploadErr = ''; regNotice = '';
+      if (!/\.(csv|xlsx)$/i.test(file.name || '')) { uploadErr = 'Format tidak didukung. Gunakan berkas .csv atau .xlsx.'; uploadRes = null; rawGrid = null; render(); return; }
+      if (file.size > MAX_FILE_BYTES) { uploadErr = 'Ukuran berkas ' + fmtSize(file.size) + ' melebihi batas contoh pilot ' + fmtSize(MAX_FILE_BYTES) + ' per berkas. Berkas tidak dibaca.'; uploadRes = null; rawGrid = null; render(); return; }
+      upload = { name: file.name, size: file.size };
+      uploadRes = { name: file.name, size: file.size, fmt: /\.xlsx$/i.test(file.name) ? 'XLSX (sheet pertama)' : 'CSV', headers: [], piiCols: [], valid: [], errors: [], total: 0, fileError: '' };
+      render();
+      var parsed;
+      if (/\.xlsx$/i.test(file.name)) {
+        parsed = Promise.resolve().then(function () { return App.lib('lib/xlsxRead.js'); }).then(function (lib) { return lib.readXLSX(file); });
+      } else {
+        parsed = Promise.resolve().then(function () { return file.text(); }).then(parseCsvText);
+      }
+      parsed.then(function (grid) {
+        if (destroyed) return;
+        if (studioScopeKeyOf(null) !== scopeAtStart) { uploadRes = null; rawGrid = null; upload = null; cache = null; cacheScope = studioScopeKeyOf(null); render(); return; }
+        rawGrid = grid; siteColIdx = autoSiteCol(grid && grid[0] ? grid[0] : []);
+        revalidate(); render();
+        if (uploadRes && uploadRes.valid.length) etOk('studio-prep-upload-validated');
+      }).catch(function (e) {
+        if (destroyed) return;
+        if (studioScopeKeyOf(null) !== scopeAtStart) { cache = null; cacheScope = studioScopeKeyOf(null); render(); return; }
+        uploadErr = 'Berkas gagal dibaca: ' + ((e && e.message) || 'format tidak terbaca'); uploadRes = null; rawGrid = null; render();
+      });
+    }
+    function staleDashboardsFor(pipeName) {
+      var n = String(pipeName || '');
+      if (/energi/i.test(n)) return ['Dashboard Energi Outlet'];
+      if (/absensi|hris|staf/i.test(n)) return ['Dashboard Kehadiran Staf'];
+      if (/target|penjualan/i.test(n)) return ['Dashboard Target Penjualan'];
+      return ['Dashboard terkait ' + n];
+    }
 
     function renderPrep() {
+      scopeGuardRender();
       var st = studio.get();
       var pipes = st.pipelines && st.pipelines.length ? st.pipelines : PIPE_SEED;
       if (!sel || !pipes.some(function (x) { return x.id === sel; })) sel = pipes[0].id;
@@ -613,9 +751,22 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0">
             <select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${pipes.map(function (x) { return h`<option value="${x.id}"${p.id === x.id ? h` selected` : ''}>${x.name}</option>`; })}</select>
             <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-new>${icon('Plus', 12)} Pipeline baru</button>
-            <label class="btn-sm-outline" data-variant="outline" data-size="sm" style="cursor:pointer">${icon('Upload', 12)} Unggah dataset (CSV/XLSX)<input type="file" accept=".csv,.xlsx" data-bi-prep-upload style="display:none"></label>
-            ${upload ? h`<span style="font-size:11.5px;color:var(--text-300)">${upload.name} · ${Math.max(1, Math.round(upload.size / 1024))} KB · validasi skema: lulus (prototipe)</span>` : ''}
+            <label class="btn-sm-outline" data-variant="outline" data-size="sm" style="cursor:pointer">${icon('Upload', 12)} Unggah dataset (CSV/XLSX)<input type="file" accept=".csv,.xlsx" data-bi-prep-upload style="display:none" aria-label="Unggah dataset CSV atau XLSX, dibaca lokal"></label>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-template>${icon('Download', 12)} Unduh template</button>
+            ${uploadErr ? h`<span role="alert" style="font-size:11.5px;color:var(--down)">${uploadErr}</span>` : ''}
           </div>
+          ${uploadRes ? (function () {
+            var u = uploadRes, scrubbed = u.headers.filter(function (_x, i) { return u.piiCols[i]; });
+            var siteOptsU = [h`<option value="-1"${siteColIdx < 0 ? h` selected` : ''}>— tanpa kolom site —</option>`].concat(u.headers.map(function (hh, ci) { return h`<option value="${ci}"${siteColIdx === ci ? h` selected` : ''}>${hh}</option>`; }));
+            var shownValid = u.valid.slice(0, 5).map(function (r) { return h`<tr>${u.headers.map(function (_c, ci) { return u.piiCols[ci] ? '' : h`<td style="font-family:var(--font-mono);font-size:11.5px">${r.vals[ci]}</td>`; })}</tr>`; });
+            var shown = u.fileError ? h`<div role="alert" style="font-size:12px;color:var(--down)">${u.fileError}</div>`
+              : h`<div style="font-size:12px"><b>${u.valid.length} baris valid</b> · ${u.errors.length} baris ditolak · ${u.total} baris data terbaca. ${u.errors.length ? 'Baris yang ditolak tidak dicatat; unduh alasannya untuk diperbaiki.' : ''}</div>
+                ${u.piiCols.some(Boolean) ? h`<div style="font-size:11.5px;color:var(--warn);margin-top:4px">Kolom yang tampak seperti data pribadi (${scrubbed.join(', ')}) dihilangkan dari hasil dan tidak ikut tercatat.</div>` : ''}
+                <div style="overflow-x:auto;margin-top:8px"><table class="table dtable"><thead><tr>${u.headers.map(function (c, ci) { return u.piiCols[ci] ? '' : h`<th>${c}</th>`; })}</tr></thead><tbody>${shownValid}</tbody></table></div>
+                ${u.valid.length < 1 ? '' : h`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm" data-bi-prep-commit>${icon('Check', 12)} Catat ke registri dataset</button>${u.errors.length ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-errors>${icon('Download', 12)} Unduh alasan penolakan (${u.errors.length})</button>` : ''}</div>`}`;
+            return ui.sectionCard({ title: 'Hasil validasi lokal', sub: u.name + ' · ' + fmtSize(u.size) + ' · ' + u.fmt + ' · batas contoh pilot 50 MB/berkas, ' + MAX_ROWS_SAMPLE.toLocaleString('id-ID') + ' baris per unggahan · dibaca hanya di browser ini', body: h`<div><label style="font-size:11px;color:var(--text-300)">Kolom site untuk pemetaan<select aria-label="Kolom site" data-bi-prep-sitecol class="select" style="display:block;margin-top:4px">${siteOptsU}</select></label><div style="margin-top:8px">${shown}</div>${regNotice ? h`<div role="status" style="font-size:12px;color:var(--up);margin-top:6px">${regNotice}</div>` : ''}</div>` });
+          })() : ''}
+          ${registered.length ? ui.sectionCard({ title: 'Dataset tercatat (registri lokal)', sub: 'Contoh simulasi — hanya tersimpan selama halaman ini terbuka', style: 'margin-top:14px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Nama dataset</th><th>Pemilik</th><th>Versi</th><th>Segar sampai</th><th>Baris tercatat</th></tr></thead><tbody>${registered.map(function (r) { return h`<tr><td style="font-weight:500">${r.name}</td><td>${r.owner}</td><td>${r.version}</td><td>${r.fresh}</td><td style="font-family:var(--font-mono)">${r.rows}</td></tr>`; })}</tbody></table></div>` }) : ''}
           ${ui.sectionCard({ title: 'Pengaturan pipeline', body: h`<div style="display:grid;grid-template-columns:2fr 1.5fr 1.5fr;gap:0 8px">
             ${ui.field({ label: 'Nama', span: 1, control: h`<input aria-label="Nama pipeline" data-bi-prep-name value="${p.name}" class="input">` })}
             ${ui.field({ label: 'Tabel sumber', span: 1, control: h`<select aria-label="Tabel sumber" data-bi-prep-table class="select">${tableOpts}</select>` })}
@@ -628,28 +779,42 @@
     }
 
     function renderPipeline() {
-      var failed = RUNS.filter(function (r) { return r.status === 'Gagal'; }).length;
-      var rejected = RUNS.reduce(function (a, r) { return a + r.rej; }, 0);
-      var rows = RUNS.map(function (r) {
+      scopeGuardRender();
+      var shown = monRuns.filter(function (r) { return (monStatus === 'semua' || (monStatus === 'gagal' ? r.status === 'Gagal' : r.status !== 'Gagal')) && (monPipe === 'semua' || r.pipe === monPipe); });
+      var failed = monRuns.filter(function (r) { return r.status === 'Gagal'; }).length;
+      var rejected = monRuns.reduce(function (a, r) { return a + r.rej; }, 0);
+      var pipeNames = monRuns.map(function (r) { return r.pipe; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var rows = shown.map(function (r) {
+        var idx = monRuns.indexOf(r);
         var col = r.status === 'Gagal' ? 'var(--down)' : r.rej ? 'var(--warn)' : 'var(--up)';
-        return h`<div class="card px-[14px] py-[11px]" style="border-left:3px solid ${col};display:grid;grid-template-columns:1.6fr 1.2fr 0.8fr 1.4fr 1.2fr;gap:10px;align-items:center;font-size:12px"><span style="font-weight:600">${r.pipe}</span><span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${r.at}</span><span style="color:var(--text-300)">${r.dur}</span><span style="font-family:var(--font-mono)">in ${r.input} · out ${r.output} · tolak ${r.rej}</span><span style="color:${col};font-weight:600">${r.status}${r.error ? h`<div style="font-size:10.5px;font-weight:400;color:var(--text-300)">${r.error}</div>` : ''}</span></div>`;
+        var stale = r.status === 'Gagal' ? staleDashboardsFor(r.pipe) : [];
+        var detail = '';
+        if (monDetail === idx) detail = h`<div style="grid-column:1/-1;font-size:11.5px;background:var(--bg-overlay);border-radius:6px;padding:8px 10px">${r.error ? h`<div>${r.error}</div>` : ''}${stale.length ? h`<div style="margin-top:4px">Dampak: ${stale.map(function (d) { return h`<span class="badge badge-warn">${d} · stale</span> `; })} label stale tampil sampai pipeline ini berhasil lagi. Kegagalan ini dicatat sebagai contoh simulasi.</div>` : h`<div>Eksekusi selesai tanpa error. ${r.rej ? r.rej + ' baris ditolak — rincian alasan tersedia dari unduhan penolakan pada unggahan.' : ''}</div>`}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-retry="${idx}">${icon('RotateCcw', 12)} Coba ulang sekarang</button>${r.rej > 0 ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-errors="${idx}">${icon('Download', 12)} Unduh alasan penolakan</button>` : ''}</div></div>`;
+        return h`<div class="card px-[14px] py-[11px]" style="border-left:3px solid ${col};display:grid;grid-template-columns:1.6fr 1.2fr 0.8fr 1.4fr 1.2fr 0.7fr;gap:10px;align-items:center;font-size:12px"><span style="font-weight:600">${r.pipe}</span><span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${r.at}</span><span style="color:var(--text-300)">${r.dur}</span><span style="font-family:var(--font-mono)">in ${r.input} · out ${r.output} · tolak ${r.rej}</span><span style="color:${col};font-weight:600">${r.status}${stale.length ? h`<span class="badge badge-warn">stale</span>` : ''}${r.error ? h`<div style="font-size:10.5px;font-weight:400;color:var(--text-300)">${r.error}</div>` : ''}</span><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-mon-detail="${idx}" aria-expanded="${monDetail === idx ? 'true' : 'false'}">${monDetail === idx ? 'Tutup' : 'Detail'} ${icon('ChevronRight', 12)}</button>${detail}</div>`;
       });
+      var staleCount = monRuns.filter(function (r) { return r.status === 'Gagal'; }).length;
       el.innerHTML = String(ui.esthinkPage({
         title: 'Pipeline Monitor', domain: 'Analytics Studio',
         subtitle: 'Riwayat eksekusi pipeline, jumlah baris masuk/keluar/ditolak, dan kegagalan',
-        body: h`<div>${failed > 0 ? ui.inlineNotice({ tone: 'warn', body: failed + ' eksekusi gagal dalam 3 hari terakhir. Kegagalan otomatis membuat alert ke pemilik pipeline.' }) : ''}
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0">
-            ${ui.kpiCard({ label: 'Eksekusi (3 hari)', value: RUNS.length, icon: 'Play' })}
-            ${ui.kpiCard({ label: 'Gagal', value: failed, tone: failed ? 'down' : 'up' })}
-            ${ui.kpiCard({ label: 'Baris ditolak', value: rejected, tone: 'warn', sub: 'dapat diunduh untuk diperbaiki' })}
+        body: h`<div>${failed > 0 ? ui.inlineNotice({ tone: 'warn', body: failed + ' pipeline gagal (contoh simulasi ini). Dashboard yang datanya berasal dari pipeline gagal diberi label <b>stale</b> sampai coba ulang berhasil.' }) : ui.inlineNotice({ tone: 'info', body: 'Semua pipeline pada contoh simulasi ini berhasil. Label stale pada dashboard hilang setelah coba ulang berhasil.' })}
+          <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:14px 0">
+            <label style="font-size:11px;color:var(--text-300)">Status<select aria-label="Filter status pipeline" data-bi-mon-status class="select" style="display:block;margin-top:4px">${[['semua', 'Semua status'], ['gagal', 'Gagal saja'], ['ok', 'Berhasil']].map(function (o) { return h`<option value="${o[0]}"${monStatus === o[0] ? h` selected` : ''}>${o[1]}</option>`; })}</select></label>
+            <label style="font-size:11px;color:var(--text-300)">Pipeline<select aria-label="Filter nama pipeline" data-bi-mon-pipe class="select" style="display:block;margin-top:4px">${[h`<option value="semua"${monPipe === 'semua' ? h` selected` : ''}>Semua pipeline</option>`].concat(pipeNames.map(function (n) { return h`<option value="${n}"${monPipe === n ? h` selected` : ''}>${n}</option>`; }))}</select></label>
+            <span style="font-size:11.5px;color:var(--text-300)">${shown.length} eksekusi ditampilkan · ${staleCount} pipeline gagal (stale)</span>
           </div>
-          <div style="display:grid;gap:8px">${rows}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0">
+            ${ui.kpiCard({ label: 'Eksekusi (contoh)', value: monRuns.length, icon: 'Play' })}
+            ${ui.kpiCard({ label: 'Gagal', value: failed, tone: failed ? 'down' : 'up' })}
+            ${ui.kpiCard({ label: 'Baris ditolak', value: rejected, tone: 'warn', sub: 'alasan dapat diunduh dari detail' })}
+          </div>
+          <div style="display:grid;gap:8px">${shown.length ? rows : h`<div style="font-size:12px;color:var(--text-300)">Tidak ada eksekusi yang cocok dengan filter. Ubah filter status atau pipeline.</div>`}</div>
         </div>`
       }));
     }
 
     function renderLineage() {
-      var st = studio.get();
+      scopeGuardRender();
+      var st = studio.get(); lineageData = { nodes: [], edges: [] };
       var N = [], E = [];
       (st.sources || []).forEach(function (s) { N.push({ id: 's:' + s.id, col: 0, label: s.name }); (s.tables || []).forEach(function (t) { E.push(['s:' + s.id, 't:' + t]); }); });
       Object.values(B.BI_TABLES || {}).forEach(function (t) { N.push({ id: 't:' + t.id, col: 1, label: t.label }); });
@@ -657,6 +822,7 @@
       (st.measures || []).forEach(function (m) { N.push({ id: 'm:' + m.id, col: 3, label: m.label }); var ds = (st.datasets || []).find(function (d) { return (d.tables || []).indexOf(m.table) >= 0; }) || (st.datasets || [])[0]; if (ds) E.push(['d:' + ds.id, 'm:' + m.id]); E.push(['t:' + m.table, 'm:' + m.id]); });
       (st.calcs || []).forEach(function (c) { N.push({ id: 'm:' + c.id, col: 3, label: c.label, calc: true }); E.push(['m:' + c.a, 'm:' + c.id]); E.push(['m:' + c.b, 'm:' + c.id]); });
       (st.dashboards || []).forEach(function (d) { (d.visuals || []).forEach(function (v, i) { var id = 'w:' + d.id + ':' + i; N.push({ id: id, col: 4, label: (v.title || autoTitle(v, st.measures, st.calcs, B)) + ' · ' + String(d.name).split('·')[0].trim() }); (v.values || []).forEach(function (m) { E.push(['m:' + m, id]); }); }); });
+      lineageData = { nodes: N, edges: E };
       var related = null;
       if (focus) {
         related = new Set([focus]); var up = [focus], down = [focus];
@@ -674,11 +840,138 @@
       el.innerHTML = String(ui.esthinkPage({
         title: 'Lineage Explorer', domain: 'Analytics Studio',
         subtitle: 'Telusuri asal angka: sumber → tabel → dataset → metrik → widget. Klik satu simpul untuk menyorot jalurnya.',
-        body: h`<div>${focus ? h`<div style="margin-bottom:10px"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-lineage-clear>Hapus sorotan</button></div>` : ''}<div style="display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px;overflow-x:auto">${colsHtml}</div></div>`
+        body: h`<div>${focus ? h`<div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-lineage-clear>Hapus sorotan</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-lineage-export>${icon('Download', 12)} Ekspor lineage (CSV)</button></div>` : h`<div style="margin-bottom:10px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-lineage-export>${icon('Download', 12)} Ekspor lineage (CSV)</button></div>`}<div style="display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px;overflow-x:auto">${colsHtml}</div></div>`
       }));
+    }
+    function biIsDataAnalyst() {
+      try {
+        var stt = (window.App && window.App.state) || {};
+        var auth = stt.auth || {};
+        var r = String(auth.esthinkRole || auth.role || stt.role || '').trim().toLowerCase();
+        return r.indexOf('analyst') >= 0 || r.indexOf('analis') >= 0;
+      } catch (e) { return false; }
+    }
+    // Scope outlet sesi (fail-closed untuk Explore + contoh SQL sintetis):
+    // sesi ter-scope bila esthinkRole=outlet_mgr atau auth.outlets terisi.
+    // Tanpa pemetaan terpercaya auth.outlets -> nilai dimensi site BI
+    // (mis. outlet OUT-04 pada auth vs nama outlet pada BI), hasil default
+    // runQuery tidak boleh bocor: contoh SQL dimatikan dan Explore hanya
+    // memakai filter site kosong yang aman (tidak ada baris). Pemetaan
+    // nama hanya dipakai bila nilai auth persis sama dengan nilai dimensi
+    // site yang ada (B.distinctValues), tidak ditebak dari id lain.
+    function biScopedOutlets(ds) {
+      try {
+        var stt = (window.App && window.App.state) || {};
+        var auth = stt.auth || {};
+        var role = String(auth.esthinkRole || auth.role || stt.role || '').trim().toLowerCase();
+        var raw = Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v).trim(); }).filter(Boolean) : [];
+        var scoped = role === 'outlet_mgr' || raw.length > 0;
+        if (!scoped) return { scoped: false, values: null };
+        var siteDim = ds && ds.siteDim;
+        var allowed = [];
+        if (siteDim) {
+          var distinct = [];
+          try { distinct = B.distinctValues(siteDim) || []; } catch (e) { distinct = []; }
+          raw.forEach(function (v) {
+            distinct.forEach(function (dv) { if (String(dv) === v && allowed.indexOf(dv) < 0) allowed.push(dv); });
+          });
+        }
+        return { scoped: true, values: allowed };
+      } catch (e) { return { scoped: true, values: [] }; }
+    }
+    function runSqlSim(q, ds, st, rg) {
+      var MAX_ROWS = 100, LIMIT_MS = 5000;
+      var started = Date.now();
+      var elapsed = Math.max(1, Math.round(Date.now() - started));
+      function finish(kind, reason, rowsOut) {
+        sqlAudit.unshift({ kol: null, at: new Date().toLocaleString('id-ID'), kind: kind, reason: reason, rows: rowsOut ? rowsOut.length : 0, sql: q });
+        sqlAudit = sqlAudit.slice(0, 8);
+        return { kind: kind, reason: reason, rows: rowsOut || [], ms: elapsed, limitMs: LIMIT_MS, maxRows: MAX_ROWS, sql: q };
+      }
+      if (!biIsDataAnalyst()) return finish('denied', 'Ditolak: editor SQL simulasi hanya untuk peran Data Analyst pada sesi ini. Tidak ada kueri yang dijalankan.', []);
+      var s = String(q || '').trim();
+      if (!s) return finish('empty', 'Kueri kosong: tulis SELECT untuk menjalankan simulasi read-only.', []);
+      var first = s.split(/\s+/)[0].toLowerCase();
+      if (first !== 'select') return finish('readonly', 'Ditolak read-only: simulasi hanya menerima SELECT satu pernyataan; kata pertama harus SELECT. Kata tulis (INSERT, UPDATE, DELETE, DROP, ALTER, dll.) tidak pernah dijalankan.', []);
+      if (/;\s*\S/.test(s) || /(insert|update|delete|drop|alter|truncate|create|grant|revoke)\b/i.test(s)) return finish('readonly', 'Ditolak read-only: simulasi menolak pernyataan ganda dan kata tulis/kontrol apa pun (INSERT, UPDATE, DELETE, DROP, ALTER, dll.).', []);
+      var tables = (st.datasets || []).reduce(function (acc, d) { return acc.concat(d.tables || []); }, []);
+      var tablesOf = {};
+      tables.forEach(function (t) { tablesOf[t] = true; });
+      var tableMatch = s.match(/\bfrom\s+(["'`]?[a-zA-Z0-9_.]+)/i);
+      var tableId = tableMatch ? tableMatch[1].replace(/["'`]/g, '') : '';
+      // Nama tabel UI: 'transactions' = transaksi_pos_harian; 'energy' = energy_meter_daily.
+      var NAME_TO_ID = { transaksi_pos_harian: 'transactions', energy_meter_daily: 'energy', kunjungan_zona_harian: 'visits', absensi_harian: 'attendance', target_penjualan: 'targets' };
+      var tblId = NAME_TO_ID[String(tableId).toLowerCase()] || String(tableId).toLowerCase();
+      if (!tableId || !tablesOf[tblId]) return finish('unknown-table', 'Tabel tidak dikenal pada model data aktif: ' + (tableId || '(tidak ada FROM)') + '. Pilih tabel semantic layer aktif (mis. transaksi_pos_harian, energy_meter_daily).', []);
+      var limitMatch = s.match(/\blimit\s+(\d+)/i);
+      var want = limitMatch ? Number(limitMatch[1]) : 0;
+      if (limitMatch && !(want > 0)) return finish('bad-limit', 'LIMIT tidak valid: gunakan LIMIT positif; simulasi membatasi hasil sampai ' + MAX_ROWS + ' baris.', []);
+      var measureDefs = st.measures || [], calcDefs = st.calcs || [];
+      var cand = measureDefs.filter(function (mm) { return mm.table === tblId; });
+      if (!cand.length) return finish('no-measure', 'Tidak ada ukuran pada tabel ' + tableId + ' di model data aktif.', []);
+      var meas = cand[0];
+      if (want > MAX_ROWS) {
+        meas.__sqlTruncated = true;
+      }
+      var res, capNote = '';
+      try {
+        res = B.runQuery({ dims: [ds.siteDim], measures: [meas.id], from: rg.from, to: rg.to, measureDefs: measureDefs, calcDefs: calcDefs });
+      } catch (e) { return finish('error', 'Simulasi gagal menjalankan kueri contoh (error lokal).', []); }
+      var rowsOut = (res.rows || []).map(function (r) { return { label: B.dimLabel(ds.siteDim, r[ds.siteDim]), value: B.fmtValue(r[meas.id], meas.fmt) }; });
+      if (want && rowsOut.length > want) { rowsOut = rowsOut.slice(0, want); capNote = ' LIMIT ' + want + ' diterapkan.'; }
+      if (rowsOut.length > MAX_ROWS) { rowsOut = rowsOut.slice(0, MAX_ROWS); capNote += ' Hasil dipotong pada batas simulasi ' + MAX_ROWS + ' baris'; capNote += '.'; }
+      if (!rowsOut.length) return finish('empty-result', 'Simulasi SELECT selesai tetapi tidak ada baris pada rentang model data aktif.', []);
+      return finish('ok', 'SELECT simulasi selesai pada tabel ' + tableId + ' (' + meas.label + ' per ' + ds.siteDim + ').' + capNote + ' Batas baris ' + MAX_ROWS + ', timeout simulasi ' + LIMIT_MS + ' ms.', rowsOut);
+    }
+    function runSqlSample(ds, st, rg) {
+      // FR-S13 contoh eksplisit: perhitungan SELECT sintetis canned saja.
+      // Tidak mengubah peran, tidak mengeksekusi SQL nyata, tidak memakai eval.
+      // Fail closed untuk sesi ter-scope outlet: tanpa pemetaan terpercaya
+      // auth.outlets -> nilai site BI, contoh dimatikan (tidak menjalankan
+      // runQuery tanpa filter). Sesi tak-ter-scope (mis. store@kri.test)
+      // tetap boleh memakai contoh seperti sebelumnya.
+      if (biScopedOutlets(ds).scoped) return { kind: 'sample-denied', reason: 'Contoh analis dinonaktifkan untuk sesi terbatas outlet: tidak ada pemetaan terpercaya dari outlet sesi ke site BI, jadi contoh sintetis tidak dijalankan agar tidak menampilkan hasil di luar cakupan. Gunakan kueri nyata Anda sesuai peran sesi.', rows: [], sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' };
+      var meas = (st.measures || []).find(function (mm) { return mm.id === 'pendapatan'; }) || (st.measures || []).filter(function (mm) { return mm.table === 'transactions'; })[0];
+      if (!meas) return { kind: 'sample-error', reason: 'Contoh analis gagal: ukuran Pendapatan tidak tersedia pada model data aktif.', rows: [], sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' };
+      var res;
+      try { res = B.runQuery({ dims: [ds.siteDim], measures: [meas.id], from: rg.from, to: rg.to, measureDefs: st.measures, calcDefs: st.calcs }); } catch (e) { return { kind: 'sample-error', reason: 'Contoh analis gagal menjalankan perhitungan sintetis (error lokal).', rows: [], sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' }; }
+      var rowsOut = (res.rows || []).map(function (r) { return { label: B.dimLabel(ds.siteDim, r[ds.siteDim]), value: B.fmtValue(r[meas.id], meas.fmt) }; }).slice(0, 5);
+      var out = { kind: 'sample-ok', reason: 'Contoh analis (simulasi sintetis): SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5 dihitung dari runQuery lokal. Batas 100 baris, timeout simulasi 5000 ms. Ini bukan SQL nyata dan bukan elevasi peran.', rows: rowsOut, ms: 1, limitMs: 5000, maxRows: 100, sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' };
+      sqlAudit.unshift({ at: new Date().toLocaleString('id-ID'), kind: 'sample', reason: out.reason, rows: rowsOut.length, sql: out.sql });
+      sqlAudit = sqlAudit.slice(0, 8);
+      return out;
+    }
+    function renderSqlSim(ds, st, rg) {
+      var isDA = biIsDataAnalyst();
+      var sampleScoped = biScopedOutlets(ds).scoped;
+      var auditHtml = sqlAudit.length ? sqlAudit.map(function (a) { return h`<div>· ${a.at} — ${a.kind}: ${a.reason} (${a.rows} baris)</div>`; }) : h`<div>Belum ada kueri pada sesi ini.</div>`;
+      var resultHtml = '';
+      if (sqlSim) {
+        if (sqlSim.kind === 'ok' || sqlSim.kind === 'sample-ok') {
+          resultHtml = h`<div data-testid="bi-sql-result" style="margin-top:10px;font-size:12.5px;color:var(--text-200)"><div>${sqlSim.reason} ${pill('read-only · simulasi', 'ok')}</div><div style="margin-top:6px">${sqlSim.rows.map(function (r) { return h`<div><span style="font-family:var(--font-mono)">${r.label} — ${r.value}</span></div>`; })}</div></div>`;
+        } else {
+          resultHtml = h`<div data-testid="bi-sql-result" role="alert" style="margin-top:10px;font-size:12.5px;color:var(--down)">${sqlSim.reason}</div>`;
+        }
+      }
+      return ui.sectionCard({
+        title: 'SQL read-only (simulasi)',
+        sub: 'Editor simulasi terhadap contoh sintetis — tanpa eksekusi SQL nyata, tanpa eval, tanpa perubahan peran. Hanya SELECT satu pernyataan pada tabel model data aktif; batas ' + 100 + ' baris dan timeout simulasi 5000 ms per kueri; setiap percobaan teraudit pada sesi ini; PII tidak ditampilkan karena hanya agregat per site.',
+        body: h`<div data-testid="bi-sql-box">
+          <label style="display:block;font-size:11px;color:var(--text-300)">Kueri SELECT (simulasi read-only)<textarea data-testid="bi-sql-q" data-bi-sql-q rows="4" class="input" style="width:100%;margin-top:4px;font-family:var(--font-mono);color:var(--text-100)" placeholder="cth. SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5" aria-label="Kueri SQL simulasi" ${isDA ? '': ' disabled'}>${sqlSim ? sqlSim.sql : ''}</textarea></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-sample${sampleScoped ? ' disabled aria-disabled="true" title="Dinonaktifkan untuk sesi terbatas outlet (fail-closed)"' : ' title="Contoh sintetis canned — bukan elevasi peran"'}>${icon('FlaskConical', 12)} Contoh Data Analyst (simulasi sintetis)</button>
+            ${sampleScoped ? h`<div role="note" style="font-size:11.5px;color:var(--warn)">Contoh analis dinonaktifkan untuk sesi terbatas outlet: tidak ada pemetaan terpercaya dari outlet sesi ke site BI, jadi contoh tidak dijalankan. Editor kueri nyata tetap mengikuti peran sesi Anda.</div>` : ''}
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-run>Tulis/Jalankan percobaan (simulasi)</button>
+            <span style="font-size:11.5px;color:var(--text-300)">Peran sesi: <b>${biIsDataAnalyst() ? 'Data Analyst (simulasi) — editor terbuka' : 'bukan Data Analyst — editor terkunci, percobaan tetap ditolak dan teraudit'}</b></span>
+          </div>
+          ${resultHtml}
+          <div style="margin-top:10px;font-size:11.5px;color:var(--text-300)"><div style="font-weight:700;margin-bottom:4px">Jejak audit sesi ini (simulasi)</div><div data-testid="bi-sql-audit">${auditHtml}</div></div>
+        </div>`
+      });
     }
 
     function renderExplore() {
+      scopeGuardRender();
       var st = studio.get();
       var datasets = st.datasets || [];
       if (!datasets.length) { el.innerHTML = String(ui.emptyState({ icon: 'Layers', title: 'Belum ada model data' })); return; }
@@ -692,7 +985,14 @@
       var siteDimObj = (B.BI_DIMS || []).find(function (d) { return d.id === ds.siteDim; }) || { label: 'Site' };
       var m = all.find(function (x) { return x.id === measure; }) || null;
       var res = { rows: [], notes: [] };
-      try { res = B.runQuery({ dims: [rowDim, colDim].filter(Boolean), measures: measure ? [measure] : [], filters: outlets.length ? Object.assign({}, Object.fromEntries([[ds.siteDim, outlets]])) : {}, from: rg.from, to: rg.to, measureDefs: st.measures, calcDefs: st.calcs }); } catch (e) { res = { rows: [], notes: [] }; }
+      var scopedInfo = biScopedOutlets(ds);
+      var exploreFilters = outlets.length ? Object.assign({}, Object.fromEntries([[ds.siteDim, outlets]])) : {};
+      if (scopedInfo.scoped) {
+        var allowedVals = scopedInfo.values || [];
+        var wanted = outlets.length ? outlets.filter(function (v) { return allowedVals.map(String).indexOf(String(v)) >= 0; }) : allowedVals;
+        exploreFilters[ds.siteDim] = wanted.length ? wanted.slice() : ['__scoped_no_outlet__'];
+      }
+      try { res = B.runQuery({ dims: [rowDim, colDim].filter(Boolean), measures: measure ? [measure] : [], filters: exploreFilters, from: rg.from, to: rg.to, measureDefs: st.measures, calcDefs: st.calcs }); } catch (e) { res = { rows: [], notes: [] }; }
       var rows = res.rows || [], notes = res.notes || [];
       var colVals = colDim ? Array.from(new Set(rows.map(function (r) { return r[colDim]; }))) : [];
       var rowVals = Array.from(new Set(rows.map(function (r) { return r[rowDim]; })));
@@ -704,7 +1004,8 @@
       var measOpts = all.map(function (x) { return h`<option value="${x.id}"${measure === x.id ? h` selected` : ''}>${x.label}</option>`; });
       var siteVals = [];
       try { siteVals = B.distinctValues(ds.siteDim); } catch (e) { siteVals = []; }
-      var siteOpts = [h`<option value="">Semua ${String(siteDimObj.label).toLowerCase()}</option>`].concat(siteVals.map(function (v) { return h`<option value="${String(v)}"${outlets[0] != null && String(outlets[0]) === String(v) ? h` selected` : ''}>${v}</option>`; }));
+      if (scopedInfo.scoped) { var allowSet = (scopedInfo.values || []).map(String); siteVals = siteVals.filter(function (v) { return allowSet.indexOf(String(v)) >= 0; }); }
+      var siteOpts = (!scopedInfo.scoped || (scopedInfo.values || []).length ? [h`<option value="">Semua ${String(siteDimObj.label).toLowerCase()}</option>`] : []).concat(siteVals.map(function (v) { return h`<option value="${String(v)}"${outlets[0] != null && String(outlets[0]) === String(v) ? h` selected` : ''}>${v}</option>`; }));
       var head = [dimLbl(rowDim)].concat(colDim ? colVals.map(function (v) { return B.dimLabel(colDim, v); }) : [m ? m.label : '']);
       var bodyRows = rowVals.map(function (rv) { return [B.dimLabel(rowDim, rv)].concat(colDim ? colVals.map(function (cv) { var c = cell(rv, cv); return c == null ? '' : c; }) : [ (function () { var c = cell(rv); return c == null ? '' : c; })() ]); });
       window.__biExploreCsv = function () {
@@ -727,8 +1028,9 @@
             <label style="font-size:11px;color:var(--text-300)">${siteDimObj.label}<select aria-label="Filter ${siteDimObj.label}" data-bi-explore-site class="select" style="display:block;margin-top:4px">${siteOpts}</select></label>
             <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-explore-export style="margin-left:auto">${icon('Download', 12)} Ekspor CSV</button>
           </div>
-          ${notes.length ? ui.inlineNotice({ tone: 'warn', body: notes.join(' · ') }) : ''}
-          ${ui.sectionCard({ title: title, sub: rg.from + ' – ' + rg.to, style: notes.length ? 'margin-top:12px' : '', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>${dimLbl(rowDim)}</th>${colDim ? colVals.map(function (v) { return h`<th style="text-align:right">${B.dimLabel(colDim, v)}</th>`; }) : h`<th style="text-align:right">${m ? m.label : ''}</th>`}</tr></thead><tbody>${rowVals.map(function (rv) { return h`<tr><td>${B.dimLabel(rowDim, rv)}</td>${(colDim ? colVals : [null]).map(function (cv) { return h`<td style="font-family:var(--font-mono);text-align:right">${B.fmtValue(cell(rv, cv), m ? m.fmt : 'int')}</td>`; })}</tr>`; })}</tbody></table></div>` })}
+          ${scopedInfo.scoped ? ui.inlineNotice({ tone: 'warn', body: 'Sesi terbatas outlet: Explore dan ekspor CSV hanya dalam cakupan outlet sesi Anda. Tanpa pemetaan site BI terpercaya, tidak ada baris yang ditampilkan.' }) : ''}${notes.length ? ui.inlineNotice({ tone: 'warn', body: notes.join(' · ') }) : ''}
+          ${ui.sectionCard({ title: title, sub: rg.from + ' – ' + rg.to, style: notes.length ? 'margin-top:12px' : '', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>${dimLbl(rowDim)}</th>${colDim ? colVals.map(function (v) { return h`<th style="text-align:right">${B.dimLabel(colDim, v)}</th>`; }) : h`<th style="text-align:right">${m ? m.label : ''}</th>`}</tr></thead><tbody>${rowVals.map(function (rv) { return h`<tr><td>${B.dimLabel(rowDim, rv)}</td>${(colDim ? colVals : [null]).map(function (cv) { return h`<td style="font-family:var(--font-mono);text-align:right">${B.fmtValue(cell(rv, cv), m ? m.fmt : 'int')}</td>`; })}</tr>`; })}</tbody></table><div role="status" aria-live="polite" data-testid="bi-explore-count" style="margin-top:8px;font-size:12px;color:var(--text-300)">${rowVals.length} baris · kondisi saat ini dipakai oleh ekspor CSV</div></div>` })}
+          <div data-testid="bi-sql-sim" style="margin-top:16px">${renderSqlSim(ds, st, rg)}</div>
         </div>`
       }));
     }
@@ -745,13 +1047,83 @@
       var newPipe = t.closest && t.closest('[data-bi-prep-new]');
       if (newPipe) { var id = 'pl-' + Date.now().toString(36); setPipes(function (ps) { return ps.concat([{ id: id, name: 'Pipeline baru', table: 'transactions', schedule: 'Manual', steps: [] }]); }); sel = id; render(); return; }
       var addStep = t.closest && t.closest('[data-bi-prep-addstep]');
-      if (addStep) { var kind = addStep.getAttribute('data-bi-prep-addstep'); patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).concat([{ kind: kind }]) }); }); render(); return; }
+      if (addStep) { var kind = addStep.getAttribute('data-bi-prep-addstep'); patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).concat([{ kind: kind }]) }); }); render(); if (kind === 'filter') etOk('studio-prep-step-added'); return; }
       var delStep = t.closest && t.closest('[data-bi-prep-delstep]');
       if (delStep) { var di = +delStep.getAttribute('data-bi-prep-delstep'); patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).filter(function (_s, j) { return j !== di; }) }); }); render(); return; }
       var nodeBtn = t.closest && t.closest('[data-bi-lineage-node]');
-      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); return; }
+      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); if (focus && nid === 'm:pendapatan') etOk('studio-lineage-highlighted'); return; }
       if (t.closest && t.closest('[data-bi-lineage-clear]')) { focus = null; render(); return; }
-      if (t.closest && t.closest('[data-bi-explore-export]') && window.__biExploreCsv) { window.__biExploreCsv(); return; }
+      var eT = t.closest && t.closest('[data-bi-prep-template]');
+      if (eT) { downloadText('template-dataset.csv', csvText([['outlet_id', 'tanggal', 'kategori', 'jumlah'], ['O-KGF', '2026-11-01', 'Elektronik', '12'], ['O-KMG', '2026-11-01', 'F&B', '30']]), 'text/csv;charset=utf-8'); return; }
+      var eC = t.closest && t.closest('[data-bi-prep-commit]');
+      if (eC) {
+        scopeGuardRender();
+        if (!uploadRes || !uploadRes.valid.length) { regNotice = 'Tidak ada baris valid untuk dicatat.'; render(); return; }
+        uploadRes.valid.forEach(function (r) { committedKeys[r.key] = 1; });
+        var regName = uploadRes.name.replace(/\.(csv|xlsx)$/i, '').replace(/[_-]+/g, ' '), slug = 'imp-' + hashStr(uploadRes.name + '|' + uploadRes.valid.map(function (r) { return r.key; }).join('|'));
+        var same = registered.filter(function (r) { return r.slug === slug; })[0];
+        if (same) same.rows += 0;
+        else registered.push({ slug: slug, name: regName || 'Dataset unggahan', owner: 'Pengunggah (simulasi)', version: 'v1', fresh: 'Segar — baru saja (simulasi)', rows: uploadRes.valid.length });
+        var kept = uploadRes.valid.length;
+        regNotice = kept + ' baris dicatat ke registri dataset lokal (simulasi). Mengunggah berkas yang sama lagi tidak menambah baris.';
+        revalidate();
+        try { update(function (s) { var ds = clone(s.datasets || []); var ex = ds.filter(function (d) { return d.id === slug; })[0]; if (!ex) ds.push({ id: slug, name: regName || 'Dataset unggahan', domain: 'Unggahan lokal', siteDim: 'outlet', version: 1, status: 'Terbit', owner: 'Pengunggah (simulasi)', updated: 'baru saja (simulasi)', tables: [], rows: kept }); else ex.rows = (ex.rows || 0) + kept; return Object.assign({}, s, { datasets: ds }); }); } catch (e) {}
+        render(); etOk('studio-dataset-registered'); return;
+      }
+      var eE = t.closest && t.closest('[data-bi-prep-errors]');
+      if (eE) {
+        var rowsE = [['baris', 'alasan']].concat((uploadRes ? uploadRes.errors : []).map(function (x) { return [x.line, x.reason]; }));
+        downloadText('alasan-penolakan.csv', csvText(rowsE)); return;
+      }
+      var mD = t.closest && t.closest('[data-bi-mon-detail]');
+      if (mD) { var mi = +mD.getAttribute('data-bi-mon-detail'); monDetail = monDetail === mi ? -1 : mi; render(); if (monDetail === mi && mi === 3) etOk('studio-pipeline-detail-opened'); return; }
+      var mR = t.closest && t.closest('[data-bi-mon-retry]');
+      if (mR) {
+        var ri = +mR.getAttribute('data-bi-mon-retry'); var run = monRuns[ri];
+        if (run) { run.status = 'Sukses'; run.error = null; run.dur = run.dur && run.dur !== '—' ? run.dur : '18 dtk'; if (run.input === 0) { run.input = 180; run.output = 175; } var now = new Date(); run.at = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
+        monDetail = -1; render(); if (ri === 3) etOk('studio-pipeline-retried'); return;
+      }
+      var mE = t.closest && t.closest('[data-bi-mon-errors]');
+      if (mE) {
+        var ei = +mE.getAttribute('data-bi-mon-errors'); var er = monRuns[ei];
+        var rowsM = [['baris', 'pipeline', 'alasan']];
+        for (var k2 = 1; k2 <= (er ? er.rej : 0); k2++) rowsM.push([k2, er.pipe, 'Contoh simulasi: baris ditolak saat eksekusi pipeline']);
+        downloadText('alasan-penolakan-pipeline.csv', csvText(rowsM)); return;
+      }
+      var eL = t.closest && t.closest('[data-bi-lineage-export]');
+      if (eL) {
+        var lblOf = {};
+        (lineageData ? lineageData.nodes : []).forEach(function (n) { lblOf[n.id] = n.label; });
+        var outL = [['dari', 'ke']];
+        (lineageData ? lineageData.edges : []).forEach(function (e) { outL.push([lblOf[e[0]] || e[0], lblOf[e[1]] || e[1]]); });
+        downloadText('lineage.csv', csvText(outL)); etOk('studio-lineage-exported'); return;
+      }
+      if (t.closest && t.closest('[data-bi-explore-export]') && window.__biExploreCsv) { window.__biExploreCsv(); if (rowDim === 'region' && measure === 'pendapatan' && outlets.length === 1) etOk('gap-i-s12-exported'); return; }
+      var sqlRun = t.closest && t.closest('[data-bi-sql-run]');
+      if (sqlRun) {
+        scopeGuardRender();
+        var stS = studio.get();
+        var dss = (stS.datasets || [])[0] || {};
+        var rgS = dss.range || DEFAULT_RANGE;
+        var qEl = el.querySelector('[data-bi-sql-q]');
+        var q = qEl ? qEl.value : '';
+        sqlSim = runSqlSim(q, dss, stS, rgS);
+        // audit tidak perlu disimpan; runSqlSim sudah mendorong ke sqlAudit
+        render();
+        if (sqlSim.kind === 'ok' && sqlSim.sql.toUpperCase().indexOf('TRANSAKSI_POS_HARIAN') >= 0) etOk('gap-i-s13-ok');
+        return;
+      }
+      var sqlSample = t.closest && t.closest('[data-bi-sql-sample]');
+      if (sqlSample) {
+        scopeGuardRender();
+        var stS2 = studio.get();
+        var dss2 = (stS2.datasets || [])[0] || {};
+        var rgS2 = dss2.range || DEFAULT_RANGE;
+        sqlSim = runSqlSample(dss2, stS2, rgS2);
+        render();
+        if (sqlSim.kind === 'sample-ok') etOk('gap-i-s13-sample-ok');
+        return;
+      }
     }
     function onChange(e) {
       var t = e.target;
@@ -759,7 +1131,11 @@
       if (t.matches && t.matches('[data-bi-prep-name]')) { patchPipe(function (x) { return Object.assign({}, x, { name: t.value }); }); return; }
       if (t.matches && t.matches('[data-bi-prep-table]')) { patchPipe(function (x) { return Object.assign({}, x, { table: t.value, steps: [] }); }); render(); return; }
       if (t.matches && t.matches('[data-bi-prep-schedule]')) { patchPipe(function (x) { return Object.assign({}, x, { schedule: t.value }); }); return; }
-      if (t.matches && t.matches('[data-bi-prep-upload]')) { var f = t.files && t.files[0]; if (f) { upload = { name: f.name, size: f.size }; render(); } t.value = ''; return; }
+      if (t.matches && t.matches('[data-bi-prep-upload]')) { var f = t.files && t.files[0]; if (f) handleUpload(f); t.value = ''; return; }
+      scopeGuardRender();
+      if (t.matches && t.matches('[data-bi-prep-sitecol]')) { siteColIdx = +t.value; revalidate(); render(); return; }
+      if (t.matches && t.matches('[data-bi-mon-status]')) { monStatus = t.value; monDetail = -1; render(); return; }
+      if (t.matches && t.matches('[data-bi-mon-pipe]')) { monPipe = t.value; monDetail = -1; render(); return; }
       var stepEl = t.closest && t.closest('[data-bi-prep-step]');
       if (stepEl) { var idx = +stepEl.getAttribute('data-bi-prep-step'); var fld = stepEl.getAttribute('data-bi-prep-field'); var v = t.value; patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).map(function (y, j) { return j === idx ? Object.assign({}, y, Object.assign({}, Object.fromEntries([[fld, v]]))) : y; }) }); }); render(); return; }
       if (t.matches && t.matches('[data-bi-explore-ds]')) {
@@ -772,9 +1148,11 @@
       if (t.matches && t.matches('[data-bi-explore-col]')) { colDim = t.value; render(); return; }
       if (t.matches && t.matches('[data-bi-explore-measure]')) { measure = t.value; render(); return; }
       if (t.matches && t.matches('[data-bi-explore-site]')) { outlets = t.value ? [t.value] : []; render(); return; }
+      if (t.matches && t.matches('[data-bi-sql-q]')) { /* teks disimpan di textarea DOM; render hanya saat run */ return; }
     }
     function onInput(e) {
       var t = e.target;
+      if (t.matches && t.matches('[data-bi-sql-q]')) { return; } // nilai dibaca langsung dari DOM saat run; jangan render ulang (fokus aman)
       var stepEl = t.closest && t.closest('[data-bi-prep-step]');
       if (stepEl) { var idx = +stepEl.getAttribute('data-bi-prep-step'); var fld = stepEl.getAttribute('data-bi-prep-field'); var v = t.value; patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).map(function (y, j) { return j === idx ? Object.assign({}, y, Object.assign({}, Object.fromEntries([[fld, v]]))) : y; }) }); }); return; }
       if (t.matches && t.matches('[data-bi-prep-name]')) { patchPipe(function (x) { return Object.assign({}, x, { name: t.value }); }); }
@@ -785,6 +1163,7 @@
     render();
     return function () {
       destroyed = true;
+      sqlSim = null; sqlAudit = [];
       studio.dispose();
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
