@@ -1,3 +1,41 @@
+esp.define("lib/licenses.js", function (require, module, exports) {
+"use strict";
+
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.VALIDITY = exports.USE_STATE = exports.LICENSE_FILE_VERSION = exports.FREE_OUTLETS = exports.DEPLOYMENTS = exports.DEFAULT_GRACE = void 0;
+exports.activateLicense = activateLicense;
+exports.activeLicenseOf = activeLicenseOf;
+exports.addLicense = addLicense;
+exports.addOutletAddons = addOutletAddons;
+exports.applyLicenseFile = applyLicenseFile;
+exports.daysToExpiry = daysToExpiry;
+exports.deploymentLabel = void 0;
+exports.ensureLicenseFor = ensureLicenseFor;
+exports.expiringSoon = void 0;
+exports.installDeployment = installDeployment;
+exports.licenseById = exports.isOnPrem = void 0;
+exports.licenseFile = licenseFile;
+exports.licensesOf = exports.licenseFileText = exports.licenseFileName = void 0;
+exports.loadAddons = loadAddons;
+exports.loadLicenses = loadLicenses;
+exports.markUsedElsewhere = void 0;
+exports.newLicenseNo = newLicenseNo;
+exports.outletQuotaOf = outletQuotaOf;
+exports.remapCompanyId = remapCompanyId;
+exports.removeAddon = removeAddon;
+exports.removeLicense = removeLicense;
+exports.renewLicense = renewLicense;
+exports.saveAddons = saveAddons;
+exports.saveLicenses = saveLicenses;
+exports.seedLicensesFor = seedLicensesFor;
+exports.setInstallDeployment = setInstallDeployment;
+exports.signatureOf = signatureOf;
+exports.signatureValid = void 0;
+exports.updateLicense = updateLicense;
+exports.validityOf = validityOf;
+exports.verifyLicenseFile = verifyLicenseFile;
 // ============================================================================
 // LISENSI — satu model untuk ESOPT (PRD §3.4 Licensing & Activation) dan
 // ESTHINK (PRD §2.5 Licensing & Entitlement Model).
@@ -26,21 +64,23 @@
 //   Lisensi yang sudah diaktifkan tetap bisa jatuh tempo; lisensi yang masih
 //   berlaku tetap tidak berguna bila belum diaktifkan.
 // ============================================================================
-const LIC_KEY   = 'atlasone_license_records'
-const ADDON_KEY = 'atlasone_outlet_addons'
-const uid = () => (globalThis.crypto?.randomUUID?.() || ('x' + Math.random().toString(36).slice(2, 9)))
-const today = () => new Date().toISOString().slice(0, 10)
+const LIC_KEY = 'atlasone_license_records';
+const ADDON_KEY = 'atlasone_outlet_addons';
+const uid = () => globalThis.crypto?.randomUUID?.() || 'x' + Math.random().toString(36).slice(2, 9);
+const today = () => new Date().toISOString().slice(0, 10);
 
 // [DECIDED] Setiap Module License Retail & F&B menyertakan 3 outlet aktif gratis.
-export const FREE_OUTLETS = 3
+const FREE_OUTLETS = exports.FREE_OUTLETS = 3;
 // [PROPOSED] Grace period default setelah jatuh tempo, dengan notifikasi H-30/H-7/H-1.
-export const DEFAULT_GRACE = 14
-
-export const DEPLOYMENTS = [
-  { id: 'cloud',  label: 'Cloud' },
-  { id: 'onprem', label: 'On-Premise' },
-]
-export const deploymentLabel = id => DEPLOYMENTS.find(d => d.id === id)?.label || id
+const DEFAULT_GRACE = exports.DEFAULT_GRACE = 14;
+const DEPLOYMENTS = exports.DEPLOYMENTS = [{
+  id: 'cloud',
+  label: 'Cloud'
+}, {
+  id: 'onprem',
+  label: 'On-Premise'
+}];
+const deploymentLabel = id => DEPLOYMENTS.find(d => d.id === id)?.label || id;
 
 // ── Mode instalasi ini ──────────────────────────────────────────────────────
 // Cloud  : Estrada mengaktifkan langsung dari Admin Console. Pelanggan tidak
@@ -51,102 +91,178 @@ export const deploymentLabel = id => DEPLOYMENTS.find(d => d.id === id)?.label |
 // Di produksi nilai ini ditetapkan saat build/instalasi (env), bukan pilihan
 // pengguna. Di prototype dibaca dari localStorage supaya kedua mode bisa
 // didemokan di browser yang sama.
-const DEPLOY_KEY = 'atlasone_deployment'
-export function installDeployment() {
-  try { return localStorage.getItem(DEPLOY_KEY) === 'onprem' ? 'onprem' : 'cloud' } catch { return 'cloud' }
+exports.deploymentLabel = deploymentLabel;
+const DEPLOY_KEY = 'atlasone_deployment';
+function installDeployment() {
+  try {
+    return localStorage.getItem(DEPLOY_KEY) === 'onprem' ? 'onprem' : 'cloud';
+  } catch {
+    return 'cloud';
+  }
 }
-export function setInstallDeployment(mode) {
-  try { localStorage.setItem(DEPLOY_KEY, mode === 'onprem' ? 'onprem' : 'cloud') } catch {}
+function setInstallDeployment(mode) {
+  try {
+    localStorage.setItem(DEPLOY_KEY, mode === 'onprem' ? 'onprem' : 'cloud');
+  } catch {}
 }
-export const isOnPrem = () => installDeployment() === 'onprem'
+const isOnPrem = () => installDeployment() === 'onprem';
 
 // Status penggunaan artefak lisensi (PRD ESOPT §3.4 — "Status Penggunaan").
-export const USE_STATE = {
-  belum_aktif:  { label: 'Belum Diaktifkan', badge: 'badge-unknown' },
-  aktif:        { label: 'Aktif',            badge: 'badge-up' },
-  sudah_dipakai:{ label: 'Sudah Dipakai',    badge: 'badge-warn' },
-}
+exports.isOnPrem = isOnPrem;
+const USE_STATE = exports.USE_STATE = {
+  belum_aktif: {
+    label: 'Belum Diaktifkan',
+    badge: 'badge-unknown'
+  },
+  aktif: {
+    label: 'Aktif',
+    badge: 'badge-up'
+  },
+  sudah_dipakai: {
+    label: 'Sudah Dipakai',
+    badge: 'badge-warn'
+  }
+};
 // Masa berlaku (dihitung dari tanggal, bukan disimpan).
-export const VALIDITY = {
-  active: { label: 'Berlaku',      badge: 'badge-up' },
-  grace:  { label: 'Grace Period', badge: 'badge-warn' },
-  locked: { label: 'Locked',       badge: 'badge-critical' },
-}
+const VALIDITY = exports.VALIDITY = {
+  active: {
+    label: 'Berlaku',
+    badge: 'badge-up'
+  },
+  grace: {
+    label: 'Grace Period',
+    badge: 'badge-warn'
+  },
+  locked: {
+    label: 'Locked',
+    badge: 'badge-critical'
+  }
+};
 
 // ── Kode & tanda tangan ─────────────────────────────────────────────────────
 /** Nomor lisensi manusiawi: ESO-2026-XXXX-XXXX. Unik & dipakai sekali. */
-export function newLicenseNo(prefix = 'ESO') {
-  const blk = () => Math.random().toString(36).slice(2, 6).toUpperCase()
-  return `${prefix}-${new Date().getFullYear()}-${blk()}-${blk()}`
+function newLicenseNo(prefix = 'ESO') {
+  const blk = () => Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `${prefix}-${new Date().getFullYear()}-${blk()}-${blk()}`;
 }
 /**
  * Checksum tanda tangan (simulasi). Di produksi ini tanda tangan digital yang
  * diverifikasi OFFLINE dengan public key — prototype hanya meniru bentuknya
  * supaya alur "validasi tanpa internet" terlihat di UI.
  */
-export function signatureOf(lic) {
-  const src = `${lic.licenseNo}|${lic.companyId}|${lic.start}|${lic.expiry}`
-  let h = 0
-  for (let i = 0; i < src.length; i++) h = ((h << 5) - h + src.charCodeAt(i)) | 0
-  const hex = (n) => (n >>> 0).toString(16).padStart(8, '0').toUpperCase()
-  return `${hex(h)}-${hex(h * 31 + src.length)}`
+function signatureOf(lic) {
+  const src = `${lic.licenseNo}|${lic.companyId}|${lic.start}|${lic.expiry}`;
+  let h = 0;
+  for (let i = 0; i < src.length; i++) h = (h << 5) - h + src.charCodeAt(i) | 0;
+  const hex = n => (n >>> 0).toString(16).padStart(8, '0').toUpperCase();
+  return `${hex(h)}-${hex(h * 31 + src.length)}`;
 }
-export const signatureValid = lic => !!lic?.signature && lic.signature === signatureOf(lic)
+const signatureValid = lic => !!lic?.signature && lic.signature === signatureOf(lic);
 
 // ── Penyimpanan ─────────────────────────────────────────────────────────────
-const normalize = (l) => {
-  const { modules, features, aiChat, aiQuota, ...rest } = l    // peninggalan model lama
-  return { graceDays: DEFAULT_GRACE, deployment: 'cloud', useState: 'belum_aktif', activatedAt: null, note: '', ...rest }
+exports.signatureValid = signatureValid;
+const normalize = l => {
+  const {
+    modules,
+    features,
+    aiChat,
+    aiQuota,
+    ...rest
+  } = l; // peninggalan model lama
+  return {
+    graceDays: DEFAULT_GRACE,
+    deployment: 'cloud',
+    useState: 'belum_aktif',
+    activatedAt: null,
+    note: '',
+    ...rest
+  };
+};
+function loadLicenses() {
+  try {
+    const r = localStorage.getItem(LIC_KEY);
+    if (r) {
+      const a = JSON.parse(r);
+      if (Array.isArray(a)) return a.map(normalize);
+    }
+  } catch {}
+  return [];
 }
-export function loadLicenses() {
-  try { const r = localStorage.getItem(LIC_KEY); if (r) { const a = JSON.parse(r); if (Array.isArray(a)) return a.map(normalize) } } catch {}
-  return []
+function saveLicenses(list) {
+  try {
+    localStorage.setItem(LIC_KEY, JSON.stringify(list));
+  } catch {}
 }
-export function saveLicenses(list) { try { localStorage.setItem(LIC_KEY, JSON.stringify(list)) } catch {} }
-export function addLicense(lic) {
-  const row = normalize({ id: uid(), licenseNo: newLicenseNo(), ...lic })
-  const next = [...loadLicenses(), { ...row, signature: signatureOf(row) }]
-  saveLicenses(next); return next
+function addLicense(lic) {
+  const row = normalize({
+    id: uid(),
+    licenseNo: newLicenseNo(),
+    ...lic
+  });
+  const next = [...loadLicenses(), {
+    ...row,
+    signature: signatureOf(row)
+  }];
+  saveLicenses(next);
+  return next;
 }
-export function updateLicense(id, patch) {
+function updateLicense(id, patch) {
   const next = loadLicenses().map(l => {
-    if (l.id !== id) return l
-    const merged = normalize({ ...l, ...patch })
+    if (l.id !== id) return l;
+    const merged = normalize({
+      ...l,
+      ...patch
+    });
     // Tanda tangan mengikat isi lisensi — ikut dihitung ulang setiap kali
     // cakupan/periode berubah, persis seperti penerbitan ulang file lisensi.
-    return { ...merged, signature: signatureOf(merged) }
-  })
-  saveLicenses(next); return next
+    return {
+      ...merged,
+      signature: signatureOf(merged)
+    };
+  });
+  saveLicenses(next);
+  return next;
 }
-export function removeLicense(id) { const next = loadLicenses().filter(l => l.id !== id); saveLicenses(next); return next }
-export const licensesOf = companyId => loadLicenses().filter(l => l.companyId === companyId)
-export const licenseById = id => loadLicenses().find(l => l.id === id) || null
+function removeLicense(id) {
+  const next = loadLicenses().filter(l => l.id !== id);
+  saveLicenses(next);
+  return next;
+}
+const licensesOf = companyId => loadLicenses().filter(l => l.companyId === companyId);
+exports.licensesOf = licensesOf;
+const licenseById = id => loadLicenses().find(l => l.id === id) || null;
 
 // ── Siklus hidup ────────────────────────────────────────────────────────────
-const DAY = 86400000
-const endOf = d => new Date(`${d}T23:59:59`)
-
-export function daysToExpiry(lic, now = new Date()) {
-  if (!lic?.expiry) return 0
-  return Math.ceil((endOf(lic.expiry) - now) / DAY)
+exports.licenseById = licenseById;
+const DAY = 86400000;
+const endOf = d => new Date(`${d}T23:59:59`);
+function daysToExpiry(lic, now = new Date()) {
+  if (!lic?.expiry) return 0;
+  return Math.ceil((endOf(lic.expiry) - now) / DAY);
 }
 /** active | grace | locked — murni fungsi waktu, bukan status tersimpan. */
-export function validityOf(lic, now = new Date()) {
-  if (!lic) return 'locked'
-  if (lic.useState !== 'aktif') return 'locked'      // belum diaktifkan / sudah dipakai di instalasi lain
-  const d = daysToExpiry(lic, now)
-  if (d >= 0) return 'active'
-  return -d <= (lic.graceDays ?? DEFAULT_GRACE) ? 'grace' : 'locked'
+function validityOf(lic, now = new Date()) {
+  if (!lic) return 'locked';
+  if (lic.useState !== 'aktif') return 'locked'; // belum diaktifkan / sudah dipakai di instalasi lain
+  const d = daysToExpiry(lic, now);
+  if (d >= 0) return 'active';
+  return -d <= (lic.graceDays ?? DEFAULT_GRACE) ? 'grace' : 'locked';
 }
-export const expiringSoon = (lic, now = new Date()) =>
-  validityOf(lic, now) === 'active' && daysToExpiry(lic, now) <= 30
+const expiringSoon = (lic, now = new Date()) => validityOf(lic, now) === 'active' && daysToExpiry(lic, now) <= 30;
 
 /** Aktivasi: kode ditandai terpakai dan tidak bisa dipakai di instalasi lain. */
-export function activateLicense(id, deployment = 'cloud') {
-  return updateLicense(id, { useState: 'aktif', deployment, activatedAt: new Date().toISOString() })
+exports.expiringSoon = expiringSoon;
+function activateLicense(id, deployment = 'cloud') {
+  return updateLicense(id, {
+    useState: 'aktif',
+    deployment,
+    activatedAt: new Date().toISOString()
+  });
 }
 /** Tandai lisensi sudah terpakai di instalasi lain (mencegah reuse). */
-export const markUsedElsewhere = id => updateLicense(id, { useState: 'sudah_dipakai' })
+const markUsedElsewhere = id => updateLicense(id, {
+  useState: 'sudah_dipakai'
+});
 
 // ── File lisensi (.lic) — jalur aktivasi mandiri oleh Company Admin ─────────
 // Estrada menerbitkan lisensi, mengunduh filenya, dan mengirimkannya ke
@@ -155,18 +271,26 @@ export const markUsedElsewhere = id => updateLicense(id, { useState: 'sudah_dipa
 //
 // Isi file sengaja hanya yang ditandatangani: nomor, tenant, periode. Cakupan
 // modul TIDAK ikut — ia milik paket yang sudah ada di sisi instalasi.
-export const LICENSE_FILE_VERSION = 1
-
-export function licenseFile(lic, companyName = '') {
+exports.markUsedElsewhere = markUsedElsewhere;
+const LICENSE_FILE_VERSION = exports.LICENSE_FILE_VERSION = 1;
+function licenseFile(lic, companyName = '') {
   return {
-    format: 'ESTRADA-LICENSE', version: LICENSE_FILE_VERSION,
-    licenseNo: lic.licenseNo, companyId: lic.companyId, companyName,
-    start: lic.start, expiry: lic.expiry, graceDays: lic.graceDays ?? DEFAULT_GRACE,
-    deployment: lic.deployment, issuedAt: today(), signature: lic.signature,
-  }
+    format: 'ESTRADA-LICENSE',
+    version: LICENSE_FILE_VERSION,
+    licenseNo: lic.licenseNo,
+    companyId: lic.companyId,
+    companyName,
+    start: lic.start,
+    expiry: lic.expiry,
+    graceDays: lic.graceDays ?? DEFAULT_GRACE,
+    deployment: lic.deployment,
+    issuedAt: today(),
+    signature: lic.signature
+  };
 }
-export const licenseFileText = (lic, companyName) => JSON.stringify(licenseFile(lic, companyName), null, 2)
-export const licenseFileName = lic => `${lic.licenseNo}.lic`
+const licenseFileText = (lic, companyName) => JSON.stringify(licenseFile(lic, companyName), null, 2);
+exports.licenseFileText = licenseFileText;
+const licenseFileName = lic => `${lic.licenseNo}.lic`;
 
 /**
  * Periksa file lisensi terhadap satu company. Mengembalikan alasan yang bisa
@@ -174,42 +298,94 @@ export const licenseFileName = lic => `${lic.licenseNo}.lic`
  * "ditolak" tanpa sebab adalah tiket support yang tidak perlu.
  *   { ok, code, message, payload, license }
  */
-export function verifyLicenseFile(text, company, now = new Date()) {
+exports.licenseFileName = licenseFileName;
+function verifyLicenseFile(text, company, now = new Date()) {
   // Tanpa company terdaftar, tidak ada yang bisa dicocokkan — menerima file di
   // keadaan ini berarti mengaktifkan lisensi milik entitas yang tidak dikenal.
-  if (!company) return { ok: false, code: 'no-company', message: 'Perusahaan Anda belum terdaftar di instalasi ini, jadi file lisensi tidak bisa dicocokkan. Hubungi Estrada untuk pendaftaran company lebih dulu.' }
-  let p
-  try { p = JSON.parse(text) } catch { return { ok: false, code: 'parse', message: 'File tidak terbaca — pastikan file .lic asli dari Estrada, bukan hasil edit.' } }
-  if (p?.format !== 'ESTRADA-LICENSE') return { ok: false, code: 'format', message: 'Bukan file lisensi Estrada.' }
-  if (p.version > LICENSE_FILE_VERSION) return { ok: false, code: 'version', message: `Versi file (${p.version}) lebih baru dari yang didukung instalasi ini.` }
-  if (!p.licenseNo || !p.start || !p.expiry) return { ok: false, code: 'incomplete', message: 'Isi file tidak lengkap.' }
+  if (!company) return {
+    ok: false,
+    code: 'no-company',
+    message: 'Perusahaan Anda belum terdaftar di instalasi ini, jadi file lisensi tidak bisa dicocokkan. Hubungi Estrada untuk pendaftaran company lebih dulu.'
+  };
+  let p;
+  try {
+    p = JSON.parse(text);
+  } catch {
+    return {
+      ok: false,
+      code: 'parse',
+      message: 'File tidak terbaca — pastikan file .lic asli dari Estrada, bukan hasil edit.'
+    };
+  }
+  if (p?.format !== 'ESTRADA-LICENSE') return {
+    ok: false,
+    code: 'format',
+    message: 'Bukan file lisensi Estrada.'
+  };
+  if (p.version > LICENSE_FILE_VERSION) return {
+    ok: false,
+    code: 'version',
+    message: `Versi file (${p.version}) lebih baru dari yang didukung instalasi ini.`
+  };
+  if (!p.licenseNo || !p.start || !p.expiry) return {
+    ok: false,
+    code: 'incomplete',
+    message: 'Isi file tidak lengkap.'
+  };
 
   // Tanda tangan dihitung ulang dari isi file — inilah bagian yang membuat
   // verifikasi bisa berjalan offline.
-  const recomputed = signatureOf({ licenseNo: p.licenseNo, companyId: p.companyId, start: p.start, expiry: p.expiry })
-  if (recomputed !== p.signature) return { ok: false, code: 'signature', message: 'Tanda tangan tidak cocok — file kemungkinan diubah atau tidak diterbitkan Estrada.', payload: p }
-
+  const recomputed = signatureOf({
+    licenseNo: p.licenseNo,
+    companyId: p.companyId,
+    start: p.start,
+    expiry: p.expiry
+  });
+  if (recomputed !== p.signature) return {
+    ok: false,
+    code: 'signature',
+    message: 'Tanda tangan tidak cocok — file kemungkinan diubah atau tidak diterbitkan Estrada.',
+    payload: p
+  };
   if (company && p.companyId !== company.id) {
     // Nama sama tapi ID berbeda = data demo lama (ID company dulu acak, sekarang
     // tetap). Sebutkan apa adanya, karena "A bukan untuk A" mustahil dipahami.
-    const namaSama = (p.companyName || '').trim().toLowerCase() === company.name.trim().toLowerCase()
+    const namaSama = (p.companyName || '').trim().toLowerCase() === company.name.trim().toLowerCase();
     return {
-      ok: false, code: namaSama ? 'tenant-id' : 'tenant', payload: p,
-      message: namaSama
-        ? `Nama perusahaan cocok, tetapi ID-nya berbeda — file untuk "${p.companyId}", instalasi ini "${company.id}". Ini terjadi bila data demo dibuat sebelum ID company ditetapkan tetap. Muat ulang halaman sekali untuk memperbaruinya, lalu unggah lagi.`
-        : `Lisensi ini diterbitkan untuk ${p.companyName || 'perusahaan lain'}, bukan untuk ${company.name}.`,
-    }
+      ok: false,
+      code: namaSama ? 'tenant-id' : 'tenant',
+      payload: p,
+      message: namaSama ? `Nama perusahaan cocok, tetapi ID-nya berbeda — file untuk "${p.companyId}", instalasi ini "${company.id}". Ini terjadi bila data demo dibuat sebelum ID company ditetapkan tetap. Muat ulang halaman sekali untuk memperbaruinya, lalu unggah lagi.` : `Lisensi ini diterbitkan untuk ${p.companyName || 'perusahaan lain'}, bukan untuk ${company.name}.`
+    };
   }
-  const existing = loadLicenses().find(l => l.licenseNo === p.licenseNo)
+  const existing = loadLicenses().find(l => l.licenseNo === p.licenseNo);
   if (existing?.useState === 'sudah_dipakai') {
-    return { ok: false, code: 'used', message: 'Kode lisensi ini sudah dipakai di instalasi lain. Hubungi Estrada untuk lisensi baru.', payload: p, license: existing }
+    return {
+      ok: false,
+      code: 'used',
+      message: 'Kode lisensi ini sudah dipakai di instalasi lain. Hubungi Estrada untuk lisensi baru.',
+      payload: p,
+      license: existing
+    };
   }
-  const grace = p.graceDays ?? DEFAULT_GRACE
-  const d = Math.ceil((endOf(p.expiry) - now) / DAY)
+  const grace = p.graceDays ?? DEFAULT_GRACE;
+  const d = Math.ceil((endOf(p.expiry) - now) / DAY);
   if (-d > grace) {
-    return { ok: false, code: 'expired', message: `Masa berlaku sudah lewat ${-d} hari (melebihi grace ${grace} hari). Perpanjang lebih dulu.`, payload: p, license: existing }
+    return {
+      ok: false,
+      code: 'expired',
+      message: `Masa berlaku sudah lewat ${-d} hari (melebihi grace ${grace} hari). Perpanjang lebih dulu.`,
+      payload: p,
+      license: existing
+    };
   }
-  return { ok: true, code: 'valid', message: 'Lisensi valid dan siap diaktifkan.', payload: p, license: existing || null }
+  return {
+    ok: true,
+    code: 'valid',
+    message: 'Lisensi valid dan siap diaktifkan.',
+    payload: p,
+    license: existing || null
+  };
 }
 
 /**
@@ -217,34 +393,42 @@ export function verifyLicenseFile(text, company, now = new Date()) {
  * atau buat record baru bila instalasi ini belum pernah melihatnya (kasus
  * on-premise). Status penggunaan langsung menjadi `aktif`.
  */
-export function applyLicenseFile(payload) {
+function applyLicenseFile(payload) {
   const rec = {
-    companyId: payload.companyId, licenseNo: payload.licenseNo,
-    start: payload.start, expiry: payload.expiry, graceDays: payload.graceDays ?? DEFAULT_GRACE,
-    deployment: payload.deployment || 'cloud', useState: 'aktif',
-    activatedAt: new Date().toISOString(), note: payload.note || '',
+    companyId: payload.companyId,
+    licenseNo: payload.licenseNo,
+    start: payload.start,
+    expiry: payload.expiry,
+    graceDays: payload.graceDays ?? DEFAULT_GRACE,
+    deployment: payload.deployment || 'cloud',
+    useState: 'aktif',
+    activatedAt: new Date().toISOString(),
+    note: payload.note || ''
+  };
+  const existing = loadLicenses().find(l => l.licenseNo === payload.licenseNo);
+  if (existing) {
+    updateLicense(existing.id, rec);
+    return licenseById(existing.id);
   }
-  const existing = loadLicenses().find(l => l.licenseNo === payload.licenseNo)
-  if (existing) { updateLicense(existing.id, rec); return licenseById(existing.id) }
-  const next = addLicense(rec)
-  return next[next.length - 1]
+  const next = addLicense(rec);
+  return next[next.length - 1];
 }
 /** Perpanjang dari jatuh tempo berjalan — add-on outlet tidak disentuh. */
-export function renewLicense(id, years = 1) {
-  const lic = licenseById(id)
-  if (!lic) return loadLicenses()
-  const e = new Date(lic.expiry || today())
-  e.setFullYear(e.getFullYear() + years)
-  return updateLicense(id, { expiry: e.toISOString().slice(0, 10), useState: 'aktif' })
+function renewLicense(id, years = 1) {
+  const lic = licenseById(id);
+  if (!lic) return loadLicenses();
+  const e = new Date(lic.expiry || today());
+  e.setFullYear(e.getFullYear() + years);
+  return updateLicense(id, {
+    expiry: e.toISOString().slice(0, 10),
+    useState: 'aktif'
+  });
 }
 
 /** Lisensi yang menentukan akses tenant hari ini: yang berlaku, atau yang terbaru. */
-export function activeLicenseOf(companyId) {
-  const rows = licensesOf(companyId)
-  return rows.find(l => validityOf(l) === 'active')
-      || rows.find(l => validityOf(l) === 'grace')
-      || rows.sort((a, b) => (b.expiry || '').localeCompare(a.expiry || ''))[0]
-      || null
+function activeLicenseOf(companyId) {
+  const rows = licensesOf(companyId);
+  return rows.find(l => validityOf(l) === 'active') || rows.find(l => validityOf(l) === 'grace') || rows.sort((a, b) => (b.expiry || '').localeCompare(a.expiry || ''))[0] || null;
 }
 
 // ── Outlet Add-on License (perpetual, milik organization) ───────────────────
@@ -256,37 +440,54 @@ export function activeLicenseOf(companyId) {
  * (ID acak) diselaraskan ke ID tetap, supaya lisensi & add-on yang sudah ada
  * tidak menggantung tanpa pemilik.
  */
-export function remapCompanyId(oldId, newId) {
-  const next = loadLicenses().map(l => (l.companyId === oldId ? { ...l, companyId: newId } : l))
-  saveLicenses(next)
+function remapCompanyId(oldId, newId) {
+  const next = loadLicenses().map(l => l.companyId === oldId ? {
+    ...l,
+    companyId: newId
+  } : l);
+  saveLicenses(next);
   try {
-    const addons = localStorage.getItem(`${ADDON_KEY}_${oldId}`)
+    const addons = localStorage.getItem(`${ADDON_KEY}_${oldId}`);
     if (addons !== null) {
-      localStorage.setItem(`${ADDON_KEY}_${newId}`, addons)
-      localStorage.removeItem(`${ADDON_KEY}_${oldId}`)
+      localStorage.setItem(`${ADDON_KEY}_${newId}`, addons);
+      localStorage.removeItem(`${ADDON_KEY}_${oldId}`);
     }
   } catch {}
 }
-
-export function loadAddons(companyId) {
-  try { const r = localStorage.getItem(`${ADDON_KEY}_${companyId}`); if (r) { const a = JSON.parse(r); if (Array.isArray(a)) return a } } catch {}
-  return []
+function loadAddons(companyId) {
+  try {
+    const r = localStorage.getItem(`${ADDON_KEY}_${companyId}`);
+    if (r) {
+      const a = JSON.parse(r);
+      if (Array.isArray(a)) return a;
+    }
+  } catch {}
+  return [];
 }
-export function saveAddons(companyId, list) {
-  try { localStorage.setItem(`${ADDON_KEY}_${companyId}`, JSON.stringify(list)) } catch {}
+function saveAddons(companyId, list) {
+  try {
+    localStorage.setItem(`${ADDON_KEY}_${companyId}`, JSON.stringify(list));
+  } catch {}
 }
 /** Terbitkan add-on — satu license per outlet (PRD: outlet ke-4 dst). */
-export function addOutletAddons(companyId, qty = 1, note = '') {
-  const rows = loadAddons(companyId)
-  const next = [...rows]
+function addOutletAddons(companyId, qty = 1, note = '') {
+  const rows = loadAddons(companyId);
+  const next = [...rows];
   for (let i = 0; i < (Number(qty) || 1); i++) {
-    next.push({ id: `OL-${String(next.length + 1).padStart(2, '0')}`, purchased: today(), model: 'Perpetual', note })
+    next.push({
+      id: `OL-${String(next.length + 1).padStart(2, '0')}`,
+      purchased: today(),
+      model: 'Perpetual',
+      note
+    });
   }
-  saveAddons(companyId, next); return next
+  saveAddons(companyId, next);
+  return next;
 }
-export function removeAddon(companyId, id) {
-  const next = loadAddons(companyId).filter(a => a.id !== id)
-  saveAddons(companyId, next); return next
+function removeAddon(companyId, id) {
+  const next = loadAddons(companyId).filter(a => a.id !== id);
+  saveAddons(companyId, next);
+  return next;
 }
 
 /**
@@ -296,73 +497,140 @@ export function removeAddon(companyId, id) {
  * `locked` menandai seluruh outlet terkunci karena Module License tidak berlaku
  * — add-on tetap dihitung (tidak hangus), hanya tidak bisa dipakai.
  */
-export function outletQuotaOf(companyId, hasEsthink = false) {
-  const lic = activeLicenseOf(companyId)
-  const licensed = !!lic && hasEsthink
-  const free  = licensed ? FREE_OUTLETS : 0
-  const addon = loadAddons(companyId).length
-  return { free, addon, total: free + addon, licensed, locked: !licensed || validityOf(lic) === 'locked' }
+function outletQuotaOf(companyId, hasEsthink = false) {
+  const lic = activeLicenseOf(companyId);
+  const licensed = !!lic && hasEsthink;
+  const free = licensed ? FREE_OUTLETS : 0;
+  const addon = loadAddons(companyId).length;
+  return {
+    free,
+    addon,
+    total: free + addon,
+    licensed,
+    locked: !licensed || validityOf(lic) === 'locked'
+  };
 }
 
 // ── Seed demo ───────────────────────────────────────────────────────────────
 // Dipanggil sekali dari licensing.loadCompanies() saat company pertama dibuat,
 // supaya nomor lisensi selalu menunjuk company yang benar-benar ada.
 // Lisensi demo tenant Wave 2 (PT Arunika Multi Industri).
-const WAVE2_LICENSE = ['2026-10-01', '2027-09-30', { deployment:'cloud', note:'Demo Wave 2 — Manufacturing, Healthcare, Building' }]
+const WAVE2_LICENSE = ['2026-10-01', '2027-09-30', {
+  deployment: 'cloud',
+  note: 'Demo Wave 2 — Manufacturing, Healthcare, Building'
+}];
 
 /**
  * Tambahkan lisensi aktif untuk company yang belum punya satu pun — dipakai
  * tenant demo yang ditambahkan setelah browser sudah pernah di-seed.
  */
-export function ensureLicenseFor(co) {
-  if (!co || loadLicenses().some(l => l.companyId === co.id)) return
-  const [start, expiry, extra] = WAVE2_LICENSE
+function ensureLicenseFor(co) {
+  if (!co || loadLicenses().some(l => l.companyId === co.id)) return;
+  const [start, expiry, extra] = WAVE2_LICENSE;
   const row = normalize({
-    id: uid(), licenseNo: newLicenseNo('ESO'), companyId: co.id,
-    start, expiry, useState: 'aktif', activatedAt: `${start}T09:00:00.000Z`, ...extra,
-  })
-  saveLicenses([...loadLicenses(), { ...row, signature: signatureOf(row) }])
+    id: uid(),
+    licenseNo: newLicenseNo('ESO'),
+    companyId: co.id,
+    start,
+    expiry,
+    useState: 'aktif',
+    activatedAt: `${start}T09:00:00.000Z`,
+    ...extra
+  });
+  saveLicenses([...loadLicenses(), {
+    ...row,
+    signature: signatureOf(row)
+  }]);
 }
-
-export function seedLicensesFor(companies) {
+function seedLicensesFor(companies) {
   // Kunci yang SUDAH ADA — termasuk `[]` — berarti instalasi ini sudah pernah
   // diinisialisasi. Menyimpan array kosong adalah cara mengosongkan lisensi
   // dengan sengaja (skenario "tenant belum aktivasi") tanpa terisi ulang.
-  try { if (localStorage.getItem(LIC_KEY) !== null) return loadLicenses() } catch {}
-  const jm = companies.find(c => c.name.includes('Lintas Tol'))
-  const nt = companies.find(c => c.name.includes('Andalan'))
-  const mf = companies.find(c => c.name.includes('KRI'))
+  try {
+    if (localStorage.getItem(LIC_KEY) !== null) return loadLicenses();
+  } catch {}
+  const jm = companies.find(c => c.name.includes('Lintas Tol'));
+  const nt = companies.find(c => c.name.includes('Andalan'));
+  const mf = companies.find(c => c.name.includes('KRI'));
   const L = (co, prefix, start, expiry, extra = {}) => normalize({
-    id: uid(), licenseNo: newLicenseNo(prefix), companyId: co.id,
-    start, expiry, useState: 'aktif', activatedAt: `${start}T09:00:00.000Z`, ...extra,
-  })
-  const rows = []
-  if (jm) rows.push(L(jm, 'ESO', '2026-01-01', '2026-12-31', { deployment:'onprem', note:'Kontrak korporat — dua produk' }))
-  if (nt) rows.push(L(nt, 'ESO', '2025-10-01', '2026-09-30', { deployment:'cloud' }))
-  if (mf) rows.push(L(mf, 'EST', '2026-04-01', '2027-03-31', { deployment:'cloud', note:'ESTHINK-only' }))
-  const ar = companies.find(c => c.id === 'co-arunika')
-  if (ar) rows.push(L(ar, 'ESO', ...WAVE2_LICENSE))
-  const signed = rows.map(r => ({ ...r, signature: signatureOf(r) }))
-  saveLicenses(signed)
+    id: uid(),
+    licenseNo: newLicenseNo(prefix),
+    companyId: co.id,
+    start,
+    expiry,
+    useState: 'aktif',
+    activatedAt: `${start}T09:00:00.000Z`,
+    ...extra
+  });
+  const rows = [];
+  if (jm) rows.push(L(jm, 'ESO', '2026-01-01', '2026-12-31', {
+    deployment: 'onprem',
+    note: 'Kontrak korporat — dua produk'
+  }));
+  if (nt) rows.push(L(nt, 'ESO', '2025-10-01', '2026-09-30', {
+    deployment: 'cloud'
+  }));
+  if (mf) rows.push(L(mf, 'EST', '2026-04-01', '2027-03-31', {
+    deployment: 'cloud',
+    note: 'ESTHINK-only'
+  }));
+  const ar = companies.find(c => c.id === 'co-arunika');
+  if (ar) rows.push(L(ar, 'ESO', ...WAVE2_LICENSE));
+  const signed = rows.map(r => ({
+    ...r,
+    signature: signatureOf(r)
+  }));
+  saveLicenses(signed);
   // Lintas Tol sudah membeli 3 Outlet Add-on (outlet ke-4 s.d. ke-6).
   if (jm && !loadAddons(jm.id).length) {
-    saveAddons(jm.id, [
-      { id:'OL-01', purchased:'2024-02-10', model:'Perpetual', note:'Kopi Lumbung — Kemang' },
-      { id:'OL-02', purchased:'2024-08-25', model:'Perpetual', note:'QSR Bintaro Drive-Thru' },
-      { id:'OL-03', purchased:'2023-11-01', model:'Perpetual', note:'Bistro Senopati' },
-    ])
+    saveAddons(jm.id, [{
+      id: 'OL-01',
+      purchased: '2024-02-10',
+      model: 'Perpetual',
+      note: 'Kopi Lumbung — Kemang'
+    }, {
+      id: 'OL-02',
+      purchased: '2024-08-25',
+      model: 'Perpetual',
+      note: 'QSR Bintaro Drive-Thru'
+    }, {
+      id: 'OL-03',
+      purchased: '2023-11-01',
+      model: 'Perpetual',
+      note: 'Bistro Senopati'
+    }]);
   }
   // KRI memakai dataset outlet yang sama (6 outlet aktif) tetapi masih punya
   // sisa kuota — supaya dua keadaan berbeda terlihat berdampingan di demo:
   // Lintas Tol penuh (6/6), KRI longgar (6/8).
   if (mf && !loadAddons(mf.id).length) {
-    saveAddons(mf.id, [
-      { id:'OL-01', purchased:'2026-05-12', model:'Perpetual', note:'Outlet ke-4' },
-      { id:'OL-02', purchased:'2026-05-12', model:'Perpetual', note:'Outlet ke-5' },
-      { id:'OL-03', purchased:'2026-06-20', model:'Perpetual', note:'Outlet ke-6' },
-      { id:'OL-04', purchased:'2026-07-02', model:'Perpetual', note:'Cadangan ekspansi' },
-      { id:'OL-05', purchased:'2026-07-02', model:'Perpetual', note:'Cadangan ekspansi' },
-    ])
+    saveAddons(mf.id, [{
+      id: 'OL-01',
+      purchased: '2026-05-12',
+      model: 'Perpetual',
+      note: 'Outlet ke-4'
+    }, {
+      id: 'OL-02',
+      purchased: '2026-05-12',
+      model: 'Perpetual',
+      note: 'Outlet ke-5'
+    }, {
+      id: 'OL-03',
+      purchased: '2026-06-20',
+      model: 'Perpetual',
+      note: 'Outlet ke-6'
+    }, {
+      id: 'OL-04',
+      purchased: '2026-07-02',
+      model: 'Perpetual',
+      note: 'Cadangan ekspansi'
+    }, {
+      id: 'OL-05',
+      purchased: '2026-07-02',
+      model: 'Perpetual',
+      note: 'Cadangan ekspansi'
+    }]);
   }
-  return signed
+  return signed;
 }
+});

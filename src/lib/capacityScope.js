@@ -1,3 +1,18 @@
+esp.define("lib/capacityScope.js", function (require, module, exports) {
+"use strict";
+
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.inScope = inScope;
+exports.nodeName = nodeName;
+exports.resourceNodeIds = resourceNodeIds;
+exports.resourceSiteNames = resourceSiteNames;
+exports.scopeLabel = scopeLabel;
+exports.scopeOptions = scopeOptions;
+exports.scopePath = scopePath;
+exports.subtreeIds = subtreeIds;
+var _locationHierarchy = require("./locationHierarchy");
 // ============================================================================
 // Lokasi resource kapasitas — diturunkan dari Hierarki Lokasi, bukan teks bebas.
 //
@@ -14,33 +29,31 @@
 // Aset dipindah antar site → lokasi resource-nya ikut pindah sendiri. Tidak ada
 // dua tempat yang harus diubah bersamaan.
 // ============================================================================
-import { siteNodeForSite, descendantsOf, pathOf, childrenOf } from './locationHierarchy'
 
 /** Nama site yang dipakai sebuah resource. Kosong = berlaku lintas lokasi. */
-export function resourceSiteNames(r, assetByCode = {}) {
-  if (Array.isArray(r.sites)) return r.sites
-  const a = r.asset_code ? assetByCode[r.asset_code] : null
-  return a?.site ? [a.site] : []
+function resourceSiteNames(r, assetByCode = {}) {
+  if (Array.isArray(r.sites)) return r.sites;
+  const a = r.asset_code ? assetByCode[r.asset_code] : null;
+  return a?.site ? [a.site] : [];
 }
 
 /** Label kolom Lokasi. WAN link menampilkan kedua ujungnya. */
-export function scopeLabel(r, assetByCode = {}) {
-  const names = resourceSiteNames(r, assetByCode)
-  if (!names.length) return null              // null → sel menampilkan "Lintas lokasi"
-  return names.join(' ↔ ')
+function scopeLabel(r, assetByCode = {}) {
+  const names = resourceSiteNames(r, assetByCode);
+  if (!names.length) return null; // null → sel menampilkan "Lintas lokasi"
+  return names.join(' ↔ ');
 }
 
 /** Id node SITE tempat resource ini menempel (bisa lebih dari satu). */
-export function resourceNodeIds(r, assetByCode, nodes, sites) {
-  return resourceSiteNames(r, assetByCode)
-    .map(name => siteNodeForSite(nodes, sites.find(s => s.name === name) || { name }))
-    .filter(Boolean)
-    .map(n => n.id)
+function resourceNodeIds(r, assetByCode, nodes, sites) {
+  return resourceSiteNames(r, assetByCode).map(name => (0, _locationHierarchy.siteNodeForSite)(nodes, sites.find(s => s.name === name) || {
+    name
+  })).filter(Boolean).map(n => n.id);
 }
 
 /** Node terpilih + seluruh turunannya. */
-export function subtreeIds(nodes, nodeId) {
-  return new Set([nodeId, ...descendantsOf(nodes, nodeId).map(n => n.id)])
+function subtreeIds(nodes, nodeId) {
+  return new Set([nodeId, ...(0, _locationHierarchy.descendantsOf)(nodes, nodeId).map(n => n.id)]);
 }
 
 /**
@@ -50,10 +63,10 @@ export function subtreeIds(nodes, nodeId) {
  * bisa melintasi beberapa lokasi, dan lisensi milik perusahaan — bukan milik
  * satu tempat. Menyembunyikannya membuat orang mengira resource-nya hilang.
  */
-export function inScope(nodeIds, scopeSet) {
-  if (!nodeIds || !nodeIds.length) return true
-  if (!scopeSet) return true
-  return nodeIds.some(id => scopeSet.has(id))
+function inScope(nodeIds, scopeSet) {
+  if (!nodeIds || !nodeIds.length) return true;
+  if (!scopeSet) return true;
+  return nodeIds.some(id => scopeSet.has(id));
 }
 
 /**
@@ -68,46 +81,52 @@ export function inScope(nodeIds, scopeSet) {
  * setiap node. Pilihan bertuliskan 7 yang membuka tabel berisi 8 baris adalah
  * selisih yang akan dilaporkan sebagai bug.
  */
-export function scopeOptions(nodes, nodeIdsPerResource) {
-  const lintas = nodeIdsPerResource.filter(ids => !ids || !ids.length).length
+function scopeOptions(nodes, nodeIdsPerResource) {
+  const lintas = nodeIdsPerResource.filter(ids => !ids || !ids.length).length;
   // Berapa resource yang menempel langsung di tiap node.
-  const direct = new Map()
+  const direct = new Map();
   nodeIdsPerResource.forEach((ids, idx) => {
     ids.forEach(id => {
-      if (!direct.has(id)) direct.set(id, new Set())
-      direct.get(id).add(idx)
-    })
-  })
-
-  const out = []
+      if (!direct.has(id)) direct.set(id, new Set());
+      direct.get(id).add(idx);
+    });
+  });
+  const out = [];
   const walk = (node, depth) => {
-    const mine = new Set(direct.get(node.id) || [])
-    const kids = []
-    childrenOf(nodes, node.id).forEach(c => {
-      const sub = walk(c, depth + 1)
-      sub.idx.forEach(i => mine.add(i))
-      if (sub.rows.length) kids.push(...sub.rows)
-    })
-    const rows = mine.size
-      ? [{ id: node.id, name: node.name, levelCode: node.levelCode, depth,
-           count: mine.size + lintas }, ...kids]
-      : []
-    return { idx: mine, rows }
-  }
-
-  childrenOf(nodes, null).forEach(root => {
-    const { rows } = walk(root, 0)
-    out.push(...rows)
-  })
-  return out
+    const mine = new Set(direct.get(node.id) || []);
+    const kids = [];
+    (0, _locationHierarchy.childrenOf)(nodes, node.id).forEach(c => {
+      const sub = walk(c, depth + 1);
+      sub.idx.forEach(i => mine.add(i));
+      if (sub.rows.length) kids.push(...sub.rows);
+    });
+    const rows = mine.size ? [{
+      id: node.id,
+      name: node.name,
+      levelCode: node.levelCode,
+      depth,
+      count: mine.size + lintas
+    }, ...kids] : [];
+    return {
+      idx: mine,
+      rows
+    };
+  };
+  (0, _locationHierarchy.childrenOf)(nodes, null).forEach(root => {
+    const {
+      rows
+    } = walk(root, 0);
+    out.push(...rows);
+  });
+  return out;
 }
 
 /** "Indonesia › DKI Jakarta › Jakarta Pusat › Site Jakarta Pusat" */
-export function scopePath(nodes, nodeId) {
-  if (!nodeId || nodeId === 'all') return null
-  return pathOf(nodes, nodeId).map(n => n.name).join(' › ')
+function scopePath(nodes, nodeId) {
+  if (!nodeId || nodeId === 'all') return null;
+  return (0, _locationHierarchy.pathOf)(nodes, nodeId).map(n => n.name).join(' › ');
 }
-
-export function nodeName(nodes, nodeId) {
-  return nodes.find(n => n.id === nodeId)?.name || null
+function nodeName(nodes, nodeId) {
+  return nodes.find(n => n.id === nodeId)?.name || null;
 }
+});

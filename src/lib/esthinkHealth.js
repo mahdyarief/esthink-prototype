@@ -1,3 +1,16 @@
+esp.define("lib/esthinkHealth.js", function (require, module, exports) {
+"use strict";
+
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.THRESHOLDS = exports.COLLECTOR_STATE = exports.CHANNEL_STATE = void 0;
+exports.channelState = channelState;
+exports.collectorState = collectorState;
+exports.fmtDurasi = void 0;
+exports.qualityState = qualityState;
+exports.sourceState = sourceState;
+exports.staleLimitSec = staleLimitSec;
 // ============================================================================
 // Ambang kesehatan ESTHINK — Collector, Source, Channel, dan Quality.
 //
@@ -22,65 +35,86 @@
 //    angka sama sekali.
 // ============================================================================
 
-export const THRESHOLDS = {
+const THRESHOLDS = exports.THRESHOLDS = {
   // ── Collector: heartbeat agen di jaringan pelanggan ─────────────────────
   collector: {
-    heartbeatSec: 60,   // agen mengirim heartbeat tiap 60 detik
-    lateSec: 90,        // 1,5x interval — satu detak terlewat, masih wajar
-    offlineSec: 180,    // 3x interval — tiga detak terlewat, dianggap putus
+    heartbeatSec: 60,
+    // agen mengirim heartbeat tiap 60 detik
+    lateSec: 90,
+    // 1,5x interval — satu detak terlewat, masih wajar
+    offlineSec: 180 // 3x interval — tiga detak terlewat, dianggap putus
   },
-
   // ── Source: status berbasis test connection + kesegaran event ───────────
   source: {
-    checkIntervalMin: 15,     // pengecekan berkala
-    maxRetry: 2,              // percobaan ulang sebelum status berubah
-    backoffSec: [30, 120],    // jeda antar percobaan
-    manualRefreshCooldownSec: 60,  // batas laju tombol refresh manual
+    checkIntervalMin: 15,
+    // pengecekan berkala
+    maxRetry: 2,
+    // percobaan ulang sebelum status berubah
+    backoffSec: [30, 120],
+    // jeda antar percobaan
+    manualRefreshCooldownSec: 60,
+    // batas laju tombol refresh manual
     freshness: {
-      vision: 15 * 60,        // kamera: event mengalir terus, 15 menit sudah janggal
-      iotIntervalMin: 10,     // interval kirim default sensor
-      iotMultiplier: 3,       // stale = 3x interval kirim (default 30 menit)
-    },
+      vision: 15 * 60,
+      // kamera: event mengalir terus, 15 menit sudah janggal
+      iotIntervalMin: 10,
+      // interval kirim default sensor
+      iotMultiplier: 3 // stale = 3x interval kirim (default 30 menit)
+    }
   },
-
   // ── Quality: rasio event OK dalam jendela bergulir ──────────────────────
   quality: {
     goodPct: 98,
     partialPct: 50,
-    windowMin: 60,      // jendela bergulir 60 menit, bukan akumulasi seumur Source
-    minSample: 20,      // di bawah ini rasio tidak bermakna -> tampil N/A
+    windowMin: 60,
+    // jendela bergulir 60 menit, bukan akumulasi seumur Source
+    minSample: 20 // di bawah ini rasio tidak bermakna -> tampil N/A
   },
-
   // ── Channel: kesegaran per jalur data ───────────────────────────────────
   channel: {
-    noSignalSec: 15 * 60,   // tidak ada event dari channel ini
-  },
-}
+    noSignalSec: 15 * 60 // tidak ada event dari channel ini
+  }
+};
 
 // ── Collector ──────────────────────────────────────────────────────────────
 /** 'pending' | 'online' | 'late' | 'offline' */
-export function collectorState(c) {
-  if (!c) return 'offline'
-  if (c.heartbeatSec == null) return 'pending'
-  const { lateSec, offlineSec } = THRESHOLDS.collector
-  if (c.heartbeatSec > offlineSec) return 'offline'
-  if (c.heartbeatSec > lateSec) return 'late'
-  return 'online'
+function collectorState(c) {
+  if (!c) return 'offline';
+  if (c.heartbeatSec == null) return 'pending';
+  const {
+    lateSec,
+    offlineSec
+  } = THRESHOLDS.collector;
+  if (c.heartbeatSec > offlineSec) return 'offline';
+  if (c.heartbeatSec > lateSec) return 'late';
+  return 'online';
 }
-export const COLLECTOR_STATE = {
-  online:  { label: 'Melapor',               cls: 'badge-up' },
-  late:    { label: 'Terlambat melapor',     cls: 'badge-warn' },
-  offline: { label: 'Tidak melapor',         cls: 'badge-critical' },
-  pending: { label: 'Menunggu pendaftaran',  cls: 'badge-warn' },
-}
+const COLLECTOR_STATE = exports.COLLECTOR_STATE = {
+  online: {
+    label: 'Melapor',
+    cls: 'badge-up'
+  },
+  late: {
+    label: 'Terlambat melapor',
+    cls: 'badge-warn'
+  },
+  offline: {
+    label: 'Tidak melapor',
+    cls: 'badge-critical'
+  },
+  pending: {
+    label: 'Menunggu pendaftaran',
+    cls: 'badge-warn'
+  }
+};
 
 // ── Source ─────────────────────────────────────────────────────────────────
 /** Ambang stale per tipe source; dapat di-override lewat src.staleSec. */
-export function staleLimitSec(src) {
-  if (src?.staleSec) return src.staleSec
-  const f = THRESHOLDS.source.freshness
-  if (src?.type === 'iot') return (src.sendIntervalMin || f.iotIntervalMin) * 60 * f.iotMultiplier
-  return f.vision
+function staleLimitSec(src) {
+  if (src?.staleSec) return src.staleSec;
+  const f = THRESHOLDS.source.freshness;
+  if (src?.type === 'iot') return (src.sendIntervalMin || f.iotIntervalMin) * 60 * f.iotMultiplier;
+  return f.vision;
 }
 
 /**
@@ -90,27 +124,27 @@ export function staleLimitSec(src) {
  * langsung memakai hasil test connection Source itu sendiri.
  * 'unknown' | 'pending' | 'error' | 'offline' | 'stale' | 'active'
  */
-export function sourceState(src, collector) {
+function sourceState(src, collector) {
   // Collector opsional. Tanpa Collector, Source dihubungi langsung sehingga
   // tidak ada perantara yang bisa membuat kondisinya tidak diketahui.
   if (collector) {
-    const cs = collectorState(collector)
-    if (cs === 'offline' || cs === 'pending') return 'unknown'
+    const cs = collectorState(collector);
+    if (cs === 'offline' || cs === 'pending') return 'unknown';
   }
-  if (src.status === 'never_tested') return 'pending'
-  if (src.status === 'error') return 'error'       // auth/konfigurasi — tidak sembuh sendiri
-  if (src.status === 'offline') return 'offline'   // tidak terjangkau setelah retry habis
-  if (src.freshnessSec != null && src.freshnessSec > staleLimitSec(src)) return 'stale'
-  return 'active'
+  if (src.status === 'never_tested') return 'pending';
+  if (src.status === 'error') return 'error'; // auth/konfigurasi — tidak sembuh sendiri
+  if (src.status === 'offline') return 'offline'; // tidak terjangkau setelah retry habis
+  if (src.freshnessSec != null && src.freshnessSec > staleLimitSec(src)) return 'stale';
+  return 'active';
 }
 
 // ── Quality ────────────────────────────────────────────────────────────────
 /** 'good' | 'partial' | 'insufficient' | null (sampel kurang -> N/A) */
-export function qualityState(okPct, sampleEvents) {
-  if (sampleEvents == null || sampleEvents < THRESHOLDS.quality.minSample) return null
-  if (okPct >= THRESHOLDS.quality.goodPct) return 'good'
-  if (okPct >= THRESHOLDS.quality.partialPct) return 'partial'
-  return 'insufficient'
+function qualityState(okPct, sampleEvents) {
+  if (sampleEvents == null || sampleEvents < THRESHOLDS.quality.minSample) return null;
+  if (okPct >= THRESHOLDS.quality.goodPct) return 'good';
+  if (okPct >= THRESHOLDS.quality.partialPct) return 'partial';
+  return 'insufficient';
 }
 
 // ── Channel ────────────────────────────────────────────────────────────────
@@ -118,23 +152,37 @@ export function qualityState(okPct, sampleEvents) {
  * Status device per channel — terpisah dari status mapping.
  * 'unknown' | 'error' | 'no_signal' | 'active'
  */
-export function channelState(ch, srcState) {
-  if (srcState === 'unknown') return 'unknown'
-  if (ch.deviceError) return 'error'
-  if (ch.lastEventSec == null || ch.lastEventSec > THRESHOLDS.channel.noSignalSec) return 'no_signal'
-  return 'active'
+function channelState(ch, srcState) {
+  if (srcState === 'unknown') return 'unknown';
+  if (ch.deviceError) return 'error';
+  if (ch.lastEventSec == null || ch.lastEventSec > THRESHOLDS.channel.noSignalSec) return 'no_signal';
+  return 'active';
 }
-export const CHANNEL_STATE = {
-  active:    { label: 'Aktif',           cls: 'badge-up' },
-  no_signal: { label: 'Tidak ada sinyal', cls: 'badge-warn' },
-  error:     { label: 'Error',           cls: 'badge-critical' },
-  unknown:   { label: 'Tidak diketahui', cls: 'badge-unknown' },
-}
-
-export const fmtDurasi = (sec) => {
-  if (sec == null) return '—'
-  if (sec < 60) return `${sec} dtk`
-  if (sec < 3600) return `${Math.round(sec / 60)} mnt`
-  const j = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60)
-  return m ? `${j} j ${m} mnt` : `${j} jam`
-}
+const CHANNEL_STATE = exports.CHANNEL_STATE = {
+  active: {
+    label: 'Aktif',
+    cls: 'badge-up'
+  },
+  no_signal: {
+    label: 'Tidak ada sinyal',
+    cls: 'badge-warn'
+  },
+  error: {
+    label: 'Error',
+    cls: 'badge-critical'
+  },
+  unknown: {
+    label: 'Tidak diketahui',
+    cls: 'badge-unknown'
+  }
+};
+const fmtDurasi = sec => {
+  if (sec == null) return '—';
+  if (sec < 60) return `${sec} dtk`;
+  if (sec < 3600) return `${Math.round(sec / 60)} mnt`;
+  const j = Math.floor(sec / 3600),
+    m = Math.round(sec % 3600 / 60);
+  return m ? `${j} j ${m} mnt` : `${j} jam`;
+};
+exports.fmtDurasi = fmtDurasi;
+});

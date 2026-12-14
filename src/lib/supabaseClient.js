@@ -1,24 +1,13 @@
-import { createClient } from '@supabase/supabase-js'
-import { mockClient } from './mockClient'
+esp.define("lib/supabaseClient.js", function (require, module, exports) {
+"use strict";
 
-const url = import.meta.env.VITE_SUPABASE_URL
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-// Local preview only: VITE_USE_MOCK=1 serves in-memory dummy data (no backend).
-const useMock = import.meta.env.VITE_USE_MOCK === '1'
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.supabase = exports.isSupabaseConfigured = void 0;
+var _mockClient = require("./mockClient");
+// Data is local fictional mock data.
 
-let client
-if (useMock) {
-  console.info('[Supabase] MOCK MODE — memakai data dummy lokal (VITE_USE_MOCK=1). Tidak untuk produksi.')
-  client = mockClient
-} else {
-  if (!url || !anonKey) {
-    console.error(
-      '[Supabase] Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY. ' +
-      'Copy .env.example to .env.local and fill in your project credentials.'
-    )
-  }
-  client = createClient(url ?? '', anonKey ?? '', { auth: { persistSession: false } })
-}
-
-export const supabase = client
-export const isSupabaseConfigured = Boolean(url && anonKey) || useMock
+const supabase = exports.supabase = _mockClient.mockClient;
+const isSupabaseConfigured = exports.isSupabaseConfigured = true;
+});

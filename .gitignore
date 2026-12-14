@@ -33,3 +33,7 @@ scripts/
 *.svg
 *.pem
 *.key
+
+# Native HTML prototype: Leaflet default marker/layer images are runtime assets
+!assets/vendor/leaflet/images/
+!assets/vendor/leaflet/images/*.png

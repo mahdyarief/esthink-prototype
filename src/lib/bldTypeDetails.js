@@ -1,9 +1,24 @@
+esp.define("lib/bldTypeDetails.js", function (require, module, exports) {
+"use strict";
+
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.DOC_STATUS = exports.DOC_KINDS = exports.DETAIL_FIELDS = void 0;
 // Detail aset per jenis dan field umum, dari Daftar Kategori & Jenis Aset Building (sheet "Input Registry Aset").
 // Setiap entri: [key, label, satuan, kewajiban, pilihan?]. Satuan kosong = teks. Pilihan ada = dropdown.
 // Kewajiban: Wajib | Bersyarat | Opsional. Yang "Bersyarat" ditandai sebagai bersyarat di form.
-const F = (key, label, unit = '', req = 'Bersyarat', options = null) => ({ key, label, unit, req, options })
-const CONN = (kind) => ({ kind })
-export const DETAIL_FIELDS = {
+const F = (key, label, unit = '', req = 'Bersyarat', options = null) => ({
+  key,
+  label,
+  unit,
+  req,
+  options
+});
+const CONN = kind => ({
+  kind
+});
+const DETAIL_FIELDS = exports.DETAIL_FIELDS = {
   'Air Handling Unit (AHU)': [F('designAirflow', 'Design airflow', 'm³/h', 'Wajib')],
   'HVAC Pump': [F('designFlow', 'Design flow', 'm³/h'), F('designHead', 'Design head', 'm', 'Opsional')],
   'Chiller': [F('ratedCooling', 'Rated cooling capacity', 'kW thermal')],
@@ -40,8 +55,9 @@ export const DETAIL_FIELDS = {
   'Sensor IAQ': [F('tempOffset', 'Offset suhu', '°C', 'Opsional'), F('rhOffset', 'Offset kelembapan', 'percentage point RH', 'Opsional'), F('co2Offset', 'Offset CO₂', 'ppm', 'Opsional'), F('pm25Offset', 'Offset PM2.5', 'µg/m³', 'Opsional')],
   'Temp & RH Sensor': [F('tempOffset', 'Offset suhu', '°C', 'Opsional'), F('rhOffset', 'Offset kelembapan', 'percentage point RH', 'Opsional')],
   'CO Sensor': [F('coOffset', 'Offset CO', 'ppm', 'Opsional')],
-  'CO2 Sensor': [F('co2Offset', 'Offset CO₂', 'ppm', 'Opsional')],
-}
+  'CO2 Sensor': [F('co2Offset', 'Offset CO₂', 'ppm', 'Opsional')]
+};
 // Field umum untuk semua jenis aset (di luar yang sudah ada di form).
-export const DOC_STATUS = ['Available', 'Missing', 'N/A']
-export const DOC_KINDS = [['manual', 'Status dokumen manual'], ['garansi', 'Status dokumen garansi'], ['asbuilt', 'Status dokumen as-built']]
+const DOC_STATUS = exports.DOC_STATUS = ['Available', 'Missing', 'N/A'];
+const DOC_KINDS = exports.DOC_KINDS = [['manual', 'Status dokumen manual'], ['garansi', 'Status dokumen garansi'], ['asbuilt', 'Status dokumen as-built']];
+});

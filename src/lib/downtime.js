@@ -1,3 +1,14 @@
+esp.define("lib/downtime.js", function (require, module, exports) {
+"use strict";
+
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.DOWNTIME_METRICS = void 0;
+exports.downtimeFromAlerts = downtimeFromAlerts;
+exports.loadSlaInputs = loadSlaInputs;
+exports.mergeDowntime = mergeDowntime;
+var _api = require("./api");
 // ============================================================================
 // Sumber Qualified Downtime untuk Kontrak SLA (IT Infrastructure).
 //
@@ -18,37 +29,35 @@
 // Alert tanpa asset_code (perangkat yang belum terdaftar di registry) tidak
 // dihitung: tidak ada kontrak yang bisa menunjuknya.
 // ============================================================================
-import { DowntimeEvents, DeviceAlerts, Maintenance } from './api'
 
 /** Metrik alert yang berarti perangkat TIDAK TERSEDIA (bukan sekadar degradasi). */
-export const DOWNTIME_METRICS = ['device_unreachable']
-
-const HOUR = 3600000
-const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-const toDate = (v) => (v ? new Date(String(v).replace(' ', 'T')) : null)
+const DOWNTIME_METRICS = exports.DOWNTIME_METRICS = ['device_unreachable'];
+const HOUR = 3600000;
+const ymOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const toDate = v => v ? new Date(String(v).replace(' ', 'T')) : null;
 
 /**
  * Ubah alert availability menjadi kejadian downtime, satu baris per bulan
  * yang dilaluinya. Setiap baris membawa started_at/ended_at miliknya sendiri
  * supaya hitungan SLA bisa memotongnya tepat pada batas periode kontrak.
  */
-export function downtimeFromAlerts(alerts = [], asOf = new Date()) {
-  const out = []
-  const cap = asOf.getTime()
+function downtimeFromAlerts(alerts = [], asOf = new Date()) {
+  const out = [];
+  const cap = asOf.getTime();
   for (const a of alerts) {
-    if (!a?.asset_code || !DOWNTIME_METRICS.includes(a.metric)) continue
-    const s = toDate(a.started_at)
-    if (!s || isNaN(s) || s.getTime() >= cap) continue
-    const r = toDate(a.resolved_at)
-    const endMs = Math.min(r && !isNaN(r) ? r.getTime() : cap, cap)
-    if (endMs <= s.getTime()) continue
+    if (!a?.asset_code || !DOWNTIME_METRICS.includes(a.metric)) continue;
+    const s = toDate(a.started_at);
+    if (!s || isNaN(s) || s.getTime() >= cap) continue;
+    const r = toDate(a.resolved_at);
+    const endMs = Math.min(r && !isNaN(r) ? r.getTime() : cap, cap);
+    if (endMs <= s.getTime()) continue;
 
     // Pecah per bulan kalender (waktu lokal), sama dengan kolom `month`.
-    let cur = s.getTime()
+    let cur = s.getTime();
     while (cur < endMs) {
-      const d = new Date(cur)
-      const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()
-      const segEnd = Math.min(endMs, nextMonth)
+      const d = new Date(cur);
+      const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+      const segEnd = Math.min(endMs, nextMonth);
       out.push({
         id: `alert:${a.code}:${ymOf(d)}`,
         source: 'alert',
@@ -60,21 +69,22 @@ export function downtimeFromAlerts(alerts = [], asOf = new Date()) {
         hours: (segEnd - cur) / HOUR,
         planned: !!a.planned,
         ongoing: !r,
-        cause: `${a.device || a.asset_code} tidak terjangkau (${a.code})`,
-      })
-      cur = segEnd
+        cause: `${a.device || a.asset_code} tidak terjangkau (${a.code})`
+      });
+      cur = segEnd;
     }
   }
-  return out
+  return out;
 }
 
 /** Gabungkan downtime_events dengan turunan alert tanpa menghitung ganda. */
-export function mergeDowntime(stored = [], fromAlerts = []) {
-  const covered = new Set(fromAlerts.map(e => e.alert_code))
-  const kept = stored
-    .filter(e => !(e.alert_code && covered.has(e.alert_code)))
-    .map(e => ({ source: 'manual', ...e }))
-  return [...kept, ...fromAlerts]
+function mergeDowntime(stored = [], fromAlerts = []) {
+  const covered = new Set(fromAlerts.map(e => e.alert_code));
+  const kept = stored.filter(e => !(e.alert_code && covered.has(e.alert_code))).map(e => ({
+    source: 'manual',
+    ...e
+  }));
+  return [...kept, ...fromAlerts];
 }
 
 /**
@@ -85,14 +95,11 @@ export function mergeDowntime(stored = [], fromAlerts = []) {
  * menandai kelengkapan data, bukan berhenti total. Bila Maintenance Window
  * gagal dimuat, windows = null sehingga hitungan jatuh ke angka jam lama.
  */
-export async function loadSlaInputs(tenantId, asOf = new Date()) {
-  const [stored, alerts, windows] = await Promise.all([
-    DowntimeEvents.list(tenantId).catch(() => []),
-    DeviceAlerts.list(tenantId).catch(() => []),
-    Maintenance.list(tenantId).catch(() => null),
-  ])
+async function loadSlaInputs(tenantId, asOf = new Date()) {
+  const [stored, alerts, windows] = await Promise.all([_api.DowntimeEvents.list(tenantId).catch(() => []), _api.DeviceAlerts.list(tenantId).catch(() => []), _api.Maintenance.list(tenantId).catch(() => null)]);
   return {
     events: mergeDowntime(stored ?? [], downtimeFromAlerts(alerts ?? [], asOf)),
-    windows,
-  }
+    windows
+  };
 }
+});

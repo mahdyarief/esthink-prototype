@@ -1,5 +1,29 @@
-import { asOfPeriod, periodeOptions } from './finance'
+esp.define("lib/periode.js", function (require, module, exports) {
+"use strict";
 
+Object.defineProperty(exports, "__esModule", {
+  value: true
+});
+exports.PERIODE_DEFAULT = void 0;
+exports.asOfLabel = asOfLabel;
+Object.defineProperty(exports, "asOfPeriod", {
+  enumerable: true,
+  get: function () {
+    return _finance.asOfPeriod;
+  }
+});
+exports.currentPeriode = currentPeriode;
+exports.getPeriode = getPeriode;
+exports.onPeriodeChange = onPeriodeChange;
+exports.periodeLabel = periodeLabel;
+Object.defineProperty(exports, "periodeOptions", {
+  enumerable: true,
+  get: function () {
+    return _finance.periodeOptions;
+  }
+});
+exports.setPeriode = setPeriode;
+var _finance = require("./finance");
 /**
  * Periode acuan finansial — satu nilai untuk SEMUA halaman finansial
  * (Pengaturan Keuangan, Dashboard Finansial, tab Finansial Asset Registry,
@@ -8,45 +32,54 @@ import { asOfPeriod, periodeOptions } from './finance'
  *
  * Tanggal acuan = AKHIR BULAN periode terpilih (lihat asOfPeriod).
  */
-const KEY = 'atlasone_fin_periode'
-const EVT = 'atlasone:periode'
+const KEY = 'atlasone_fin_periode';
+const EVT = 'atlasone:periode';
 
 /** Periode bawaan. Di prototype = bulan terakhir yang punya data downtime/SLA. */
-export const PERIODE_DEFAULT = '2026-05'
-
-export function currentPeriode(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+const PERIODE_DEFAULT = exports.PERIODE_DEFAULT = '2026-05';
+function currentPeriode(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
-
-export function getPeriode() {
+function getPeriode() {
   try {
-    const v = localStorage.getItem(KEY)
-    if (v && /^\d{4}-\d{2}$/.test(v)) return v
-  } catch { /* storage diblokir — pakai bawaan */ }
-  return PERIODE_DEFAULT
+    const v = localStorage.getItem(KEY);
+    if (v && /^\d{4}-\d{2}$/.test(v)) return v;
+  } catch {/* storage diblokir — pakai bawaan */}
+  return PERIODE_DEFAULT;
 }
-
-export function setPeriode(ym) {
-  try { localStorage.setItem(KEY, ym) } catch { /* abaikan */ }
-  try { window.dispatchEvent(new Event(EVT)) } catch { /* abaikan */ }
+function setPeriode(ym) {
+  try {
+    localStorage.setItem(KEY, ym);
+  } catch {/* abaikan */}
+  try {
+    window.dispatchEvent(new Event(EVT));
+  } catch {/* abaikan */}
 }
 
 /** Dengarkan perubahan periode dari halaman/tab lain. */
-export function onPeriodeChange(fn) {
-  const h = () => fn(getPeriode())
-  window.addEventListener(EVT, h)
-  window.addEventListener('storage', h)
-  return () => { window.removeEventListener(EVT, h); window.removeEventListener('storage', h) }
+function onPeriodeChange(fn) {
+  const h = () => fn(getPeriode());
+  window.addEventListener(EVT, h);
+  window.addEventListener('storage', h);
+  return () => {
+    window.removeEventListener(EVT, h);
+    window.removeEventListener('storage', h);
+  };
 }
-
-export function periodeLabel(ym) {
-  const d = asOfPeriod(ym)
-  return d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+function periodeLabel(ym) {
+  const d = (0, _finance.asOfPeriod)(ym);
+  return d.toLocaleDateString('id-ID', {
+    month: 'long',
+    year: 'numeric'
+  });
 }
 
 /** Label tanggal acuan siap tampil, mis. "31 Mei 2026". */
-export function asOfLabel(ym) {
-  return asOfPeriod(ym).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+function asOfLabel(ym) {
+  return (0, _finance.asOfPeriod)(ym).toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
 }
-
-export { asOfPeriod, periodeOptions }
+});
