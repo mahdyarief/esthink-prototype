@@ -1,0 +1,35 @@
+node_modules
+dist
+.vercel
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+
+# snapshot rekap WBS mingguan
+.wbs-progress/
+*_rekap.xlsx
+
+# Deliverable dokumen (WBS, UAC, grooming, notulen) — bukan bagian kode
+*.xlsx
+*.docx
+
+# Skrip bantu internal (rekap WBS) — bukan bagian aplikasi
+scripts/wbs-progress.py
+
+# Public repo: keep only app source, build config and schema
+.env.*
+!.env.example
+.claude/
+.omc/
+.trail/
+graft/
+docs/
+scripts/
+*.md
+*.pdf
+*.png
+*.svg
+*.pem
+*.key
