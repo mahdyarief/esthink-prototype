@@ -1,11 +1,11 @@
 // Fleet Registry — port of HEAD:src/screens/FleetRegistry.jsx
 // (FuelConsumptionTab/FuelRealtimeSection/ComplianceDocs/ImportMaster live in
-// _fleet-registry-fuel.js; LocHierarchyField is ported inline below.)
+// fleet-registry-fuel.js; LocHierarchyField is ported inline below.)
 // Libs (App.lib): lib/api.js, lib/trips.js, lib/deviceProfiles.js, lib/finance.js,
 // lib/coldchain.js, lib/documents.js, lib/locationHierarchy.js, lib/masterImport.js, lib/csv.js.
 App.page('fleet-registry', async function (el, ctx) {
   var h = App.h;
-  await App.load('js/pages/esopt/fleet/_fleet-registry-fuel.js');
+  await App.load('js/pages/esopt/fleet/components/fleet-registry-fuel.js');
   var FUEL = window.__fleetRegistryFuel || {};
   var API, TRIPS_LIB, PROFILES, FIN, COLD, DOCS, LOC, MI, CSV;
   try {

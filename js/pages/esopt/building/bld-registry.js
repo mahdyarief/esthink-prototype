@@ -1,10 +1,10 @@
 // Building · Asset Registry — port of HEAD:src/screens/BldRegistry.jsx.
-// Libs: lib/bldSystems.js, lib/bldAssetTypes.js, lib/bldTypeDetails.js, lib/bldOps.js, lib/bldCompliance.js, lib/deviceProfiles.js, lib/bldCompleteness.js; helper _building-ui.js.
+// Libs: lib/bldSystems.js, lib/bldAssetTypes.js, lib/bldTypeDetails.js, lib/bldOps.js, lib/bldCompliance.js, lib/deviceProfiles.js, lib/bldCompleteness.js; helper building-ui.js.
 App.page('bld-registry', async function (el, ctx) {
   var h = App.h, icon = App.icon, ui = App.ui;
   var BS, BAT, TD, OPS, COMP, DP, BC;
   try {
-    await App.load('js/pages/esopt/building/_building-ui.js');
+    await App.load('js/pages/esopt/building/shared/building-ui.js');
     BS = await App.lib('lib/bldSystems.js'); BAT = await App.lib('lib/bldAssetTypes.js');
     TD = await App.lib('lib/bldTypeDetails.js'); OPS = await App.lib('lib/bldOps.js');
     COMP = await App.lib('lib/bldCompliance.js'); DP = await App.lib('lib/deviceProfiles.js');

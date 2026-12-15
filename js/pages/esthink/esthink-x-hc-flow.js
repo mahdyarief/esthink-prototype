@@ -1,5 +1,5 @@
 // Alur Pasien — port of HEAD:src/screens/esthink/expansion/Healthcare.jsx (HcFlow)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js.
 // Package M: filter RS/interval/unit & kohor sekelas, tahap dari encounter key dengan
 // penanda tahap tanpa timestamp (tidak diestimasi diam-diam), kualitas data terlihat,
 // boarding IGD ringkas, ambang tahap lokal per unit dengan jejak audit (interval 15 mnt–bulan).
@@ -10,7 +10,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
   var CFG_KEY = 'atlasone_gapm_flow_' + _tid + '_' + _who;
   function cfgLoad() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; } }
   function cfgSave(v) { try { localStorage.setItem(CFG_KEY, JSON.stringify(v)); } catch (e) {} }
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

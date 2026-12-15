@@ -1,8 +1,8 @@
 // White Label Setting — replaces HEAD:src/screens/esthink/WhiteLabel.jsx
-// Libs: lib/esthinkData.js (ORG). Helper: _expansion-shared.js (useMockLoad port).
+// Libs: lib/esthinkData.js (ORG). Helper: expansion-ui.js (useMockLoad port).
 App.page('esthink-whitelabel', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared;
   var D;
   try { D = await App.lib('lib/esthinkData.js'); }

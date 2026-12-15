@@ -1,7 +1,7 @@
 // CFO dashboard (standalone) — port of CFODashboard.jsx.
 App.page('cfo', async function (el, ctx) {
   var h = App.h, DS = null;
-  await App.load('js/pages/esopt/platform/_dashboard-shared.js');
+  await App.load('js/pages/esopt/platform/shared/dashboard-widgets.js');
   DS = window.DashboardShared;
   var FIN, API, PER, DT, FC, DSPL;
   try {

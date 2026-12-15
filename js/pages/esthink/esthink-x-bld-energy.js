@@ -1,12 +1,12 @@
 // Energi & Pendapatan Sewa — port of HEAD:src/screens/esthink/expansion/Building.jsx (BldEnergyRevenue)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js.
 // Package O: pilih zona & sumber utama tunggal, ambang & jadwal pemborosan
 // (estimasi kWh tanpa aktuasi), cek kWh read-only, kohor, aging komersial,
 // NOI/m², dan laporan bulanan energi per sumber/zona (intensitas, tren,
 // ekspor lokal cetak PDF & spreadsheet). Penyebut kosong → N/A. Simulasi lokal.
 App.page('esthink-x-bld-energy', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared, X, XL = null;
   try { X = await App.lib('lib/esthinkExpansion.js'); XL = await App.lib('lib/xlsx.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

@@ -1,4 +1,4 @@
-// _experience-charts.js — experience charts helper: Recharts ComposedChart port (mixed bar+line, dual axis, dashed line).
+// experience-charts.js — experience charts helper: Recharts ComposedChart port (mixed bar+line, dual axis, dashed line).
 // App.ui.chart only does single-type charts, so Experience's two ComposedCharts need this.
 // Loads local ApexCharts (same vendor file) via App.load; no network. Returns destroy fn.
 (function () {

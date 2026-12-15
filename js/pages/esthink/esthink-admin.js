@@ -3,7 +3,7 @@
 // plus bi/BiSources.jsx (Analytics Sources section inside DataSources).
 // Libs: lib/esthinkData.js, lib/esthinkHealth.js, lib/esthinkSites.js, lib/biStudio.js.
 // useMockLoad + useStudio hooks ported inline (local store mirrored to localStorage by biStudio).
-// Outlets / zones / license / audit tabs live in js/pages/esthink/_admin-<tab>.js helpers
+// Outlets / zones / license / audit tabs live in js/pages/esthink/components/admin-<tab>.js helpers
 // (window.AdminOutletsTab / AdminZonesTab / AdminLicenseTab / AdminAuditTab), loaded
 // with App.load on first entry and mounted with an env object; disposed on tab switch.
 (function () {
@@ -1063,10 +1063,10 @@
 
     // ---- helper tabs (outlets/zones/license/audit) ----
     var HELPER_TABS = {
-      outlets: { file: 'js/pages/esthink/_admin-outlets.js', global: 'AdminOutletsTab' },
-      zones: { file: 'js/pages/esthink/_admin-zones.js', global: 'AdminZonesTab' },
-      license: { file: 'js/pages/esthink/_admin-license.js', global: 'AdminLicenseTab' },
-      audit: { file: 'js/pages/esthink/_admin-audit.js', global: 'AdminAuditTab' }
+      outlets: { file: 'js/pages/esthink/components/admin-outlets.js', global: 'AdminOutletsTab' },
+      zones: { file: 'js/pages/esthink/components/admin-zones.js', global: 'AdminZonesTab' },
+      license: { file: 'js/pages/esthink/components/admin-license.js', global: 'AdminLicenseTab' },
+      audit: { file: 'js/pages/esthink/components/admin-audit.js', global: 'AdminAuditTab' }
     };
     var helperDispose = null, helperTab = null, helperMountSeq = 0;
     function disposeHelper() {

@@ -1,10 +1,10 @@
 // Building · BMS Monitoring — port of HEAD:src/screens/BldBms.jsx (+ components/BldHier.jsx LocFilter/LocMap/hierRows/hierCards/TileCard/KV inlined here).
-// Libs: lib/bldSystems.js, lib/bldOps.js, lib/bldMonitor.js, lib/bldCompliance.js, lib/bldCompleteness.js; helper _building-ui.js.
+// Libs: lib/bldSystems.js, lib/bldOps.js, lib/bldMonitor.js, lib/bldCompliance.js, lib/bldCompleteness.js; helper building-ui.js.
 App.page('bld-bms', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var BS, OPS, MON, COMP, BC;
   try {
-    await App.load('js/pages/esopt/building/_building-ui.js');
+    await App.load('js/pages/esopt/building/shared/building-ui.js');
     BS = await App.lib('lib/bldSystems.js'); OPS = await App.lib('lib/bldOps.js');
     MON = await App.lib('lib/bldMonitor.js'); COMP = await App.lib('lib/bldCompliance.js');
     BC = await App.lib('lib/bldCompleteness.js');

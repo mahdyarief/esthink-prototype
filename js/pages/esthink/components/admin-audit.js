@@ -1,4 +1,4 @@
-// _admin-audit.js — ESTHINK Admin hub, tab "Audit Log".
+// admin-audit.js — ESTHINK Admin hub, tab "Audit Log".
 // Ports HEAD:src/screens/esthink/AuditLog.jsx.
 // useMockLoad('ok') is ported by the hub convention: the 650ms mock window is
 // armed here (loading skeleton, then ready; the React error branch shares the

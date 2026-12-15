@@ -2,7 +2,7 @@
 // Libs: lib/esthinkData.js, lib/intelFilter.js
 App.page('esthink-sales', async function (el, ctx) {
   var h = App.h, ui = App.ui, D, IF;
-  await App.load('js/pages/esthink/_intel-filter-shared.js');
+  await App.load('js/pages/esthink/shared/intelligence-filters.js');
   var E1 = window.EsthinkIntel;
   try { D = await App.lib('lib/esthinkData.js'); IF = await App.lib('lib/intelFilter.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

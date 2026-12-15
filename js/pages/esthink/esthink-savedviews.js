@@ -1,8 +1,8 @@
 // Saved Views — replaces HEAD:src/screens/esthink/SavedViews.jsx
-// Data: local state seeded like MVP localStorage view. Helper: _expansion-shared.js.
+// Data: local state seeded like MVP localStorage view. Helper: expansion-ui.js.
 App.page('esthink-savedviews', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared;
 
   var SCHEDULES = ['Tidak terjadwal', 'Harian 07:00', 'Senin 08:00'];

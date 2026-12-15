@@ -1,10 +1,10 @@
 // Building · Gedung & Ruang — port of HEAD:src/screens/BldSpaces.jsx.
-// Libs: lib/bldOps.js, lib/bldCompleteness.js; helper _building-ui.js; modals via App.ui.modal.open.
+// Libs: lib/bldOps.js, lib/bldCompleteness.js; helper building-ui.js; modals via App.ui.modal.open.
 App.page('bld-spaces', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var OPS, BC;
   try {
-    await App.load('js/pages/esopt/building/_building-ui.js');
+    await App.load('js/pages/esopt/building/shared/building-ui.js');
     OPS = await App.lib('lib/bldOps.js'); BC = await App.lib('lib/bldCompleteness.js');
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);

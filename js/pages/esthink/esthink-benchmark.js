@@ -1,9 +1,9 @@
 // Benchmarking — replaces HEAD:src/screens/esthink/Benchmark.jsx
-// Libs: lib/esthinkData.js, lib/esthinkBaseline.js. Helper: _benchmark-scatter.js (quadrant SVG), _intel-filter-shared.js (mockLoad port).
+// Libs: lib/esthinkData.js, lib/esthinkBaseline.js. Helper: benchmark-scatter.js (quadrant SVG), intelligence-filters.js (mockLoad port).
 App.page('esthink-benchmark', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_intel-filter-shared.js');
-  await App.load('js/pages/esthink/_benchmark-scatter.js');
+  await App.load('js/pages/esthink/shared/intelligence-filters.js');
+  await App.load('js/pages/esthink/components/benchmark-scatter.js');
   var shared = window.EsthinkIntel;
   var D, B;
   try { D = await App.lib('lib/esthinkData.js'); B = await App.lib('lib/esthinkBaseline.js'); }

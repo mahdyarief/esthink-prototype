@@ -1,5 +1,5 @@
 // Antrean & Okupansi Unit — port of HEAD:src/screens/esthink/expansion/Healthcare.jsx (HcQueue)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js (studio button/chart tracking).
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js (studio button/chart tracking).
 // Package M: filter interval & unit (RS), ambang/durasi SPM per unit lokal + jejak audit,
 // alert bila median melewati ambang selama ≥ durasi minimum, obat tak diketahui terpisah,
 // detail boarding IGD, label terukur (SIMRS) vs proxy (Vision).
@@ -12,7 +12,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
   var CFG_KEY = 'atlasone_gapm_queue_' + _tid + '_' + _who;
   function cfgLoad() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; } }
   function cfgSave(v) { try { localStorage.setItem(CFG_KEY, JSON.stringify(v)); } catch (e) {} }
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

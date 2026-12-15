@@ -1,10 +1,10 @@
 // esthink-bi-model.js — ESTHINK Analytics Studio "Model Data" (navId esthink-bi-model).
 // Replaces HEAD src/screens/esthink/BiModel.jsx (default export) + CalcModal from it.
-// Uses lib/biStudio.js via App.lib; shared visuals/store helpers in _bi-studio-shared.js.
+// Uses lib/biStudio.js via App.lib; shared visuals/store helpers in bi-studio.js.
 App.page('esthink-bi-model', async function (el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_bi-studio-shared.js');
+  await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio;
   var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };

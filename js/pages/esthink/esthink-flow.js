@@ -2,7 +2,7 @@
 // Libs: lib/esthinkData.js
 App.page('esthink-flow', async function (el, ctx) {
   var h = App.h, ui = App.ui, D;
-  await App.load('js/pages/esthink/_intel-filter-shared.js');
+  await App.load('js/pages/esthink/shared/intelligence-filters.js');
   var E1 = window.EsthinkIntel;
   try { D = await App.lib('lib/esthinkData.js'); } catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var hashId = function (id) { var x = 0; for (var i = 0; i < id.length; i++) x = (x * 31 + id.charCodeAt(i)) >>> 0; return x; };

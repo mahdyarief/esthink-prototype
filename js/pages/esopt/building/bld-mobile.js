@@ -1,11 +1,11 @@
 // Building · Mobile Technician — port of HEAD:src/screens/BldMobile.jsx.
 // Libs: lib/bldSystems.js, lib/bldAssetTypes.js, lib/bldForms.js, lib/bldOps.js, lib/bldCompliance.js,
-// lib/bldCompleteness.js, lib/bldTickets.js, lib/api.js; helper _building-ui.js (QR).
+// lib/bldCompleteness.js, lib/bldTickets.js, lib/api.js; helper building-ui.js (QR).
 App.page('bld-mobile', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var BS, AT, BF, OPS, COMP, BC, BT, API;
   try {
-    await App.load('js/pages/esopt/building/_building-ui.js');
+    await App.load('js/pages/esopt/building/shared/building-ui.js');
     BS = await App.lib('lib/bldSystems.js'); AT = await App.lib('lib/bldAssetTypes.js');
     BF = await App.lib('lib/bldForms.js'); OPS = await App.lib('lib/bldOps.js');
     COMP = await App.lib('lib/bldCompliance.js'); BC = await App.lib('lib/bldCompleteness.js');

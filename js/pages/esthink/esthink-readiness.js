@@ -1,8 +1,8 @@
 // Implementation Readiness — replaces HEAD:src/screens/esthink/Readiness.jsx
-// Libs: lib/esthinkData.js (READINESS, OUTLETS, activeOutlets). Helper: _intel-filter-shared.js (mockLoad port).
+// Libs: lib/esthinkData.js (READINESS, OUTLETS, activeOutlets). Helper: intelligence-filters.js (mockLoad port).
 App.page('esthink-readiness', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_intel-filter-shared.js');
+  await App.load('js/pages/esthink/shared/intelligence-filters.js');
   var shared = window.EsthinkIntel;
   var D;
   try { D = await App.lib('lib/esthinkData.js'); }

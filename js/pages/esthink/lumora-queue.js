@@ -1,11 +1,11 @@
 // Lumora Queue Monitor — replaces HEAD:src/screens/LumoraQueue.jsx
 // Libs: lib/api.js (getSeries, Queues, QueueSpikes, RetailRecos)
-// Helper: _lumora-queue-trend-chart.js (grouped bars + threshold line)
+// Helper: lumora-queue-trend-chart.js (grouped bars + threshold line)
 // Tabs: Status Live / Riwayat Spike (in-page, as in React).
 App.page('lumora-queue', async function (el, ctx) {
   var h = App.h, ui = App.ui;
   var API;
-  try { API = await App.lib('lib/api.js'); await App.load('js/pages/esthink/_lumora-queue-trend-chart.js'); }
+  try { API = await App.lib('lib/api.js'); await App.load('js/pages/esthink/components/lumora-queue-trend-chart.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
 
   var queueFromDB = function (q) {

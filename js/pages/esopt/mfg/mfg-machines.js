@@ -1,5 +1,5 @@
 // Manufacturing · Machine Registry — port of HEAD:src/screens/MfgMachines.jsx (+ ConnectorRegistry for mfg, LocHierarchyField).
-// Libs: lib/machines.js, lib/deviceProfiles.js, lib/telegraf.js (agentSites), lib/locationHierarchy.js (loadNodes); helper _machines-connector.js.
+// Libs: lib/machines.js, lib/deviceProfiles.js, lib/telegraf.js (agentSites), lib/locationHierarchy.js (loadNodes); helper machines-connector.js.
 App.page('mfg-machines', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var M, profiles = [], siteNodes = [], connCleanup = null;
@@ -7,7 +7,7 @@ App.page('mfg-machines', async function (el, ctx) {
     M = await App.lib('lib/machines.js');
     var DP = await App.lib('lib/deviceProfiles.js'); profiles = DP.profilesForDomain(ctx.tenantId || null, 'mfg');
     var LH = await App.lib('lib/locationHierarchy.js'); siteNodes = LH.loadNodes(ctx.tenantId || null).filter(function (n) { return n.levelCode === 'SITE'; });
-    await App.load('js/pages/esopt/mfg/_machines-connector.js');
+    await App.load('js/pages/esopt/mfg/components/machines-connector.js');
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

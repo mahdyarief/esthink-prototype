@@ -1,11 +1,11 @@
 // Efisiensi SDM & Tempat Tidur — port of HEAD:src/screens/esthink/expansion/Healthcare.jsx (HcEfficiency)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js.
 // Package M: KPI TT dengan TT=0 → N/A, sel staf <5 disembunyikan (suppress), cakupan staf
 // estimasi berlabel + confidence, usia klaim per penjamin, margin agregat per unit (metode
 // alokasi berlabel, disetujui finance RS — bukan indikator mutu klinis), rekonsiliasi billing.
 App.page('esthink-x-hc-eff', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

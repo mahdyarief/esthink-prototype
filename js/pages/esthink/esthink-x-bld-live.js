@@ -1,11 +1,11 @@
 // Okupansi & Utilitas Live — port of HEAD:src/screens/esthink/expansion/Building.jsx (BldOccupancyLive)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js.
 // Package O: zona + sumber utama tunggal per zona, ambang & jadwal pemborosan
 // (estimasi kWh, tanpa aktuasi), footfall, sinyal staf agregat, kapasitas atrium.
 // Semua nilai adalah simulasi lokal; state reset saat halaman dibuka ulang.
 App.page('esthink-x-bld-live', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

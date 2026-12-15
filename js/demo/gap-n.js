@@ -2,7 +2,7 @@
 // Modul efek samping: mendorong bab ke (window.ETChapters ||= []). Tanpa
 // import (hindari lingkaran). Sukses hanya dari handler halaman nyata via
 // CustomEvent 'et:success'. Konsol ada di layar lama esthink-x-mfg-live dan
-// esthink-x-mfg-oee lewat _gap-n.js (tanpa rute baru).
+// esthink-x-mfg-oee lewat components/manufacturing-operations.js (tanpa rute baru).
 (window.ETChapters ||= []).push(
   {
     id: 'gap-n01-mes', group: 'Manufacturing', title: 'Baca state MES dan rekonsiliasi ERP per shift', goal: 'Pilih Service Point Lini 3 — Labeling lalu segarkan data MES contoh (state, counter, reject, alarm, latensi P95), lalu rekonsiliasi output ERP vs counter MES per shift.',

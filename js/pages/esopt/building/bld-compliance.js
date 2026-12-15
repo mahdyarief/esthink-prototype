@@ -1,7 +1,7 @@
 // Building · Compliance & Sertifikasi — port of HEAD:src/screens/BldCompliance.jsx.
 // Libs: lib/bldCompliance.js, lib/bldSystems.js (loadBldSystems, assetName),
 // lib/bldMonitor.js (ELEVATORS, re-exported by BldBms in React).
-// Helpers: _building-ui.js (field). SearchSelect -> native select; DocUpload ->
+// Helpers: building-ui.js (field). SearchSelect -> native select; DocUpload ->
 // native file input keeping metadata only ({name,size,type,uploadedAt,version}).
 App.page('bld-compliance', async function (el, ctx) {
   var h = App.h, icon = App.icon;
@@ -10,7 +10,7 @@ App.page('bld-compliance', async function (el, ctx) {
     COMP = await App.lib('lib/bldCompliance.js');
     SYS = await App.lib('lib/bldSystems.js');
     MON = await App.lib('lib/bldMonitor.js');
-    await App.load(['js/pages/esopt/building/_building-ui.js']);
+    await App.load(['js/pages/esopt/building/shared/building-ui.js']);
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

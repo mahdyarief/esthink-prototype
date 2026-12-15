@@ -1,4 +1,4 @@
-// _bi-dash-viewer.js — ported gallery + viewer from BiDashboards.jsx (incl.
+// bi-dash-viewer.js — ported gallery + viewer from BiDashboards.jsx (incl.
 // PinnedDashboard). Loaded by esthink-bi-dash.js and esthink-pinned.js via App.load.
 (function () {
   'use strict';

@@ -1,4 +1,4 @@
-// _bi-studio-shared.js — shared ported helpers for the Analytics Studio BI screens
+// bi-studio.js — shared ported helpers for the Analytics Studio BI screens
 // (Report Builder, dashboards, pinned dashboard, Model Data, Metric Builder).
 // Ports HEAD src/screens/esthink/_ui.jsx (StepBar/Pill/FieldChip), biStore.js
 // (useStudio store), BiVisual.jsx (useVisualData/measureOf/cmp, re-rendered with

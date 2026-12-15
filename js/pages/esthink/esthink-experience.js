@@ -1,6 +1,6 @@
 // Experience hub — replaces HEAD:src/screens/esthink/hubs.jsx (ExperienceHub),
 // Experience.jsx (CSAT Dashboard tab) and SurveyBuilder.jsx (Survey Builder tab).
-// Libs: lib/esthinkData.js. Helper: _experience-charts.js (Recharts ComposedChart port).
+// Libs: lib/esthinkData.js. Helper: experience-charts.js (Recharts ComposedChart port).
 // useMockLoad('ok',650) ported inline (local timer state).
 (function () {
   'use strict';
@@ -58,7 +58,7 @@
   }
 
   App.page('esthink-experience', async function (el, ctx) {
-    await App.load('js/pages/esthink/_experience-charts.js');
+    await App.load('js/pages/esthink/components/experience-charts.js');
     var D;
     try { D = await App.lib('lib/esthinkData.js'); }
     catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

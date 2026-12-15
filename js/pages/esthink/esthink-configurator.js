@@ -1,8 +1,8 @@
 // Sales Configurator — replaces HEAD:src/screens/esthink/SalesConfigurator.jsx
-// Libs: none (local sources config). Helper: _expansion-shared.js (useMockLoad port).
+// Libs: none (local sources config). Helper: expansion-ui.js (useMockLoad port).
 App.page('esthink-configurator', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared;
 
   var SOURCES = [

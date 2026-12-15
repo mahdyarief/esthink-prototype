@@ -1,11 +1,11 @@
 // Chat page — port of HEAD:src/screens/AIChat.jsx to native HTML + Basecoat + plain JS.
 // Libs: lib/aiSettings.js, lib/aiThreads.js, lib/aiEngine.js. Markdown via
-// the _chat-markdown.js helper (App.load), loaded before anything renders.
+// the chat-markdown.js helper (App.load), loaded before anything renders.
 App.page('chat', async function (el, ctx) {
   var h = App.h;
   var SET = null, THR = null, ENG = null, ED = null;
   try {
-    await App.load('js/pages/esopt/platform/_chat-markdown.js');
+    await App.load('js/pages/esopt/platform/utils/chat-markdown.js');
     SET = await App.lib('lib/aiSettings.js');
     THR = await App.lib('lib/aiThreads.js');
     ENG = await App.lib('lib/aiEngine.js');

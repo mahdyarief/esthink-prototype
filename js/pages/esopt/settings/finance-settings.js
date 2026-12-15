@@ -1,6 +1,6 @@
 // Pengaturan Keuangan — port of HEAD:src/screens/FinanceSettings.jsx to native HTML + Basecoat + plain JS.
 // Libs: api, finance, downtime, cfoSummary, trips, coldchain, periode, finCosts, bldSystems, bldOps, bldTickets.
-// Incident-cost import dialog lives in _finance-settings-import.js (window.__financeImport), App.load'ed below.
+// Incident-cost import dialog lives in finance-settings-import.js (window.__financeImport), App.load'ed below.
 App.page('finance-settings', async function (el, ctx) {
   var h = App.h;
   var icon = App.icon;
@@ -10,7 +10,7 @@ App.page('finance-settings', async function (el, ctx) {
   // ── Libs ────────────────────────────────────────────────────────────────
   var API, FIN, DT, CFO, TRIPS, CC, PER, FC, BLD, BLDOPS, BLDT;
   try {
-    await App.load('js/pages/esopt/settings/_finance-settings-import.js');
+    await App.load('js/pages/esopt/settings/components/finance-settings-import.js');
     var loaded = await Promise.all([
       App.lib('lib/api.js'), App.lib('lib/finance.js'), App.lib('lib/downtime.js'),
       App.lib('lib/cfoSummary.js'), App.lib('lib/trips.js'), App.lib('lib/coldchain.js'),

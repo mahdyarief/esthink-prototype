@@ -1,4 +1,4 @@
-// _expansion-shared.js — shared plain-JS helpers for the expansion and Phase 2 pages.
+// expansion-ui.js — shared plain-JS helpers for the expansion and Phase 2 pages.
 // Ports _shared.jsx useMockLoad and bi/_ui.jsx OpenInStudio; chart tracking for App.ui.chart.
 (function () {
   'use strict';

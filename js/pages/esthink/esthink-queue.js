@@ -1,8 +1,8 @@
 // Service & Queue — replaces HEAD:src/screens/esthink/ServiceQueue.jsx
-// Libs: lib/esthinkData.js, lib/esthinkQueue.js, lib/spConfig.js (getSpConfig/getTemplate plain reads; React hooks useSpConfigs/useSpTemplates not called), lib/intelFilter.js. Helper: _intel-filter-shared.js (intel filter, mockLoad, deltaText ports).
+// Libs: lib/esthinkData.js, lib/esthinkQueue.js, lib/spConfig.js (getSpConfig/getTemplate plain reads; React hooks useSpConfigs/useSpTemplates not called), lib/intelFilter.js. Helper: intelligence-filters.js (intel filter, mockLoad, deltaText ports).
 App.page('esthink-queue', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_intel-filter-shared.js');
+  await App.load('js/pages/esthink/shared/intelligence-filters.js');
   var shared = window.EsthinkIntel;
   var D, Q, SC, IF;
   try {

@@ -1,4 +1,4 @@
-// _lumora-queue-trend-chart.js — grouped bar chart with a dashed threshold line.
+// lumora-queue-trend-chart.js — grouped bar chart with a dashed threshold line.
 // App.ui.chart has no reference-line support, so the Queue Monitor trend chart uses this.
 // Uses the local ApexCharts vendor file (no network) and returns a destroy function.
 (function () {

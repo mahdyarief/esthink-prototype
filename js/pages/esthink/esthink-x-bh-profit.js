@@ -1,8 +1,8 @@
 // Business Health — Profitability — port of HEAD:BusinessHealth.jsx (BhProfitability)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js. Add-on key matches React useAdvanced.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js. Add-on key matches React useAdvanced.
 App.page('esthink-x-bh-profit', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

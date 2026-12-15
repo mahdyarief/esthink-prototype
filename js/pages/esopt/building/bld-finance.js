@@ -3,14 +3,14 @@
 // capacityRows, Costs, COST_CATS, COST_SOURCES, nextCode, Spaces,
 // baselineVersions, HEALTH_WEIGHTS, PRIORITY_WEIGHTS, PRIORITY_WEIGHTS_VERSION,
 // HEALTH_BAND_MIN, BAND_C, BAND_BADGE, QUALITY_C), lib/api.js (getFinanceSettings).
-// Helpers: _building-ui.js (rp, sourceNote, field). Stacked bar via App.ui.chart.
+// Helpers: building-ui.js (rp, sourceNote, field). Stacked bar via App.ui.chart.
 App.page('bld-finance', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var OPS, API;
   try {
     OPS = await App.lib('lib/bldOps.js');
     API = await App.lib('lib/api.js');
-    await App.load(['js/pages/esopt/building/_building-ui.js']);
+    await App.load(['js/pages/esopt/building/shared/building-ui.js']);
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

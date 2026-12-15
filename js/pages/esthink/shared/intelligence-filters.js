@@ -1,4 +1,4 @@
-// _intel-filter-shared.js — shared plain-JS ports for E1 pages.
+// intelligence-filters.js — shared plain-JS ports for E1 pages.
 // Ports: IntelFilterBar.jsx (useIntelFilter, IntelFilterBar, DeltaText),
 // _shared.jsx useMockLoad, and esthinkAlerts store read (findAlert) without
 // calling the React hook useEsthinkAlerts (React stub throws by contract).

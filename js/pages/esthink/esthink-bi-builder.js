@@ -2,12 +2,12 @@
 // Replaces HEAD src/screens/esthink/BiBuilder.jsx (BiBuilder + VisualCard usage).
 // Canvas: left data panel (field groups/search), centre grid canvas with
 // drag-drop/resize/drill/cross-filter, right VisualPanel. Visuals are rendered
-// by _bi-studio-shared.js (`__biStudio.visualCardHtml`); chart picks fall back
+// by bi-studio.js (`__biStudio.visualCardHtml`); chart picks fall back
 // to the shared helper's x-fraction index approximation.
 App.page('esthink-bi-builder', async function (el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_bi-studio-shared.js');
+  await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio;
   var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };

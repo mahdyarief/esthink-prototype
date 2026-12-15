@@ -1,4 +1,4 @@
-// _admin-license.js — ESTHINK Admin hub, tab "Lisensi & Kuota".
+// admin-license.js — ESTHINK Admin hub, tab "Lisensi & Kuota".
 // Ports HEAD:src/screens/esthink/License.jsx and
 // HEAD:src/components/LicenseUpload.jsx (the .lic activation section).
 // Libs loaded here via App.lib: lib/licenseMaster.js, lib/licensing.js,

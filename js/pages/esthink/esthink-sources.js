@@ -8,7 +8,7 @@
 async function esthinkSourcesPage(el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_bi-studio-shared.js');
+  await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio; SH.setB(B);
   var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };

@@ -1,4 +1,4 @@
-// _admin-zones.js — ESTHINK Admin hub, tab "Zona & Service Point".
+// admin-zones.js — ESTHINK Admin hub, tab "Zona & Service Point".
 // Ports HEAD:src/screens/esthink/ZoneEditor.jsx and
 // HEAD:src/screens/esthink/SpCategoryDefaults.jsx.
 // The lib/spConfig.js React hook (useSpConfigs/useSpTemplates via

@@ -1,9 +1,9 @@
 // Business Health — Financial Health — port of HEAD:BusinessHealth.jsx (BhFinancialHealth)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js.
 App.page('esthink-x-bh-fin', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
-  await App.load('js/pages/esthink/_gap-q.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
+  await App.load('js/pages/esthink/components/financial-analysis.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

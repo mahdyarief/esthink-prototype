@@ -3,7 +3,7 @@
 App.page('esthink-x-bh-coa', async function (el, ctx) {
   var h = App.h, ui = App.ui;
   var X;
-  await App.load('js/pages/esthink/_gap-q.js');
+  await App.load('js/pages/esthink/components/financial-analysis.js');
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false;

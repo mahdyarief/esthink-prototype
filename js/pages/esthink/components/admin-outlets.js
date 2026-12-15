@@ -1,4 +1,4 @@
-// _admin-outlets.js — ESTHINK Admin hub, tab "Site & Domain Pack".
+// admin-outlets.js — ESTHINK Admin hub, tab "Site & Domain Pack".
 // Ports HEAD:src/screens/esthink/OutletMaster.jsx (incl. its BaselineModal)
 // and HEAD:src/screens/esthink/DomainSites.jsx (non-retail packs).
 // Libs: lib/esthinkData.js + lib/esthinkSites.js (passed by the hub),

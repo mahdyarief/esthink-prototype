@@ -1,4 +1,4 @@
-// _benchmark-scatter.js — hand-drawn SVG quadrant (traffic vs primary) for Benchmark.
+// benchmark-scatter.js — hand-drawn SVG quadrant (traffic vs primary) for Benchmark.
 // DOMAINS config and quadrant labels stay in the Benchmark page; this helper only maps points to SVG coordinates with median reference lines and initial labels. Deliberate simplification vs Recharts ScatterChart (no App.ui.chart scatter type exists).
 (function () {
   'use strict';

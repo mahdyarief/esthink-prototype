@@ -1,9 +1,9 @@
 // Status Lini & K3 Live — port of HEAD:src/screens/esthink/expansion/Manufacturing.jsx (MfgLineLive)
-// Lib: lib/esthinkExpansion.js. Helper: _expansion-shared.js.
+// Lib: lib/esthinkExpansion.js. Helper: expansion-ui.js.
 App.page('esthink-x-mfg-live', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_expansion-shared.js');
-  await App.load('js/pages/esthink/_gap-n.js');
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
+  await App.load('js/pages/esthink/components/manufacturing-operations.js');
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }

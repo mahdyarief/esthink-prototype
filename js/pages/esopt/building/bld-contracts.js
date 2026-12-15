@@ -1,7 +1,7 @@
 // Building · Kontrak & Vendor — port of HEAD:src/screens/BldContracts.jsx.
 // Libs: lib/bldOps.js (Contracts, contractStatus, vendorSla, WorkOrders,
 // daysUntil, today, nextCode, bldThreshold), lib/bldSystems.js (loadBldSystems,
-// assetName). Helpers: _building-ui.js (field, sourceNote, rp).
+// assetName). Helpers: building-ui.js (field, sourceNote, rp).
 // SearchSelect -> native select; multi asset picker -> native multiple select
 // (same options/values). DocUpload -> native file input, metadata only.
 App.page('bld-contracts', async function (el, ctx) {
@@ -10,7 +10,7 @@ App.page('bld-contracts', async function (el, ctx) {
   try {
     OPS = await App.lib('lib/bldOps.js');
     SYS = await App.lib('lib/bldSystems.js');
-    await App.load(['js/pages/esopt/building/_building-ui.js']);
+    await App.load(['js/pages/esopt/building/shared/building-ui.js']);
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

@@ -1,12 +1,12 @@
 // Sites — port of HEAD:src/screens/Sites.jsx to native HTML + Basecoat + plain JS.
 // Lib: lib/api.js (Sites, Assets, nextCode), lib/locations.js (cityNames),
 // lib/locationHierarchy.js (loadNodes), lib/wanEdge.js (loadRoots),
-// lib/masterImport.js + lib/csv.js via _sites-import.js (ImportMaster port).
+// lib/masterImport.js + lib/csv.js via sites-import.js (ImportMaster port).
 App.page('sites', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var API = null, cityNames = null, loadLocNodes = null, loadRoots = null, MI = null, CSV = null;
   try {
-    await App.load('js/pages/esopt/settings/_sites-import.js');
+    await App.load('js/pages/esopt/settings/components/sites-import.js');
     API = await App.lib('lib/api.js');
     var LOC = await App.lib('lib/locations.js'); cityNames = LOC.cityNames;
     var LH = await App.lib('lib/locationHierarchy.js'); loadLocNodes = LH.loadNodes;

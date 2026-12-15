@@ -2,14 +2,14 @@
 // Libs: lib/bldOps.js (Meters, QUALITY_C, Spaces, spaceStatus, SPACE_STATUS_META,
 // UTIL_KIND_LABEL, energyByFloor), lib/bldMonitor.js (IAQ_LIMITS, IAQ_ZONES,
 // iaqBreaches, iaqSeverity, iaqSummary, WATER, waterUse, snapshotFor).
-// Helpers: _building-ui.js (fmtWhen), _building-hier.js (BldHier port).
+// Helpers: building-ui.js (fmtWhen), building-hierarchy.js (BldHier port).
 App.page('bld-energy', async function (el, ctx) {
   var h = App.h, icon = App.icon;
   var OPS, MON;
   try {
     OPS = await App.lib('lib/bldOps.js');
     MON = await App.lib('lib/bldMonitor.js');
-    await App.load(['js/pages/esopt/building/_building-ui.js', 'js/pages/esopt/building/_building-hier.js']);
+    await App.load(['js/pages/esopt/building/shared/building-ui.js', 'js/pages/esopt/building/utils/building-hierarchy.js']);
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

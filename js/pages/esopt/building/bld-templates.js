@@ -1,7 +1,7 @@
 // Building · Template Ruang & Aset — port of HEAD:src/screens/BldTemplates.jsx.
 // Libs: lib/bldAssetTypes.js (loadAssetTypes, BLD_CATEGORIES), lib/bldOps.js
 // (Spaces, loadSpaceTemplates, saveSpaceTemplates, resetSpaceTemplates,
-// templateOrigin, builtinTemplate). Helpers: _building-ui.js (field, sourceNote).
+// templateOrigin, builtinTemplate). Helpers: building-ui.js (field, sourceNote).
 // SearchSelect (criticality) -> native select; asset picker stays a checkbox
 // listbox exactly like the React original.
 App.page('bld-templates', async function (el, ctx) {
@@ -10,7 +10,7 @@ App.page('bld-templates', async function (el, ctx) {
   try {
     OPS = await App.lib('lib/bldOps.js');
     TYPES = await App.lib('lib/bldAssetTypes.js');
-    await App.load(['js/pages/esopt/building/_building-ui.js']);
+    await App.load(['js/pages/esopt/building/shared/building-ui.js']);
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

@@ -1,6 +1,6 @@
 // Building · AI & Analytics — port of HEAD:src/screens/BldAnalytics.jsx.
 // Libs: lib/bldOps.js (computeBldFinance, Spaces, spaceStatus, utilText,
-// recommendations), lib/api.js (getFinanceSettings). Helpers: _building-ui.js.
+// recommendations), lib/api.js (getFinanceSettings). Helpers: building-ui.js.
 // Recharts LineChart -> App.ui.chart (line; demand threshold as dashed series —
 // the kit has no reference-line option).
 App.page('bld-analytics', async function (el, ctx) {
@@ -9,7 +9,7 @@ App.page('bld-analytics', async function (el, ctx) {
   try {
     OPS = await App.lib('lib/bldOps.js');
     API = await App.lib('lib/api.js');
-    await App.load(['js/pages/esopt/building/_building-ui.js']);
+    await App.load(['js/pages/esopt/building/shared/building-ui.js']);
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

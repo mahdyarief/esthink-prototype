@@ -1,12 +1,12 @@
 // Healthcare · Cold-Chain & Facility — port of HEAD:src/screens/HcColdchain.jsx (incl. ConnectorRegistry helper).
-// Libs: lib/hcAssets.js, lib/hcOps.js, lib/connectors.js, lib/locationHierarchy.js; helper ../mfg/_machines-connector.js (mountMfgConnectorRegistry).
+// Libs: lib/hcAssets.js, lib/hcOps.js, lib/connectors.js, lib/locationHierarchy.js; helper ../mfg/machines-connector.js (mountMfgConnectorRegistry).
 App.page('hc-coldchain', async function (el, ctx) {
   var h = App.h, icon = App.icon, ui = App.ui;
   var HA, HO, CONN, LH;
   try {
     var loaded = await Promise.all([App.lib('lib/hcAssets.js'), App.lib('lib/hcOps.js'), App.lib('lib/connectors.js'), App.lib('lib/locationHierarchy.js')]);
     HA = loaded[0]; HO = loaded[1]; CONN = loaded[2]; LH = loaded[3];
-    await App.load('js/pages/esopt/mfg/_machines-connector.js');
+    await App.load('js/pages/esopt/mfg/components/machines-connector.js');
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};

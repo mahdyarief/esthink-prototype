@@ -2,7 +2,7 @@
 // Libs: lib/esthinkData.js, lib/esthinkAlerts.js (store read), lib/api.js (Tickets.list)
 App.page('esthink-liveops', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/_intel-filter-shared.js');
+  await App.load('js/pages/esthink/shared/intelligence-filters.js');
   var E1 = window.EsthinkIntel, D, AL;
   try { D = await App.lib('lib/esthinkData.js'); AL = await App.lib('lib/esthinkAlerts.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
