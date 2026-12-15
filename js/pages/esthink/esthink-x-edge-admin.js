@@ -132,7 +132,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
         ${gp.egressResult ? h`<div style="font-size:12px;margin-top:6px" data-testid="gp-egress-result">${gp.egressResult}</div>` : ''}` })}
       ${ui.sectionCard({ title: 'AES-256 at rest & TLS 1.3 · FR-P11 (simulasi lokal)', style: 'margin-top:14px', body: h`
         <div style="font-size:11.5px;color:var(--text-300);margin-bottom:8px">Verifikasi konfigurasi simulasi, termasuk komunikasi internal box. Bukan scan kriptografi nyata.</div>
-        <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" data-gp-weak ${gp.weak ? 'checked' : ''}> Sertakan cipher lemah pada simulasi (harus ditolak)</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" class="checkbox input" data-gp-weak ${gp.weak ? 'checked' : ''}> Sertakan cipher lemah pada simulasi (harus ditolak)</label>
         <button type="button" class="btn-sm" data-action="gp-crypto-scan">Verifikasi konfigurasi (simulasi)</button>
         ${gp.cryptoError ? h`<div role="alert" style="font-size:11.5px;color:var(--warn);margin-top:6px">${gp.cryptoError}</div>` : ''}
         ${gp.cryptoResult ? h`<div style="font-size:12px;margin-top:6px" data-testid="gp-crypto-result">${gp.cryptoResult}</div>` : ''}` })}
@@ -193,7 +193,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
         </div>` })}
       ${ui.sectionCard({ title: 'Diagnostic bundle · FR-P16 Should (simulasi lokal)', style: 'margin-top:14px', body: h`
         <div style="font-size:11.5px;color:var(--text-300);margin-bottom:8px">Bundle berisi log sehat, versi, dan metrik kesehatan — di-scrub dari data operasional. Customer Admin meninjau sebelum diserahkan.</div>
-        <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" data-gp-diag-review ${gp.diagReviewed ? 'checked' : ''}> Customer Admin sudah meninjau isi bundle</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" class="checkbox input" data-gp-diag-review ${gp.diagReviewed ? 'checked' : ''}> Customer Admin sudah meninjau isi bundle</label>
         <button type="button" class="btn-sm" data-action="gp-diag-export">Ekspor bundle (simulasi)</button>
         ${gp.diagError ? h`<div role="alert" style="font-size:11.5px;color:var(--warn);margin-top:6px">${gp.diagError}</div>` : ''}
         ${gp.diagResult ? h`<div style="font-size:12px;margin-top:6px" data-testid="gp-diag-result">${gp.diagResult}</div>` : ''}` })}`;

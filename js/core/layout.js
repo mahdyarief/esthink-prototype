@@ -397,6 +397,8 @@
       var lang = st.lang || 'ID';
       var sidebarOpen = false;
       var userMenuOpen = false;
+      var notifOpen = false;
+      var langMenuOpen = false;
       var search = { q: '', open: false, hi: 0, loading: !!st.searchLoading, index: st.searchIndex || opts.searchIndex || [] };
       var badges = {};
       if (opts.badges) Object.keys(opts.badges).forEach(function (k) { badges[k] = opts.badges[k]; });
@@ -755,7 +757,8 @@
         var emailStyle = isAdminShell
           ? 'font-size:11px;color:var(--text-300);margin-top:2px'
           : "font-size:11px;color:var(--text-300);font-family:var(--font-mono);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-        return H`<div role="menu" aria-label="Menu pengguna" id="user-menu" class="user-menu" data-user-menu style="position:absolute;top:calc(100% + 8px);right:0;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);min-width:220px;z-index:50;box-shadow:var(--shadow-md);overflow:hidden${userMenuOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border-dim)"><div style="font-size:13px;font-weight:600;color:var(--text-100);overflow-wrap:anywhere">${auth.name || ''}</div><div${isAdminShell ? raw(' class="mono"') : ''} style="${emailStyle}">${auth.email || ''}</div>${tenantName || isAdminShell ? H`<div class="user-menu-tenant" style="font-size:11px;color:var(--cyan);margin-top:6px;overflow-wrap:anywhere">${tenantName || 'Lintas semua company'}</div>` : ''}<div style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:10.5px;color:var(--cyan);background:var(--cyan-dim);padding:${pad};border-radius:${radius}">${icon('Shield', 11, { 'aria-hidden': 'true' })} ${meta.label}</div></div><button type="button" role="menuitem" class="user-menu-item" data-action="logout" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer;color:var(--down)">${icon('LogOut', 14, { 'aria-hidden': 'true' })} Keluar</button></div>`;
+        if (!isEsthink) return H`<div role="menu" aria-label="Menu pengguna" id="user-menu" class="user-menu" data-user-menu style="position:absolute;top:calc(100% + 8px);right:0;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);min-width:220px;z-index:50;box-shadow:var(--shadow-md);overflow:hidden${userMenuOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border-dim)"><div style="font-size:13px;font-weight:600;color:var(--text-100);overflow-wrap:anywhere">${auth.name || ''}</div><div${isAdminShell ? raw(' class="mono"') : ''} style="${emailStyle}">${auth.email || ''}</div>${tenantName || isAdminShell ? H`<div class="user-menu-tenant" style="font-size:11px;color:var(--cyan);margin-top:6px;overflow-wrap:anywhere">${tenantName || 'Lintas semua company'}</div>` : ''}<div style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:10.5px;color:var(--cyan);background:var(--cyan-dim);padding:${pad};border-radius:${radius}">${icon('Shield', 11, { 'aria-hidden': 'true' })} ${meta.label}</div></div><button type="button" role="menuitem" class="user-menu-item" data-action="logout" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer;color:var(--down)">${icon('LogOut', 14, { 'aria-hidden': 'true' })} Keluar</button></div>`;
+        return H`<div class="dropdown-menu" data-dropdown-menu-initialized="true" style="display:contents"><div role="menu" aria-label="Menu pengguna" id="user-menu" class="user-menu" data-popover data-popover-initialized="true" data-user-menu aria-hidden="${userMenuOpen ? 'false' : 'true'}" data-state="${userMenuOpen ? 'open' : 'closed'}" style="position:absolute;top:calc(100% + 8px);right:0;left:auto;width:min(280px,calc(100vw - 24px));max-width:calc(100vw - 24px)!important;min-width:0!important;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);border-radius:var(--radius-md);min-width:0;box-sizing:border-box;z-index:50;box-shadow:var(--shadow-md);overflow:hidden${userMenuOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border)"><div style="font-size:13px;font-weight:600;color:var(--text-100);overflow-wrap:anywhere">${auth.name || ''}</div><div style="${emailStyle}">${auth.email || ''}</div>${tenantName ? H`<div class="user-menu-tenant" style="font-size:11px;color:var(--cyan);margin-top:6px;overflow-wrap:anywhere">${tenantName}</div>` : ''}<div style="display:inline-flex;align-items:center;gap:5px;margin-top:8px;font-size:10.5px;color:var(--cyan);background:var(--cyan-dim);padding:${pad};border-radius:${radius}">${icon('Shield', 11, { 'aria-hidden': 'true' })} ${meta.label}</div></div><button type="button" role="menuitem" class="user-menu-item item" data-action="logout" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer;color:var(--down)">${icon('LogOut', 14, { 'aria-hidden': 'true' })} Keluar</button></div></div>`;
       }
       function topbarHtml() {
         var right = [];
@@ -767,8 +770,16 @@
           if (productLicensed(entitled, other)) {
             right.push(H`<button type="button" class="tenant-pill topbar-switch" style="border-style:dashed" data-action="switch-product" data-other="${other}" title="Buka ${shellHost(other)}" aria-label="Pindah ke ${PRODUCTS[other].label}">${icon('Layers', 13, { 'aria-hidden': 'true' })}<span style="font-size:11.5px">${PRODUCTS[other].label}</span></button>`);
           }
-          right.push(H`<button type="button" class="alert-btn" aria-label="Notifikasi: 7 alert aktif">${icon('Bell', 16, { 'aria-hidden': 'true' })}<span class="alert-badge-dot" aria-hidden="true">7</span></button>`);
-          right.push(H`<button type="button" class="lang-btn" data-action="lang" aria-label="Bahasa: ${lang}. Ganti bahasa">${lang}</button>`);
+          if (isEsthink) {
+            var notifCount = badges['esthink-alerts'] != null ? String(badges['esthink-alerts']) : (badges['alert-center'] != null ? String(badges['alert-center']) : '7');
+            var panelStyle = 'position:absolute;top:calc(100% + 8px);right:0;left:auto;width:min(320px,calc(100vw - 24px));max-width:calc(100vw - 24px)!important;min-width:0!important;box-sizing:border-box;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-md);z-index:60;overflow:hidden';
+            right.push(H`<style>@media(max-width:700px){.topbar:has([data-notif-root]){grid-template-columns:auto minmax(0,1fr) auto auto auto auto auto!important}.topbar:has([data-notif-root]) .menu-btn{grid-column:1;grid-row:1}.topbar:has([data-notif-root]) .topbar-search{grid-column:2;grid-row:1}.topbar:has([data-notif-root]) [data-notif-root]{grid-column:3;grid-row:1}.topbar:has([data-notif-root]) [data-lang-root]{grid-column:4;grid-row:1}.topbar:has([data-notif-root]) .et-journeys-btn{grid-column:5;grid-row:1}.topbar:has([data-notif-root]) .topbar-user{grid-column:6;grid-row:1}.topbar:has([data-notif-root]) .topbar-tenant{grid-column:1/-1;grid-row:2}.topbar:has([data-notif-root]) .topbar-switch{grid-column:1/-1;grid-row:2;justify-self:stretch}.topbar:has([data-notif-root]) [data-notif-root] .alert-btn{grid-column:auto;grid-row:auto}.topbar:has([data-notif-root]) [data-lang-root] .lang-btn{grid-column:auto;grid-row:auto}#esthink-notif-panel{position:fixed!important;top:120px!important;left:12px!important;right:12px!important;width:auto!important;max-width:calc(100vw - 24px)!important;min-width:0!important}#esthink-lang-menu{max-width:calc(100vw - 24px)!important;min-width:0!important;width:min(220px,calc(100vw - 24px))!important}#user-menu{max-width:calc(100vw - 24px)!important;min-width:0!important;width:min(280px,calc(100vw - 24px))!important}}</style><div class="popover" data-popover-initialized="true" style="position:relative;display:inline-flex" data-notif-root><button type="button" class="btn alert-btn" data-variant="ghost" data-action="notif" aria-haspopup="true" aria-controls="esthink-notif-panel" aria-expanded="${notifOpen ? 'true' : 'false'}" aria-label="Notifikasi: ${notifCount} alert aktif">${icon('Bell', 16, { 'aria-hidden': 'true' })}${notifCount ? H`<span class="alert-badge-dot" aria-hidden="true">${notifCount}</span>` : ''}</button><div id="esthink-notif-panel" class="et-notif-panel" data-popover data-popover-initialized="true" data-notif-panel aria-hidden="${notifOpen ? 'false' : 'true'}" data-state="${notifOpen ? 'open' : 'closed'}" role="region" aria-label="Notifikasi ESTHINK" tabindex="-1" style="${panelStyle}${notifOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border)"><div style="font-size:13px;font-weight:600">Notifikasi</div><div style="font-size:11.5px;color:var(--muted-foreground);margin-top:2px">${notifCount} alert aktif untuk ${tenantName || 'perusahaan Anda'}</div></div><div style="padding:10px 14px;font-size:12.5px;line-height:1.55;color:var(--muted-foreground)">Buka Alert &amp; Actions untuk melihat antrean, lonjakan antrean, dan alert outlet.</div><div style="padding:0 14px 12px;display:flex;justify-content:flex-end"><button type="button" class="item" data-action="notif-open-alerts" style="width:auto;padding:8px 10px;border:none;background:none;font:inherit;font-size:12.5px;cursor:pointer;color:var(--cyan)">Buka Alert &amp; Actions</button></div></div></div>`);
+            var langPanelStyle = 'position:absolute;top:calc(100% + 8px);right:0;left:auto;width:min(220px,calc(100vw - 24px));max-width:calc(100vw - 24px)!important;min-width:0!important;box-sizing:border-box;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-md);z-index:60;overflow:hidden';
+            right.push(H`<div class="dropdown-menu" data-dropdown-menu-initialized="true" style="position:relative;display:inline-flex" data-lang-root><button type="button" class="btn lang-btn" data-action="lang" aria-haspopup="menu" aria-controls="esthink-lang-menu" aria-expanded="${langMenuOpen ? 'true' : 'false'}" aria-label="Bahasa: ${lang}. Pilih bahasa">${lang}</button><div id="esthink-lang-menu" data-popover data-popover-initialized="true" data-lang-menu aria-hidden="${langMenuOpen ? 'false' : 'true'}" data-state="${langMenuOpen ? 'open' : 'closed'}" role="menu" aria-label="Pilih bahasa" style="${langPanelStyle}${langMenuOpen ? '' : ';display:none'}"><button type="button" role="menuitemradio" aria-checked="${lang === 'ID' ? 'true' : 'false'}" class="item" data-action="lang-set" data-lang="ID" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer">Bahasa Indonesia (ID)${lang === 'ID' ? H`<span data-lang-check style="margin-left:auto" aria-hidden="true">${icon('Check', 14)}</span>` : ''}</button><button type="button" role="menuitemradio" aria-checked="${lang === 'EN' ? 'true' : 'false'}" class="item" data-action="lang-set" data-lang="EN" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer">English (EN)${lang === 'EN' ? H`<span data-lang-check style="margin-left:auto" aria-hidden="true">${icon('Check', 14)}</span>` : ''}</button></div></div>`);
+          } else {
+            right.push(H`<button type="button" class="alert-btn" aria-label="Notifikasi: 7 alert aktif">${icon('Bell', 16, { 'aria-hidden': 'true' })}<span class="alert-badge-dot" aria-hidden="true">7</span></button>`);
+            right.push(H`<button type="button" class="lang-btn" data-action="lang" aria-label="Bahasa: ${lang}. Ganti bahasa">${lang}</button>`);
+          }
         } else {
           right.push(H`<div class="tenant-pill topbar-tenant" style="cursor:default" aria-label="Cakupan: lintas company">${icon('Shield', 13, { 'aria-hidden': 'true' })}<span style="font-size:11.5px">Lintas semua company</span></div>`);
           right.push(H`<div class="tenant-pill topbar-host" style="cursor:default" title="Alamat shell"><span class="mono topbar-host-name" style="font-size:10.5px">${shellHost('admin')}</span></div>`);
@@ -780,9 +791,9 @@
           // di kedua pita, tombol jalan di alur grid, menu turun di atas
           // konten (bukan menimpa tombol lain). Klik pakai assign, jadi
           // muat ulang penuh walau query ?app=esthink sama.
-          right.push(H`<style>@media(max-width:900px){.topbar:has(.et-journeys-btn){grid-template-columns:auto minmax(0,1fr) auto auto auto auto}.topbar:has(.et-journeys-btn) .et-journeys-btn{grid-column:auto;grid-row:1}.topbar:has(.et-journeys-btn) .topbar-user{grid-column:auto;grid-row:1}}@media(max-width:700px){.topbar:has(.et-journeys-btn) .topbar-search{grid-column:2}.topbar:has(.et-journeys-btn) .topbar-tenant{grid-column:1/-1;grid-row:2}.topbar:has(.et-journeys-btn) .topbar-switch{grid-column:3/-1;grid-row:2}}</style><a href="?app=esthink#/journeys" class="alert-btn et-journeys-btn" data-et-journeys-trigger aria-label="Perjalanan terpandu" title="Perjalanan terpandu" style="text-decoration:none;justify-content:center">${icon('Map', 16, { 'aria-hidden': 'true' })}</a>`);
+          right.push(H`<style>@media(max-width:900px){.topbar:has(.et-journeys-btn){grid-template-columns:auto minmax(0,1fr) auto auto auto auto}.topbar:has(.et-journeys-btn) .et-journeys-btn{grid-column:auto;grid-row:1}.topbar:has(.et-journeys-btn) .topbar-user{grid-column:auto;grid-row:1}}@media(max-width:700px){.topbar:has(.et-journeys-btn):not(:has([data-notif-root])) .topbar-search{grid-column:2}.topbar:has(.et-journeys-btn) .topbar-tenant{grid-column:1/-1;grid-row:2}.topbar:has(.et-journeys-btn) .topbar-switch{grid-column:3/-1;grid-row:2}}</style><a href="?app=esthink#/journeys" class="alert-btn et-journeys-btn" data-et-journeys-trigger aria-label="Perjalanan terpandu" title="Perjalanan terpandu" style="text-decoration:none;justify-content:center">${icon('Map', 16, { 'aria-hidden': 'true' })}</a>`);
         }
-        right.push(H`<div class="topbar-user" style="position:relative" data-user-root><button type="button" class="avatar" data-action="user-menu" aria-haspopup="menu" aria-controls="user-menu" aria-expanded="${userMenuOpen ? 'true' : 'false'}" aria-label="Menu pengguna: ${auth.name || ''}">${meta.initials}</button>${userMenuHtml()}</div>`);
+        right.push(H`<div class="topbar-user" style="position:relative" data-user-root><button type="button" class="${isEsthink ? 'btn btn-icon-ghost avatar' : 'avatar'}" data-action="user-menu"${isEsthink ? raw(' data-state="' + (userMenuOpen ? 'open' : 'closed') + '"') : ''} aria-haspopup="menu" aria-controls="user-menu" aria-expanded="${userMenuOpen ? 'true' : 'false'}" aria-label="Menu pengguna: ${auth.name || ''}">${isEsthink ? H`<span aria-hidden="true">${meta.initials}</span>` : meta.initials}</button>${userMenuHtml()}</div>`);
         return H`<div class="topbar"><button type="button" class="menu-btn" data-action="menu" aria-label="Buka menu navigasi" aria-expanded="false">${icon('Menu', 18, { 'aria-hidden': 'true' })}</button><div class="breadcrumb" data-breadcrumb>${breadcrumbHtml()}</div><div class="topbar-right">${right}</div></div>`;
       }
 
@@ -799,6 +810,12 @@
       var menuBtn = wrap.querySelector('[data-action="menu"]');
       var userMenuEl = wrap.querySelector('[data-user-menu]');
       var userBtn = wrap.querySelector('[data-action="user-menu"]');
+      var notifBtn = wrap.querySelector('[data-action="notif"]');
+      var notifPanel = wrap.querySelector('[data-notif-panel]');
+      var notifRoot = wrap.querySelector('[data-notif-root]');
+      var langBtn = wrap.querySelector('[data-action="lang"]');
+      var langMenuEl = wrap.querySelector('[data-lang-menu]');
+      var langRoot = wrap.querySelector('[data-lang-root]');
       var searchInput = wrap.querySelector('[data-search-input]');
       var searchResultsEl = wrap.querySelector('[data-search-results]');
       var searchRoot = wrap.querySelector('[data-search-root]');
@@ -814,8 +831,52 @@
       }
       function setUserMenu(open) {
         userMenuOpen = open;
-        if (userMenuEl) userMenuEl.style.display = open ? '' : 'none';
-        if (userBtn) userBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (userMenuEl) { userMenuEl.style.display = open ? '' : 'none'; if (isEsthink) { userMenuEl.setAttribute('data-state', open ? 'open' : 'closed'); userMenuEl.setAttribute('aria-hidden', open ? 'false' : 'true'); } }
+        if (userBtn) { userBtn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (isEsthink) userBtn.setAttribute('data-state', open ? 'open' : 'closed'); }
+        if (open && isEsthink && userMenuEl) focusFirstMenuItem(userMenuEl);
+      }
+      function setNotif(open) {
+        if (!isEsthink) return;
+        notifOpen = open;
+        if (open) { setLangMenu(false); setUserMenu(false); }
+        if (notifPanel) { notifPanel.style.display = open ? '' : 'none'; notifPanel.setAttribute('data-state', open ? 'open' : 'closed'); notifPanel.setAttribute('aria-hidden', open ? 'false' : 'true'); }
+        if (open && notifPanel) focusFirstMenuItem(notifPanel);
+        if (notifBtn) notifBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      function setLangMenu(open) {
+        if (!isEsthink) return;
+        langMenuOpen = open;
+        if (open) { setNotif(false); setUserMenu(false); }
+        if (langMenuEl) { langMenuEl.style.display = open ? '' : 'none'; langMenuEl.setAttribute('data-state', open ? 'open' : 'closed'); langMenuEl.setAttribute('aria-hidden', open ? 'false' : 'true'); }
+        if (open && langMenuEl) focusFirstMenuItem(langMenuEl);
+        if (langBtn) langBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      function focusFirstMenuItem(panel) {
+        if (!panel) return;
+        var item = panel.querySelector('[role="menuitem"],[role="menuitemradio"],[data-action="notif-open-alerts"]');
+        if (item && typeof item.focus === 'function') item.focus();
+      }
+      function syncLangAriaChecked() {
+        if (!langMenuEl) return;
+        langMenuEl.querySelectorAll('[data-action="lang-set"]').forEach(function (b) {
+          var isSel = b.getAttribute('data-lang') === lang;
+          b.setAttribute('aria-checked', isSel ? 'true' : 'false');
+          var mark = b.querySelector('[data-lang-check]');
+          if (isSel && !mark) {
+            var sp = document.createElement('span');
+            sp.setAttribute('data-lang-check', '');
+            sp.setAttribute('aria-hidden', 'true');
+            sp.style.cssText = 'margin-left:auto';
+            sp.innerHTML = String(icon('Check', 14));
+            b.appendChild(sp);
+          } else if (!isSel && mark) { mark.remove(); }
+        });
+      }
+      function closeHeaderPanels(refocus) {
+        if (notifOpen) { setNotif(false); if (refocus && notifBtn) notifBtn.focus(); return true; }
+        if (langMenuOpen) { setLangMenu(false); if (refocus && langBtn) langBtn.focus(); return true; }
+        if (userMenuOpen) { setUserMenu(false); if (refocus && userBtn) userBtn.focus(); return true; }
+        return false;
       }
       function renderSearchResults() {
         if (searchInput) searchInput.setAttribute('aria-expanded', search.open && !!search.q.trim() ? 'true' : 'false');
@@ -828,6 +889,7 @@
         sidebarEl.scrollTop = scrollTop;
       }
       function doNavigate(navId, params) {
+        if (isEsthink) closeHeaderPanels(false);
         setSidebar(false);
         if (opts.onNavigate) { opts.onNavigate(navId, params || null); return; }
         if (typeof App.navigate === 'function') { App.navigate(navId, params || null); return; }
@@ -886,7 +948,22 @@
         if (act) {
           var action = act.getAttribute('data-action');
           if (action === 'menu') { setSidebar(!sidebarOpen); return; }
-          if (action === 'user-menu') { setUserMenu(!userMenuOpen); return; }
+          if (action === 'user-menu') { setUserMenu(!userMenuOpen); if (userMenuOpen) { setNotif(false); setLangMenu(false); } return; }
+          if (action === 'notif') { setNotif(!notifOpen); return; }
+          if (action === 'notif-open-alerts') { setNotif(false); doNavigate('esthink-alerts', null); return; }
+          if (action === 'lang' && isEsthink) { setLangMenu(!langMenuOpen); return; }
+          if (action === 'lang-set') {
+            var nextLang = act.getAttribute('data-lang') === 'EN' ? 'EN' : 'ID';
+            var changed = nextLang !== lang;
+            lang = nextLang;
+            if (langBtn) { langBtn.textContent = lang; langBtn.setAttribute('aria-label', 'Bahasa: ' + lang + '. Pilih bahasa'); }
+            if (App.state) App.state.lang = lang;
+            syncLangAriaChecked();
+            setLangMenu(false);
+            if (langBtn) langBtn.focus();
+            if (changed) emit('app:lang', { lang: lang });
+            return;
+          }
           if (action === 'logout') { doLogout(); return; }
           if (action === 'lang') {
             lang = lang === 'ID' ? 'EN' : 'ID';
@@ -914,6 +991,12 @@
         // React: app-wrap onClick closes tenant/user menus (user container stops propagation)
         var userRoot = t.closest ? t.closest('[data-user-root]') : null;
         if (!userRoot && userMenuOpen) setUserMenu(false);
+        if (isEsthink) {
+          var nRoot = t.closest ? t.closest('[data-notif-root]') : null;
+          if (!nRoot && notifOpen) setNotif(false);
+          var lRoot = t.closest ? t.closest('[data-lang-root]') : null;
+          if (!lRoot && langMenuOpen) setLangMenu(false);
+        }
       }
       function onKeyDown(e) {
         var t = e.target;
@@ -935,9 +1018,29 @@
         }
         var pick = t.closest ? t.closest('[data-search-pick]') : null;
         if (pick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickSearch(parseInt(pick.getAttribute('data-search-pick'), 10)); return; }
+        if (isEsthink && (langMenuOpen || userMenuOpen || notifOpen)) {
+          var openPanel = langMenuOpen ? langMenuEl : (userMenuOpen ? userMenuEl : notifPanel);
+          var items = openPanel ? Array.prototype.slice.call(openPanel.querySelectorAll('[role="menuitem"],[role="menuitemradio"],[data-action="notif-open-alerts"]')) : [];
+          var idx = items.indexOf(t);
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+            if (items.length) {
+              e.preventDefault();
+              var next = idx;
+              if (e.key === 'ArrowDown') next = idx < 0 ? 0 : Math.min(idx + 1, items.length - 1);
+              else if (e.key === 'ArrowUp') next = idx < 0 ? items.length - 1 : Math.max(idx - 1, 0);
+              else if (e.key === 'Home') next = 0;
+              else if (e.key === 'End') next = items.length - 1;
+              items[next].focus();
+            }
+            return;
+          }
+          if ((e.key === 'Tab') && idx >= 0 && ((e.key === 'Tab' && e.shiftKey && idx === 0) || (!e.shiftKey && idx === items.length - 1))) {
+            if (closeHeaderPanels(true)) return;
+          }
+        }
         if (e.key === 'Escape') {
           if (search.open) { search.open = false; renderSearchResults(); }
-          if (userMenuOpen) { setUserMenu(false); if (userBtn) userBtn.focus(); }
+          if (closeHeaderPanels(true)) return;
           if (sidebarOpen) setSidebar(false);
           return;
         }
@@ -973,10 +1076,19 @@
       }
       function onFocusIn(e) {
         if (e.target === searchInput) { search.open = true; renderSearchResults(); }
+        if (isEsthink && (notifOpen || langMenuOpen || userMenuOpen)) {
+          var t = e.target;
+          var inside = (notifRoot && notifRoot.contains(t)) || (langRoot && langRoot.contains(t)) || (userBtn && wrap.querySelector('[data-user-root]') && wrap.querySelector('[data-user-root]').contains(t));
+          if (!inside) closeHeaderPanels(false);
+        }
       }
       function onDocMouseDown(e) {
         if (searchRoot && !searchRoot.contains(e.target)) {
           if (search.open) { search.open = false; renderSearchResults(); }
+        }
+        if (isEsthink) {
+          if (notifRoot && !notifRoot.contains(e.target) && notifOpen) setNotif(false);
+          if (langRoot && !langRoot.contains(e.target) && langMenuOpen) setLangMenu(false);
         }
       }
       wrap.addEventListener('click', onClick);

@@ -276,31 +276,35 @@
   STYLE.textContent =
     ".et-guide-h{position:fixed;right:12px;bottom:12px;z-index:2147483000;max-width:calc(100vw - 24px)}"
     + ".et-guide-h.et-in-dialog{top:64px;bottom:auto;pointer-events:none}"
-    + ".et-guide{width:min(360px,calc(100vw - 24px));max-width:360px;max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#152018;border:1px solid #cfe3d2;border-radius:14px;box-shadow:0 18px 44px rgba(15,23,42,.28)}"
+    + ".et-guide{width:min(360px,calc(100vw - 24px));max-width:360px;max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;background:var(--bg-elevated);color:var(--text-100);border:1px solid var(--border-dim);border-radius:var(--radius);box-shadow:var(--shadow-lg);font-family:var(--font-sans)}"
     + ".et-guide-h.et-in-dialog .et-guide{pointer-events:auto;max-height:calc(100dvh - 112px)}"
-    + ".et-guide-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:10px 14px;border:0;border-radius:14px;background:#14632e;color:#fff;font:600 13px system-ui;cursor:pointer;text-align:left}"
-    + ".et-guide-body{padding:12px 14px 14px;font-family:system-ui}"
-    + ".et-guide-prog{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#14632e;margin:0 0 6px}"
+    + ".et-guide-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:10px 14px;border:0;border-radius:var(--radius) var(--radius) 0 0;background:var(--primary);color:var(--primary-foreground);font:600 13px var(--font-sans);cursor:pointer;text-align:left}"
+    + ".et-guide-toggle[aria-expanded=\"false\"]{border-radius:var(--radius)}"
+    + ".et-guide-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:2px}"
+    + ".et-guide-body{padding:12px 14px 14px;font-size:13px}"
+    + ".et-guide-prog{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-accent);margin:0 0 6px}"
     + ".et-guide-title{font-size:14px;font-weight:700;margin:0 0 4px}"
-    + ".et-guide-goal{font-size:12px;color:#4b5b4f;margin:0 0 8px}"
+    + ".et-guide-goal{font-size:12px;color:var(--text-300);line-height:1.5;margin:0 0 8px}"
     + ".et-guide-txt{font-size:13px;line-height:1.5;margin:0 0 12px}"
-    + ".et-guide-meta{font-size:12px;line-height:1.5;color:#33473a;margin:0 0 8px}"
-    + ".et-guide-obs{font-size:12px;line-height:1.5;color:#33473a;background:#eef6ef;border:1px solid #cfe3d2;border-radius:9px;padding:8px 10px;margin:0 0 10px}"
-    + ".et-guide-err{font-size:12px;line-height:1.5;color:#7a1f1f;background:#fdecec;border:1px solid #f3c2c2;border-radius:9px;padding:8px 10px;margin:0 0 10px}"
-    + ".et-guide-trans{font-size:12px;line-height:1.5;color:#33473a;background:#fff7e6;border:1px solid #f0dfae;border-radius:9px;padding:8px 10px;margin:0 0 10px}"
-    + ".et-guide-selrow{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px}"
-    + ".et-guide-sel{min-height:44px;padding:8px;border-radius:9px;border:1px solid #14632e;background:#fff;color:#152018;font:600 13px system-ui}"
+    + ".et-guide-meta{font-size:12px;line-height:1.5;color:var(--text-200);margin:0 0 8px}"
+    + ".et-guide-obs{font-size:12px;line-height:1.5;color:var(--text-200);background:var(--bg-overlay);border:1px solid var(--border-dim);border-radius:9px;padding:8px 10px;margin:0 0 10px}"
+    + ".et-guide-err{font-size:12px;line-height:1.5;color:var(--down);background:var(--down-dim);border:1px solid var(--down);border-radius:9px;padding:8px 10px;margin:0 0 10px}"
+    + ".et-guide-trans{font-size:12px;line-height:1.5;color:var(--text-200);background:var(--warn-dim);border:1px solid var(--border-base);border-radius:9px;padding:8px 10px;margin:0 0 10px}"
+    + ".et-guide-selrow{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;flex-wrap:wrap}"
+    + ".et-guide-selrow label{font-weight:600;color:var(--text-200)}"
+    + ".et-guide-sel{min-height:44px;min-width:0;flex:1 1 140px;padding:8px;border-radius:9px;border:1px solid var(--border-base);background:var(--bg-elevated);color:var(--text-100);font:600 13px var(--font-sans)}"
+    + ".et-guide-sel:focus-visible{outline:2px solid var(--ring);outline-offset:1px}"
     + ".et-guide-row{display:flex;flex-wrap:wrap;gap:8px}"
     + ".et-guide-row+.et-guide-row{margin-top:8px}"
-    + ".et-guide-btn{min-height:44px;padding:8px 12px;border-radius:9px;border:1px solid #14632e;background:#fff;color:#14632e;font:600 13px system-ui;cursor:pointer}"
-    + ".et-guide-btn-p{background:#14632e;color:#fff}"
-    + ".et-guide-btn[aria-pressed=\"true\"]{box-shadow:inset 0 0 0 2px #ffb020}"
-    + ".et-guide-ring{position:fixed;z-index:2147482999;border-radius:10px;border:3px solid #ffb020;box-shadow:0 0 0 9999px rgba(10,20,14,.28);pointer-events:none;transition:left .15s,top .15s,width .15s,height .15s;display:none}"
-    + ".et-guide-details{margin:0 0 8px;font-size:12px;color:#33473a}.et-guide-details summary{cursor:pointer;font-weight:600;min-height:28px;padding:4px 0}"
-    + ".et-topctrl{position:sticky;top:0;z-index:3;background:#fff;padding:0 0 8px;margin:0 0 4px;border-bottom:1px solid #cfe3d2}"
+    + ".et-guide-btn{min-height:44px;white-space:normal;text-align:center}.et-guide-row>.btn{white-space:normal;text-align:center;overflow-wrap:anywhere;height:auto;min-height:2.75rem;line-height:1.35;padding:.375rem .75rem;flex:1 1 8.5rem;max-width:100%}"
+    + ".et-guide-btn:focus-visible{outline:2px solid var(--ring);outline-offset:2px}"
+    + ".et-guide-btn[aria-pressed=\"true\"]{box-shadow:inset 0 0 0 2px var(--ring);outline:2px solid var(--ring);outline-offset:1px}"
+    + ".et-guide-ring{position:fixed;z-index:2147482999;border-radius:10px;border:3px solid var(--orange);box-shadow:0 0 0 9999px rgba(10,20,14,.28);pointer-events:none;transition:left .15s,top .15s,width .15s,height .15s;display:none}"
+    + ".et-guide-details{margin:0 0 8px;font-size:12px;color:var(--text-200)}.et-guide-details summary{cursor:pointer;font-weight:600;min-height:28px;padding:4px 0;color:var(--text-accent)}.et-guide-details summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:2px}"
+    + ".et-topctrl{position:sticky;top:0;z-index:3;background:var(--bg-elevated);padding:0 0 8px;margin:0 0 4px;border-bottom:1px solid var(--border-dim)}"
     + ".et-topctrl .et-guide-selrow{margin:6px 0 0}"
     + ".et-guide-h.et-in-dialog .et-guide{max-height:min(48vh,calc(100dvh - 112px))}"
-    + "@media (max-width:640px){.et-guide{width:calc(100vw - 16px);max-width:none;max-height:45dvh}.et-guide-h{right:8px;left:8px;bottom:8px}.et-guide-h.et-in-dialog{top:56px;bottom:auto}.et-guide-h.et-in-dialog .et-guide{max-height:45dvh}.et-guide-body{padding:8px 10px 10px}.et-guide-btn{min-height:40px;padding:6px 10px}.et-guide-sel{min-height:40px}}";
+    + "@media (max-width:640px){.et-guide{width:calc(100vw - 16px);max-width:none;max-height:45dvh}.et-guide-h{right:8px;left:8px;bottom:8px}.et-guide-h.et-in-dialog{top:56px;bottom:auto}.et-guide-h.et-in-dialog .et-guide{max-height:45dvh}.et-guide-body{padding:8px 10px 10px}.et-guide-btn{min-height:40px}.et-guide-sel{min-height:40px}.et-guide-row>.btn{flex:1 1 auto}}";
   document.head.appendChild(STYLE);
 
   var host = document.createElement("div");
@@ -309,7 +313,6 @@
   var card = document.createElement("div");
   card.className = "et-guide";
   card.setAttribute("role", "dialog");
-  card.setAttribute("aria-live", "polite");
   card.setAttribute("aria-label", "Panduan: " + (active.title || ""));
   var ring = document.createElement("div");
   ring.className = "et-guide-ring";
@@ -424,11 +427,11 @@
     var manualPressed = !isPlaying && state.modeManual;
     var pauseLabel = inTransition ? "Jeda" : "Jeda";
     var playBtn = inTransition
-      ? '<button type="button" class="et-guide-btn et-guide-btn-p" data-et-next>' + esc(playLabel) + "</button>"
-      : '<button type="button" class="et-guide-btn et-guide-btn-p" data-et-play>' + esc(playLabel) + "</button>";
+      ? '<button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-next>' + esc(playLabel) + "</button>"
+      : '<button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-play>' + esc(playLabel) + "</button>";
     return '<div class="et-topctrl"><div class="et-guide-row">' + playBtn
-      + '<button type="button" class="et-guide-btn" data-et-pause>' + pauseLabel + "</button>"
-      + '<button type="button" class="et-guide-btn" data-et-manual aria-pressed="' + (manualPressed ? "true" : "false") + '">Manual</button>'
+      + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-pause>' + pauseLabel + "</button>"
+      + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-manual aria-pressed="' + (manualPressed ? "true" : "false") + '">Manual</button>'
       + "</div>" + paceRow() + "</div>";
   }
   function paceRow() {
@@ -436,16 +439,16 @@
       return '<option value="' + v + '"' + (paceMs === v ? " selected" : "") + ">" + label + "</option>";
     }
     return '<div class="et-guide-selrow"><label for="et-pace-sel">Kecepatan putar</label>'
-      + '<select id="et-pace-sel" class="et-guide-sel" data-et-pace>'
+      + '<select id="et-pace-sel" class="select et-guide-sel" data-et-pace aria-label="Kecepatan putar">'
       + opt(PACE_MS.fast, "Cepat") + opt(PACE_MS.default, "Sedang") + opt(PACE_MS.slow, "Lambat")
       + "</select></div>";
   }
   function tailRow() {
     return '<div class="et-guide-row">'
-      + '<button type="button" class="et-guide-btn" data-et-restart>Mulai ulang</button>'
-      + (state.ended ? "" : '<button type="button" class="et-guide-btn" data-et-skip>Lewati</button>')
-      + '<button type="button" class="et-guide-btn" data-et-exit>Keluar</button>'
-      + '<button type="button" class="et-guide-btn" data-et-catalog>Katalog</button>'
+      + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-restart>Mulai ulang</button>'
+      + (state.ended ? "" : '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-skip>Lewati</button>')
+      + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-exit>Keluar</button>'
+      + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-catalog>Katalog</button>'
       + "</div>";
   }
   function transitionHtml(tr) {
@@ -484,12 +487,12 @@
     var s = step();
     var tr = state.pendingTransition;
     if (tr && !state.ended) {
-      card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '">'
+      card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '" aria-controls="et-guide-body">'
         + esc(active.title || "Panduan") + " — berpindah bab</button>"
-        + (state.collapsed ? "" : '<div class="et-guide-body">' + topControls(tr.mode === "play" ? "Auto Play: lanjut bab" : "Lanjut ke bab berikutnya", true) + metaHtml() + transitionHtml(tr)
+        + (state.collapsed ? "" : '<div class="et-guide-body" id="et-guide-body">' + topControls(tr.mode === "play" ? "Auto Play: lanjut bab" : "Lanjut ke bab berikutnya", true) + metaHtml() + transitionHtml(tr)
           + '<div class="et-guide-row">'
-          + '<button type="button" class="et-guide-btn" data-et-exit>Keluar</button>'
-          + '<button type="button" class="et-guide-btn" data-et-catalog>Katalog</button></div>'
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-exit>Keluar</button>'
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-catalog>Katalog</button></div>'
           + "</div>");
       return;
     }
@@ -500,39 +503,39 @@
       var next = journeyNext();
       var endButtons = "";
       if (tr && next) {
-        endButtons = '<div class="et-guide-row"><button type="button" class="et-guide-btn et-guide-btn-p" data-et-next>'
+        endButtons = '<div class="et-guide-row"><button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-next>'
           + (tr.mode === "play" ? "Lanjut & putar otomatis" : "Lanjut ke bab berikut: " + esc(next.title || next.id)) + "</button>"
-          + '<button type="button" class="et-guide-btn" data-et-manual>Manual</button>'
-          + '<button type="button" class="et-guide-btn" data-et-pause>Berhenti di sini</button></div>';
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-manual>Manual</button>'
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-pause>Berhenti di sini</button></div>';
       } else if (next) {
-        endButtons = '<div class="et-guide-row"><button type="button" class="et-guide-btn et-guide-btn-p" data-et-next-auto>Auto Play bab berikutnya: '
+        endButtons = '<div class="et-guide-row"><button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-next-auto>Auto Play bab berikutnya: '
           + esc(next.title || next.id) + "</button>"
-          + '<button type="button" class="et-guide-btn" data-et-next>Lanjut manual ke bab berikut: '
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-next>Lanjut manual ke bab berikut: '
           + esc(next.title || next.id) + "</button></div>";
       }
       var restartJourney = (journey && journey.chapters.length)
-        ? '<button type="button" class="et-guide-btn" data-et-restart-journey>Ulangi perjalanan</button>' : "";
+        ? '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-restart-journey>Ulangi perjalanan</button>' : "";
       if (tr && next) {
-        card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '">'
+        card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '" aria-controls="et-guide-body">'
           + esc(toggleLabel) + "</button>"
-          + (state.collapsed ? "" : '<div class="et-guide-body">' + topControls(tr.mode === "play" ? "Auto Play: lanjut bab" : "Lanjut ke bab berikutnya", true) + transitionHtml(tr)
+          + (state.collapsed ? "" : '<div class="et-guide-body" id="et-guide-body">' + topControls(tr.mode === "play" ? "Auto Play: lanjut bab" : "Lanjut ke bab berikutnya", true) + transitionHtml(tr)
             + '<p class="et-guide-txt" role="status">' + esc(endText()) + "</p>"
-            + '<div class="et-guide-row"><button type="button" class="et-guide-btn et-guide-btn-p" data-et-restart>Mulai ulang</button>'
+            + '<div class="et-guide-row"><button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-restart>Mulai ulang</button>'
             + restartJourney
-            + '<button type="button" class="et-guide-btn" data-et-exit>Keluar</button>'
-            + '<button type="button" class="et-guide-btn" data-et-catalog>Katalog</button></div></div>');
+            + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-exit>Keluar</button>'
+            + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-catalog>Katalog</button></div></div>');
         return;
       }
-      card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '">'
+      card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '" aria-controls="et-guide-body">'
         + esc(toggleLabel) + "</button>"
-        + (state.collapsed ? "" : '<div class="et-guide-body">' + metaHtml()
+        + (state.collapsed ? "" : '<div class="et-guide-body" id="et-guide-body">' + metaHtml()
           + '<p class="et-guide-txt" role="status">' + esc(endText()) + "</p>"
           + (state.observed || state.prevObserved ? '<p class="et-guide-obs">Hasil terakhir terlihat: ' + esc(state.observed || state.prevObserved) + "</p>" : "")
           + endButtons
-          + '<div class="et-guide-row"><button type="button" class="et-guide-btn et-guide-btn-p" data-et-restart>Mulai ulang</button>'
+          + '<div class="et-guide-row"><button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-restart>Mulai ulang</button>'
           + restartJourney
-          + '<button type="button" class="et-guide-btn" data-et-exit>Keluar</button>'
-          + '<button type="button" class="et-guide-btn" data-et-catalog>Katalog</button></div></div>');
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-exit>Keluar</button>'
+          + '<button type="button" class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-catalog>Katalog</button></div></div>');
       return;
     }
     var routeStep = !!s.route;
@@ -540,7 +543,7 @@
     // data URI is an inline encoded literal matching studio.js exactly
     // (outlet_id,tanggal,kategori,jumlah + the two example rows).
     var csvLink = (active.id === "studio-prep" && state.idx === 0)
-      ? '<p style="margin:0 0 10px"><a class="et-guide-btn" data-et-csv-download download="contoh-studio-prep.csv" href="data:text/csv;charset=utf-8,outlet_id%2Ctanggal%2Ckategori%2Cjumlah%0AO-KGF%2C2026-11-01%2CElektronik%2C12%0AO-KMG%2C2026-11-01%2CF%26B%2C30" style="display:inline-flex;align-items:center;text-decoration:none">Unduh CSV contoh</a></p>'
+      ? '<p style="margin:0 0 10px"><a class="btn et-guide-btn" data-variant="outline" data-size="sm" data-et-csv-download download="contoh-studio-prep.csv" href="data:text/csv;charset=utf-8,outlet_id%2Ctanggal%2Ckategori%2Cjumlah%0AO-KGF%2C2026-11-01%2CElektronik%2C12%0AO-KMG%2C2026-11-01%2CF%26B%2C30" style="display:inline-flex;align-items:center;text-decoration:none">Unduh CSV contoh</a></p>'
       : "";
     var exp = expectText();
     var obsLine = state.observed
@@ -552,19 +555,19 @@
     var noticeLine = state.notice
       ? '<p class="et-guide-trans" role="status">' + esc(state.notice) + "</p>" : "";
     var retryBtn = state.error
-      ? '<div class="et-guide-row"><button type="button" class="et-guide-btn et-guide-btn-p" data-et-retry>Coba lagi langkah ini</button></div>'
+      ? '<div class="et-guide-row"><button type="button" class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-retry>Coba lagi langkah ini</button></div>'
       : "";
     var playLabel = isPlaying ? "Auto Play berjalan\u2026" : "Auto Play";
-    card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '">'
+    card.innerHTML = '<button type="button" class="et-guide-toggle" data-et-toggle aria-expanded="' + (!state.collapsed) + '" aria-controls="et-guide-body">'
       + esc(active.title || "Panduan") + " — Langkah " + (state.idx + 1) + "/" + totalSteps() + "</button>"
-      + (state.collapsed ? "" : '<div class="et-guide-body">' + topControls(playLabel, false)
+      + (state.collapsed ? "" : '<div class="et-guide-body" id="et-guide-body">' + topControls(playLabel, false)
         + '<p class="et-guide-prog">Langkah ' + (state.idx + 1) + " dari " + totalSteps() + "</p>"
         + metaHtml()
         + '<p class="et-guide-txt">' + esc(s.instruction || "") + "</p>"
         + expLine + obsLine + errLine + noticeLine
         + csvLink
         + '<div class="et-guide-row">'
-        + (routeStep ? '<a class="et-guide-btn et-guide-btn-p" data-et-route href="#/' + esc(s.route) + '" style="display:inline-flex;align-items:center;text-decoration:none">Buka layar ini</a>' : "")
+        + (routeStep ? '<a class="btn et-guide-btn" data-variant="primary" data-size="sm" data-et-route href="#/' + esc(s.route) + '" style="display:inline-flex;align-items:center;text-decoration:none">Buka layar ini</a>' : "")
         + "</div>"
         + retryBtn
         + tailRow()
@@ -696,7 +699,12 @@
   card.addEventListener("click", function (e) {
     e.stopPropagation();
     if (state.dead) return;
-    if (e.target.closest("[data-et-toggle]")) { state.collapsed = !state.collapsed; render(); return; }
+    if (e.target.closest("[data-et-toggle]")) {
+      var hadFocus = card.contains(e.target) && document.activeElement === e.target.closest("[data-et-toggle]");
+      state.collapsed = !state.collapsed; render();
+      if (hadFocus) { var t = card.querySelector("[data-et-toggle]"); if (t) t.focus(); }
+      return;
+    }
     if (e.target.closest("[data-et-pause]")) {
       cancelTransitionTimer();
       if (state.pendingTransition) { state.pendingTransition = null; state.journeyAutoplay = false; render(); return; }
@@ -741,6 +749,12 @@
       advance("skipped");
       return;
     }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (state.dead || e.key !== "Escape" || state.collapsed) return;
+    if (!card.contains(e.target) && e.target !== document.body) return;
+    state.collapsed = true; render();
+    var t = card.querySelector("[data-et-toggle]"); if (t) t.focus();
   });
   card.addEventListener("change", function (e) {
     var sel = e.target.closest ? e.target.closest("[data-et-pace]") : null;

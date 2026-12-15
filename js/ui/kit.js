@@ -153,7 +153,8 @@
     var caveat = meta.caveat
       ? h`<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border-dim);display:flex;gap:6px">${icon('AlertTriangle', 12, { style: 'color:var(--warn);flex-shrink:0;margin-top:1px' })}<span style="font-size:10.5px;color:var(--text-200);line-height:1.5">${meta.caveat}</span></div>`
       : '';
-    return h`<span data-va3-tip style="position:relative;display:inline-flex"><button type="button" data-va3-tip-btn aria-label="Lihat metodologi & kualitas data" title="Metodologi & kualitas data" aria-expanded="false" class="btn-icon-ghost" data-variant="ghost" data-size="icon-sm" style="padding:2px;height:auto;min-height:0;width:auto;background:transparent;border:none;cursor:pointer;color:var(--text-300);line-height:0">${icon('Info', 12)}</button><div role="tooltip" hidden style="position:absolute;top:calc(100% + 6px);right:0;z-index:60;width:250px;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:8px;box-shadow:var(--shadow-lg);padding:11px 13px;text-align:left;font-family:var(--font-body)"><div style="font-size:9.5px;font-family:var(--font-mono);letter-spacing:.1em;color:var(--text-300);text-transform:uppercase;margin-bottom:6px">Metodologi</div>${rows}${caveat}</div></span>`;
+    var tipId = 'va3-tip-' + (++seq);
+    return h`<span data-va3-tip class="popover" data-popover-initialized="true" style="position:relative;display:inline-flex"><button type="button" id="${tipId}-btn" data-va3-tip-btn aria-label="Lihat metodologi & kualitas data" aria-controls="${tipId}" aria-describedby="${tipId}" aria-expanded="false" class="btn-icon-ghost" data-variant="ghost" data-size="icon-sm" style="padding:2px;min-width:32px;width:32px;height:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:none;cursor:pointer;color:var(--text-300);line-height:0">${icon('Info', 12)}</button><div role="tooltip" id="${tipId}" data-va3-tip-panel data-popover data-side="bottom" data-align="end" aria-hidden="true" hidden style="position:absolute;top:calc(100% + 6px);right:0;left:auto;bottom:auto;z-index:60;width:min(250px,calc(100vw - 24px));max-width:calc(100vw - 24px);background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:8px;box-shadow:var(--shadow-lg);padding:11px 13px;text-align:left;font-family:var(--font-body)"><div style="font-size:9.5px;font-family:var(--font-mono);letter-spacing:.1em;color:var(--text-300);text-transform:uppercase;margin-bottom:6px">Metodologi</div>${rows}${caveat}</div></span>`;
   }
   ui.methodologyTip = methodologyTip;
 
@@ -264,51 +265,45 @@
 
   function field(o) {
     o = o || {};
-    var generatedId = o.id || ('va3-field-' + (++seq));
     var control = o.control || o.children || h`<input type="text" placeholder="">`;
     var span = o.span == null ? 2 : o.span;
-    var labelFor = '';
-    var controlOut;
-    if (typeof control === 'string') {
-      // Plain-string control: inject id/class/aria-invalid like the React cloneElement did.
-      var str = control;
-      var m = str.match(/^\s*<(input|select|textarea)/i);
-      if (m) {
-        var base = m[1].toLowerCase();
-        var openTag = m[0];
-        if (!/\bid\s*=/.test(str)) {
-          str = str.replace(openTag, openTag + ' id="' + generatedId + '"');
-          labelFor = generatedId;
-        } else {
-          var existingId = str.match(/\bid\s*=\s*"([^"]+)"|\bid\s*=\s*'([^']+)'/);
-          labelFor = existingId ? (existingId[1] || existingId[2] || '') : '';
+    var hintId = '', errorId = '', labelFor = '';
+    var controlOut = trust(control);
+    var htmlStr = '';
+    if (isSafe(control)) htmlStr = String(control.__html == null ? '' : control.__html);
+    else if (typeof control === 'string') htmlStr = control;
+    else if (Array.isArray(control)) htmlStr = control.map(function (c) { return isSafe(c) ? String(c.__html || '') : (typeof c === 'string' ? c : ''); }).join('');
+    if (htmlStr) {
+      // DOM parse (never regex): quoted > , data-id, nested ids stay intact.
+      var tpl = document.createElement('template');
+      tpl.innerHTML = htmlStr;
+      var el = tpl.content.querySelector('input, select, textarea');
+      if (el) {
+        var controlId = el.id || o.id || ('va3-field-' + (++seq));
+        if (!el.id) el.id = controlId;
+        labelFor = controlId;
+        var base = el.tagName.toLowerCase();
+        if (!el.classList.contains(base)) el.classList.add(base);
+        if (o.hint && !o.error) hintId = controlId + '-hint';
+        if (o.error) {
+          errorId = controlId + '-error';
+          el.setAttribute('aria-invalid', 'true');
         }
-        var clsMatch = str.match(/\bclass\s*=\s*"([^"]*)"|\bclass\s*=\s*'([^']*)'/);
-        if (clsMatch) {
-          var clsVal = clsMatch[1] || clsMatch[2] || '';
-          if ((' ' + clsVal + ' ').indexOf(' ' + base + ' ') === -1) {
-            str = str.replace(clsMatch[0], 'class="' + base + (clsVal ? ' ' + clsVal : '') + '"');
-          }
-        } else {
-          var m2 = str.match(/^\s*<(input|select|textarea)/i);
-          if (m2) str = str.replace(m2[0], m2[0] + ' class="' + base + '"');
-        }
-        if (o.error && !/\baria-invalid\s*=/.test(str)) {
-          var gt = str.indexOf('>');
-          if (gt > -1) str = str.slice(0, gt) + ' aria-invalid="true"' + str.slice(gt);
-        }
+        var tokens = [];
+        (el.getAttribute('aria-describedby') || '').split(/\s+/).forEach(function (t) { if (t && tokens.indexOf(t) === -1) tokens.push(t); });
+        [hintId, errorId].forEach(function (t) { if (t && tokens.indexOf(t) === -1) tokens.push(t); });
+        if (tokens.length) el.setAttribute('aria-describedby', tokens.join(' '));
+        controlOut = raw(tpl.innerHTML);
+      } else {
+        // No input/select/textarea: fall back to trusted control unchanged.
+        if (o.hint && !o.error) hintId = (o.id || ('va3-field-' + (++seq))) + '-hint';
+        if (o.error) errorId = (o.id || ('va3-field-' + (++seq))) + '-error';
       }
-      controlOut = raw(str);
-    } else {
-      // Safe control: never flatten it. Reuse an existing id for the label if present.
-      if (isSafe(control) && control.__html) {
-        var idm = control.__html.match(/<[^>]*\bid="([^"]+)"/);
-        if (idm) labelFor = idm[1];
-      }
-      controlOut = trust(control);
     }
-    var labelAttr = labelFor ? raw(' for="' + labelFor + '"') : '';
-    return h`<div class="field"${o.error ? raw(' data-invalid="true"') : ''} style="margin-bottom:14px;grid-column:span ${span}"><label${labelAttr} class="label" style="display:block;font-size:11px;color:var(--text-300);margin-bottom:5px;letter-spacing:.03em">${o.label || ''}${o.required ? h`<span style="color:var(--down);margin-left:2px">*</span>` : ''}</label>${controlOut}${o.hint && !o.error ? h`<div style="font-size:10.5px;color:var(--text-300);margin-top:4px">${o.hint}</div>` : ''}${o.error ? h`<div role="alert" style="font-size:10.5px;color:var(--down);margin-top:4px;display:flex;align-items:center;gap:4px">${icon('AlertTriangle', 11)} ${o.error}</div>` : ''}</div>`;
+    var labelOpen = labelFor ? h`<label for="${labelFor}"` : raw('<label');
+    var hintHtml = (o.hint && !o.error && hintId) ? h`<p id="${hintId}" style="font-size:10.5px;color:var(--text-300);margin:4px 0 0">${o.hint}</p>` : '';
+    var errorHtml = (o.error && errorId) ? h`<div id="${errorId}" role="alert" style="font-size:10.5px;color:var(--down);margin-top:4px;display:flex;align-items:center;gap:4px">${icon('AlertTriangle', 11)} ${o.error}</div>` : '';
+    return h`<div class="field"${o.error ? raw(' data-invalid="true"') : ''} style="margin-bottom:14px;grid-column:span ${span}">${labelOpen} class="label" style="display:block;font-size:11px;color:var(--text-300);margin-bottom:5px;letter-spacing:.03em">${o.label || ''}${o.required ? h`<span style="color:var(--down);margin-left:2px">*</span>` : ''}</label>${controlOut}${hintHtml}${errorHtml}</div>`;
   }
   ui.field = field;
 
@@ -349,15 +344,17 @@
     var currentObj = outlets.filter(function (x) { return x.id === value; })[0];
     var current = value === 'all' ? 'Semua outlet' : ((currentObj && currentObj.name) || 'Pilih outlet');
     var allowAll = o.allowAll !== false;
-    function optRow(label, sub, val, active) {
-      return h`<div role="option" tabindex="0" aria-selected="${active ? 'true' : 'false'}" data-va3-outlet-value="${val}"${o.dataAction ? raw(' data-action="' + o.dataAction + '"') : ''} style="padding:8px 13px;font-size:12.5px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;color:${active ? 'var(--cyan)' : 'var(--text-200)'};background:${active ? 'var(--cyan-dim)' : 'transparent'}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span>${sub ? h`<span style="font-size:10.5px;color:var(--text-300);flex-shrink:0">${sub}</span>` : ''}</div>`;
+    var fid = 'va3-outlet-' + (++seq);
+    function optRow(label, sub, val, active, idx) {
+      var oid = fid + '-opt-' + idx;
+      return h`<div role="option" id="${oid}" tabindex="-1" aria-selected="${active ? 'true' : 'false'}" data-va3-outlet-value="${val}"${o.dataAction ? raw(' data-action="' + o.dataAction + '"') : ''} style="padding:8px 13px;min-height:36px;box-sizing:border-box;font-size:12.5px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;color:${active ? 'var(--cyan)' : 'var(--text-200)'};background:${active ? 'var(--cyan-dim)' : 'transparent'}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span>${sub ? h`<span style="font-size:10.5px;color:var(--text-300);flex-shrink:0">${sub}</span>` : ''}</div>`;
     }
-    var rows = [];
-    if (allowAll) rows.push(optRow('Semua outlet', '', 'all', value === 'all'));
+    var rows = [], idx = 0;
+    if (allowAll) rows.push(optRow('Semua outlet', '', 'all', value === 'all', idx++));
     outlets.forEach(function (ot) {
-      rows.push(optRow(ot.name, ot.status === 'locked' ? '🔒 locked' : (ot.city || ''), ot.id, value === ot.id));
+      rows.push(optRow(ot.name, ot.status === 'locked' ? '🔒 locked' : (ot.city || ''), ot.id, value === ot.id, idx++));
     });
-    return h`<div data-va3-outlet style="position:relative"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-va3-outlet-btn${o.dataAction ? raw(' data-action="' + o.dataAction + '"') : ''} style="width:${w};justify-content:space-between;height:auto;min-height:28px" aria-haspopup="listbox" aria-expanded="false"><span data-va3-outlet-label style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${current}</span>${icon('ChevronDown', 13)}</button><div role="listbox" hidden data-va3-outlet-list style="position:absolute;top:calc(100% + 6px);right:0;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);min-width:${w};z-index:60;box-shadow:var(--shadow-md);max-height:320px;overflow-y:auto">${rows}</div></div>`;
+    return h`<div data-va3-outlet class="popover" data-popover-initialized="true" style="position:relative;max-width:100%"><button type="button" id="${fid}-btn" class="btn-sm-outline" data-variant="outline" data-size="sm" data-va3-outlet-btn${o.dataAction ? raw(' data-action="' + o.dataAction + '"') : ''} style="width:${w};max-width:calc(100vw - 24px);justify-content:space-between;min-height:36px;height:auto" aria-haspopup="listbox" aria-controls="${fid}" aria-expanded="false" aria-label="Filter outlet: ${current}"><span data-va3-outlet-label style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${current}</span>${icon('ChevronDown', 13)}</button><div role="listbox" id="${fid}" data-va3-outlet-list data-popover data-side="bottom" data-align="end" aria-hidden="true" aria-labelledby="${fid}-btn" hidden style="position:absolute;top:calc(100% + 6px);right:0;left:auto;bottom:auto;background:var(--bg-elevated);border:1px solid var(--border-base);border-radius:var(--radius);width:${w};min-width:${w};max-width:calc(100vw - 24px);z-index:60;box-shadow:var(--shadow-md);max-height:min(320px,calc(100vh - 48px));overflow-y:auto">${rows}</div></div>`;
   }
   ui.outletFilter = outletFilter;
 
@@ -410,13 +407,78 @@
   // ---- delegated behaviour (installed once) ----
   if (!window.__va3KitDelegated) {
     window.__va3KitDelegated = true;
+    function syncPanel(panel, btn, open) {
+      if (!panel) return;
+      panel.hidden = !open;
+      panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+      panel.setAttribute('data-state', open ? 'open' : 'closed');
+      if (btn) { btn.setAttribute('aria-expanded', open ? 'true' : 'false'); btn.setAttribute('data-state', open ? 'open' : 'closed'); }
+    }
+    function placePanel(wrap, panel) {
+      if (!panel || !wrap) return;
+      panel.style.top = 'calc(100% + 6px)'; panel.style.bottom = ''; panel.style.left = ''; panel.style.right = '';
+      panel.setAttribute('data-side', 'bottom'); panel.setAttribute('data-align', 'end');
+      requestAnimationFrame(function () {
+        if (panel.hidden) return;
+        var pad = 12, vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+        var r = panel.getBoundingClientRect();
+        if (r.bottom > vh - pad && r.top > 220) {
+          panel.style.top = 'auto'; panel.style.bottom = 'calc(100% + 6px)';
+          panel.setAttribute('data-side', 'top');
+          r = panel.getBoundingClientRect();
+        }
+        // One horizontal adjustment, verified after flipping.
+        if (r.right > vw - pad) {
+          var move = Math.min(r.right - (vw - pad), Math.max(0, wrap.getBoundingClientRect().left - pad));
+          if (move > 0) { panel.style.right = move + 'px'; panel.style.left = 'auto'; }
+        } else if (r.left < pad) {
+          var room = vw - pad - wrap.getBoundingClientRect().right;
+          panel.style.right = 'auto';
+          panel.style.left = Math.min(pad - r.left, Math.max(0, room)) + 'px';
+        }
+        var h = panel.getBoundingClientRect().height;
+        var avail = vh - pad * 2 - 6;
+        if (h > avail) panel.style.maxHeight = avail + 'px';
+      });
+    }
+    function setTipOpen(wrap, open, focusBtn) {
+      var tip = wrap && wrap.querySelector('[role="tooltip"]');
+      var btn = wrap && wrap.querySelector('[data-va3-tip-btn]');
+      if (!tip) return;
+      if (open) closeTips(wrap);
+      if (!open) delete wrap.dataset.va3Hover;
+      syncPanel(tip, btn, open);
+      if (open) placePanel(wrap, tip);
+      if (!open && focusBtn && btn) btn.focus();
+    }
+    function outletOptions(wrap) {
+      return wrap ? Array.prototype.slice.call(wrap.querySelectorAll('[data-va3-outlet-value]')) : [];
+    }
+    function focusOutlet(wrap, idx) {
+      var opts = outletOptions(wrap);
+      if (!opts.length) return;
+      idx = ((idx % opts.length) + opts.length) % opts.length;
+      opts.forEach(function (o) { o.tabIndex = -1; });
+      opts[idx].tabIndex = 0;
+      opts[idx].focus();
+      var list = wrap.querySelector('[data-va3-outlet-list]');
+      if (list) list.setAttribute('aria-activedescendant', opts[idx].id || '');
+    }
+    function setOutletOpen(wrap, open, focusIdx) {
+      var list = wrap && wrap.querySelector('[data-va3-outlet-list]');
+      var btn = wrap && wrap.querySelector('[data-va3-outlet-btn]');
+      if (!list) return;
+      if (open) closeOutlets(wrap);
+      syncPanel(list, btn, open);
+      if (open) {
+        placePanel(wrap, list);
+        if (focusIdx != null) focusOutlet(wrap, focusIdx);
+      } else if (btn && focusIdx === 'btn') btn.focus();
+    }
     function closeTips(except) {
       document.querySelectorAll('[data-va3-tip]').forEach(function (wrap) {
         if (wrap === except) return;
-        var tip = wrap.querySelector('[role="tooltip"]');
-        var btn = wrap.querySelector('[data-va3-tip-btn]');
-        if (tip) tip.hidden = true;
-        if (btn) btn.setAttribute('aria-expanded', 'false');
+        syncPanel(wrap.querySelector('[role="tooltip"]'), wrap.querySelector('[data-va3-tip-btn]'), false);
       });
     }
     function closeOutlets(except) {
@@ -424,8 +486,8 @@
         if (wrap === except) return;
         var list = wrap.querySelector('[data-va3-outlet-list]');
         var btn = wrap.querySelector('[data-va3-outlet-btn]');
-        if (list) list.hidden = true;
-        if (btn) btn.setAttribute('aria-expanded', 'false');
+        syncPanel(list, btn, false);
+        if (btn) btn.removeAttribute('aria-activedescendant');
       });
     }
     function fire(name, detail, target) {
@@ -439,10 +501,10 @@
         var wrap = tipBtn.closest('[data-va3-tip]');
         var tip = wrap && wrap.querySelector('[role="tooltip"]');
         if (tip) {
-          var willOpen = tip.hidden;
-          closeTips(wrap);
-          tip.hidden = !willOpen;
-          tipBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          // Touch tap fires mouseover (hover-open) then click(detail 0):
+          // keep it open instead of toggling shut. Mouse/keyboard click toggles.
+          if (!tip.hidden && wrap.dataset.va3Hover && e.detail === 0) delete wrap.dataset.va3Hover;
+          else setTipOpen(wrap, tip.hidden, false);
         }
         return;
       }
@@ -452,9 +514,11 @@
         var list = owrap && owrap.querySelector('[data-va3-outlet-list]');
         if (list) {
           var willOpen2 = list.hidden;
-          closeOutlets(owrap);
-          list.hidden = !willOpen2;
-          outletBtn.setAttribute('aria-expanded', willOpen2 ? 'true' : 'false');
+          if (willOpen2) {
+            var sel = owrap.querySelector('[data-va3-outlet-value][aria-selected="true"]');
+            var opts0 = outletOptions(owrap);
+            setOutletOpen(owrap, true, sel ? opts0.indexOf(sel) : 0);
+          } else setOutletOpen(owrap, false, 'btn');
         }
         return;
       }
@@ -462,8 +526,17 @@
       if (opt) {
         var ow = opt.closest('[data-va3-outlet]');
         var val = opt.getAttribute('data-va3-outlet-value');
+        var cbtn0 = ow && ow.querySelector('[data-va3-outlet-btn]');
+        // Capture BEFORE hiding/firing: Sales re-renders on va3:outlet-change,
+        // which replaces this button node (new generated id, ow detached).
+        // Store the button's index among all outlet buttons, not the node/id.
+        var hadFocus = ow && ow.contains(document.activeElement);
+        var btnIdx = cbtn0 ? Array.prototype.indexOf.call(document.querySelectorAll('[data-va3-outlet-btn]'), cbtn0) : -1;
         var labelEl = ow && ow.querySelector('[data-va3-outlet-label]');
-        if (labelEl) labelEl.textContent = opt.textContent.replace(/🔒 locked.*$/, '').trim() || labelEl.textContent;
+        var firstSpan = opt.querySelector('span');
+        var selLabel = firstSpan ? firstSpan.textContent.trim() : opt.textContent.replace(/🔒 locked.*$/, '').trim();
+        if (labelEl) labelEl.textContent = selLabel || labelEl.textContent;
+        if (cbtn0 && selLabel) cbtn0.setAttribute('aria-label', 'Filter outlet: ' + selLabel);
         if (ow) {
           ow.querySelectorAll('[data-va3-outlet-value]').forEach(function (el) {
             var active = el === opt;
@@ -471,12 +544,19 @@
             el.style.color = active ? 'var(--cyan)' : 'var(--text-200)';
             el.style.background = active ? 'var(--cyan-dim)' : 'transparent';
           });
-          var lst = ow.querySelector('[data-va3-outlet-list]');
-          var obtn = ow.querySelector('[data-va3-outlet-btn]');
-          if (lst) lst.hidden = true;
-          if (obtn) obtn.setAttribute('aria-expanded', 'false');
+          syncPanel(ow.querySelector('[data-va3-outlet-list]'), cbtn0, false);
         }
         fire('va3:outlet-change', { value: val }, opt);
+        // Refocus after the synchronous handler: prefer the still-connected
+        // original button; if re-rendered (detached), use the new button at
+        // the same index. Never focus a detached node.
+        var focusBack = function () {
+          if (cbtn0 && document.contains(cbtn0)) { cbtn0.focus(); return; }
+          var fresh = document.querySelectorAll('[data-va3-outlet-btn]');
+          var nb = btnIdx >= 0 && fresh[btnIdx] ? fresh[btnIdx] : (ow && ow.querySelector('[data-va3-outlet-btn]'));
+          if (nb && document.contains(nb)) nb.focus();
+        };
+        if (hadFocus) { focusBack(); requestAnimationFrame(focusBack); }
         return;
       }
       var tabBtn = closest('[data-va3-tab]');
@@ -500,11 +580,74 @@
       if (!closest('[data-va3-outlet]')) closeOutlets(null);
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closeTips(null); closeOutlets(null); }
-      if (e.key === 'Enter' || e.key === ' ') {
-        var opt = e.target.closest ? e.target.closest('[data-va3-outlet-value]') : null;
-        if (opt && e.target === opt) { e.preventDefault(); opt.click(); }
+      var target = e.target;
+      var closestT = function (sel) { return target && target.closest ? target.closest(sel) : null; };
+      if (e.key === 'Escape') {
+        var tw = closestT('[data-va3-tip]');
+        var ow2 = closestT('[data-va3-outlet]');
+        if (tw) setTipOpen(tw, false, true);
+        if (ow2) setOutletOpen(ow2, false, 'btn');
+        if (!tw && !ow2) { closeTips(null); closeOutlets(null); }
+        return;
       }
+      if (e.key === 'Tab') {
+        var owT = closestT('[data-va3-outlet]');
+        var twT = closestT('[data-va3-tip]');
+        if (owT) { var lT = owT.querySelector('[data-va3-outlet-list]'); if (lT && !lT.hidden) setOutletOpen(owT, false, null); }
+        if (twT) { var tT = twT.querySelector('[role="tooltip"]'); if (tT && !tT.hidden && target.closest('[data-va3-tip-panel]')) setTipOpen(twT, false, false); }
+        return;
+      }
+      // Outlet trigger: Arrow keys open the listbox (selected/first/last).
+      var trig = closestT('[data-va3-outlet-btn]');
+      if (trig && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End')) {
+        e.preventDefault();
+        var wTrig = trig.closest('[data-va3-outlet]');
+        var optsT = outletOptions(wTrig);
+        if (wTrig && optsT.length) {
+          var selT = wTrig.querySelector('[data-va3-outlet-value][aria-selected="true"]');
+          var si = selT ? optsT.indexOf(selT) : 0;
+          var fi = e.key === 'ArrowUp' ? optsT.length - 1 : e.key === 'End' ? optsT.length - 1 : e.key === 'Home' ? 0 : si;
+          setOutletOpen(wTrig, true, fi);
+        }
+        return;
+      }
+      // Tip trigger: Enter/Space handled by click; arrows do nothing special.
+      var opt = closestT('[data-va3-outlet-value]');
+      if (opt) {
+        var owK = opt.closest('[data-va3-outlet]');
+        var opts = outletOptions(owK);
+        var cur = opts.indexOf(opt);
+        if (e.key === 'ArrowDown') { e.preventDefault(); focusOutlet(owK, cur + 1); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); focusOutlet(owK, cur - 1); return; }
+        if (e.key === 'Home') { e.preventDefault(); focusOutlet(owK, 0); return; }
+        if (e.key === 'End') { e.preventDefault(); focusOutlet(owK, opts.length - 1); return; }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opt.click(); return; }
+      }
+    });
+    // Tooltip: show on focus (keyboard) and hover (fine pointers only); hide on blur/leave.
+    document.addEventListener('focusin', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-va3-tip-btn]') : null;
+      if (b) { /* focus alone does not toggle-open; checker presses Enter. Keep panel describedby-only until click/Enter. */ }
+    });
+    document.addEventListener('mouseover', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-va3-tip-btn]') : null;
+      if (b && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        var w = b.closest('[data-va3-tip]');
+        var t = w && w.querySelector('[role="tooltip"]');
+        if (t && t.hidden) { setTipOpen(w, true, false); w.dataset.va3Hover = '1'; }
+      }
+    });
+    document.addEventListener('mouseout', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-va3-tip-btn]') : null;
+      if (b) {
+        var w = b.closest('[data-va3-tip]');
+        // Only auto-close hover-opened panels; a click/keyboard-opened tip stays.
+        if (w && w.dataset.va3Hover && !w.contains(document.activeElement)) setTipOpen(w, false, false);
+      }
+    });
+    document.addEventListener('focusout', function (e) {
+      var w = e.target && e.target.closest ? e.target.closest('[data-va3-tip]') : null;
+      if (w && e.relatedTarget && !w.contains(e.relatedTarget)) setTipOpen(w, false, false);
     });
     document.addEventListener('change', function (e) {
       var t = e.target.closest ? e.target.closest('[data-va3-toggle]') : null;

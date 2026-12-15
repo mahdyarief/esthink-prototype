@@ -107,6 +107,16 @@
           <h1 style="margin:2px 0 0;font-size:19px;font-weight:650;color:var(--text-100)">Modul ${p.label} belum aktif untuk ${opts.tenantName || "perusahaan Anda"}</h1>
         </div>
       </div>
+      ${opts.product === "esthink" ? App.h`<div class="alert" data-variant="default" role="alert" data-gate-alert tabindex="-1" hidden style="margin-bottom:18px;text-align:left">
+        <div style="display:flex;gap:10px;align-items:flex-start">
+          <span style="flex:none;color:var(--cyan)" aria-hidden="true">${icon("Mail", 16)}</span>
+          <div style="flex:1;min-width:0">
+            <h2 style="margin:0 0 4px;font-size:13.5px;font-weight:650;color:var(--text-100)">Simulasi permintaan</h2>
+            <p style="margin:0;font-size:12.5px;line-height:1.55;color:var(--text-200)">Simulasi demo: permintaan <b>tidak</b> dikirim dan <b>tidak</b> diteruskan ke tim penjualan ESTHINK.</p>
+          </div>
+          <button type="button" class="btn-ghost" data-gate-alert-close aria-label="Tutup pesan" style="flex:none;padding:4px 8px">${icon("X", 14)}</button>
+        </div>
+      </div>` : ""}
       <p style="margin:0 0 18px;font-size:14px;color:var(--text-200);line-height:1.6">${opts.licenceExpired ? App.h`Lisensi untuk tenant ini sudah berakhir. Perpanjang lisensi untuk membuka kembali modul ini.` : c.tagline}</p>
       <ul style="margin:0 0 24px;padding:0;list-style:none;display:grid;gap:9px">${points}</ul>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -126,12 +136,39 @@
       ${foot("Berhenti di lapis: lisensi")}
     </div>`));
     function onClick(e) {
-      if (e.target.closest("[data-gate-contact]")) { try { window.alert("Prototype \u2014 permintaan akan diteruskan ke tim penjualan."); } catch (_) {} }
+      var contact = e.target.closest("[data-gate-contact]");
+      if (contact) {
+        // Scope fix: only ESTHINK gets the inline panel. ESOPT keeps the original alert.
+        if (opts.product === "esthink") {
+          var alertBox = el.querySelector("[data-gate-alert]");
+          if (alertBox) {
+            alertBox.hidden = false;
+            closeBtnTarget = contact;
+            if (typeof alertBox.focus === "function") alertBox.focus();
+          }
+        } else { try { window.alert("Prototype \u2014 permintaan akan diteruskan ke tim penjualan."); } catch (_) {} }
+        return;
+      }
+      if (e.target.closest("[data-gate-alert-close]")) {
+        var box = el.querySelector("[data-gate-alert]");
+        if (box) box.hidden = true;
+        if (closeBtnTarget && typeof closeBtnTarget.focus === "function") closeBtnTarget.focus();
+        return;
+      }
       if (e.target.closest("[data-gate-other]") && opts.onOther) opts.onOther(opts.otherProduct);
       if (e.target.closest("[data-gate-logout]")) opts.onLogout();
     }
+    function onKeyDown(e) {
+      if (e.key !== "Escape") return;
+      var box = el.querySelector("[data-gate-alert]");
+      if (!box || box.hidden) return;
+      box.hidden = true;
+      if (closeBtnTarget && typeof closeBtnTarget.focus === "function") closeBtnTarget.focus();
+    }
+    var closeBtnTarget = null;
     el.addEventListener("click", onClick);
-    return function () { el.removeEventListener("click", onClick); };
+    el.addEventListener("keydown", onKeyDown);
+    return function () { el.removeEventListener("click", onClick); el.removeEventListener("keydown", onKeyDown); };
   }
 
   // Access denied page (L3 point 2): rendered in the layout outlet by

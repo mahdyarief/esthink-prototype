@@ -164,12 +164,12 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var formCard = ui.sectionCard({
       title: 'Metrik baru',
       body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 10px;align-items:start">
-        ${ui.field({ label: 'Nama metrik', span: 1, control: h`<input data-bi-metric-field="label" value="${draft.label}" placeholder="cth. Pendapatan per staf" class="input">` })}
-        ${ui.field({ label: 'Ukuran A', span: 1, control: h`<select data-bi-metric-field="a" class="select">${selOpts(draft.a)}</select>` })}
-        ${ui.field({ label: 'Operasi', span: 1, control: h`<select data-bi-metric-field="op" class="select">${opOpts}</select>` })}
-        ${ui.field({ label: 'Ukuran B', span: 1, control: h`<select data-bi-metric-field="b" class="select">${selOpts(draft.b)}</select>` })}
-        ${ui.field({ label: 'Skala', span: 1, control: h`<input data-bi-metric-field="scale" type="number" value="${draft.scale}" class="input">` })}
-        ${ui.field({ label: 'Format', span: 1, control: h`<select data-bi-metric-field="fmt" class="select">${fmtOpts}</select>` })}
+        ${ui.field({ label: 'Nama metrik', span: 1, id: 'bi-metric-label', control: h`<input id="bi-metric-label" aria-label="Nama metrik baru" data-bi-metric-field="label" value="${draft.label}" placeholder="cth. Pendapatan per staf" class="input">` })}
+        ${ui.field({ label: 'Ukuran A', span: 1, id: 'bi-metric-a', control: h`<select id="bi-metric-a" aria-label="Ukuran A metrik baru" data-bi-metric-field="a" class="select">${selOpts(draft.a)}</select>` })}
+        ${ui.field({ label: 'Operasi', span: 1, id: 'bi-metric-op', control: h`<select id="bi-metric-op" aria-label="Operasi metrik baru" data-bi-metric-field="op" class="select">${opOpts}</select>` })}
+        ${ui.field({ label: 'Ukuran B', span: 1, id: 'bi-metric-b', control: h`<select id="bi-metric-b" aria-label="Ukuran B metrik baru" data-bi-metric-field="b" class="select">${selOpts(draft.b)}</select>` })}
+        ${ui.field({ label: 'Skala', span: 1, id: 'bi-metric-scale', control: h`<input id="bi-metric-scale" aria-label="Skala metrik baru" data-bi-metric-field="scale" type="number" value="${draft.scale}" class="input">` })}
+        ${ui.field({ label: 'Format', span: 1, id: 'bi-metric-fmt', control: h`<select id="bi-metric-fmt" aria-label="Format metrik baru" data-bi-metric-field="fmt" class="select">${fmtOpts}</select>` })}
       </div>
       <div style="font-size:12px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">Catatan metode (dibangkitkan otomatis, contoh simulasi)</div><div data-bi-metric-method-note style="background:var(--bg-overlay);border-radius:6px;padding:8px 10px;color:var(--text-200);white-space:pre-wrap">${autoNote(draft, st)}</div></div>
       <div data-bi-metric-form-status style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" role="status" aria-live="polite">

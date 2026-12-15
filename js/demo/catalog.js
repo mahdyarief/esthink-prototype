@@ -13,19 +13,19 @@
     ".et-cat{height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg-base);color:var(--text-100);padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}",
     ".et-cat-inner{width:100%;max-width:1080px;margin:0 auto;padding:20px 16px 32px;box-sizing:border-box}",
     ".et-cat-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;margin-bottom:6px}",
-    ".et-cat-title{font-family:var(--font-display);font-size:24px;font-weight:800;line-height:1.15;margin:0}",
+    ".et-cat-title{font-family:var(--font-sans);font-size:24px;font-weight:700;line-height:1.3;letter-spacing:normal;text-wrap:balance;margin:0}",
     ".et-cat-sub{font-size:13px;color:var(--text-300);line-height:1.5;margin:6px 0 0;max-width:720px}",
     ".et-cat-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}",
     ".et-cat-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:18px 0 6px}",
     ".et-cat-filters .et-cat-field{display:flex;flex-direction:column;gap:5px}",
     ".et-cat-filters label{font-size:11px;color:var(--text-300);text-transform:uppercase;letter-spacing:.08em}",
-    ".et-cat-filters .input{min-height:40px}",
+    ".et-cat-filters .input,.et-cat-filters .select{min-height:40px}",
     ".et-cat-count{font-size:12px;color:var(--text-300);margin:10px 0 0}",
     ".et-cat-group-h{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--cyan);margin:26px 0 8px}",
     ".et-cat-tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border-dim);border-radius:var(--radius);background:var(--bg-elevated)}",
     "table.et-cat-table{width:100%;border-collapse:collapse;min-width:680px}",
     ".et-cat-table th{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-300);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border-dim);white-space:nowrap}",
-    ".et-cat-table td{font-size:13px;vertical-align:top;padding:12px;border-bottom:1px solid var(--border-dim)}",
+    ".et-cat-table td{font-size:13px;vertical-align:top;padding:12px;border-bottom:1px solid var(--border-dim);white-space:normal}",
     ".et-cat-table tr:last-child td{border-bottom:none}",
     ".et-cat-ch-title{font-weight:700;line-height:1.3}",
     ".et-cat-goal{font-size:12px;color:var(--text-300);line-height:1.45;margin-top:3px}",
@@ -72,7 +72,7 @@
     ".et-cat-details dl{margin:0;display:grid;gap:8px}",
     ".et-cat-details dt{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-300)}",
     ".et-cat-details dd{margin:2px 0 0;font-size:12px;color:var(--text-300);line-height:1.45;overflow-wrap:anywhere;word-break:break-word}",
-    "@media(max-width:700px){.et-cat-inner{padding:16px 12px 28px}.et-cat-title{font-size:20px}.et-cat-actions{margin-left:0}.et-cat-filters .et-cat-field{flex:1 1 100%}.et-cat-filters .input{width:100%;box-sizing:border-box}table.et-cat-table{min-width:0}.et-cat-table th.et-cat-hide-m,.et-cat-table td.et-cat-hide-m{display:none}.et-cat-table td{padding:10px 8px}.et-cat-table td:first-child{min-width:0;overflow-wrap:anywhere}.et-cat-details{display:block}}"
+    "@media(max-width:700px){.et-cat-inner{padding:16px 12px 28px}.et-cat-title{font-size:20px}.et-cat-actions{margin-left:0}.et-cat-filters .et-cat-field{flex:1 1 100%}.et-cat-filters .input,.et-cat-filters .select{width:100%;box-sizing:border-box}table.et-cat-table{min-width:0}.et-cat-table th.et-cat-hide-m,.et-cat-table td.et-cat-hide-m{display:none}.et-cat-table td{padding:10px 8px}.et-cat-table td:first-child{min-width:0;overflow-wrap:anywhere}.et-cat-details{display:block}}"
   ].join("\n");
 
   function ensureStyle() {
@@ -184,9 +184,9 @@
       (c.prerequisite ? "<div class=\"et-cat-goal\">Prasyarat: " + esc(c.prerequisite) + "</div>" : "") + "</td>" +
       "<td class=\"et-cat-hide-m et-cat-outcome\">" + esc(c.outcome || "-") + "</td>" +
       "<td style=\"text-align:right\"><span class=\"et-cat-meta\">" + (steps || "-") + " langkah</span><br>" +
-      "<a class=\"btn et-cat-start\" data-variant=\"outline\" data-size=\"sm\" href=\"" + esc(startHref(c)) + "\">" +
+      "<a class=\"btn et-cat-start\" data-variant=\"outline\" data-size=\"sm\" href=\"" + esc(startHref(c)) + "\" aria-label=\"Mulai manual: " + esc(c.title || c.id) + "\">" +
       iconHtml("Play", 14) + "Mulai manual</a>" +
-      "<button type=\"button\" class=\"btn et-cat-play\" data-variant=\"outline\" data-size=\"sm\" data-et-play=\"" + esc(c.id) + "\">" +
+      "<button type=\"button\" class=\"btn et-cat-play\" data-variant=\"outline\" data-size=\"sm\" data-et-play=\"" + esc(c.id) + "\" aria-label=\"Auto Play: " + esc(c.title || c.id) + "\">" +
       iconHtml("Play", 14) + "Auto Play</button></td></tr>";
   }
 
@@ -216,9 +216,9 @@
     var head = "<div><h3 class=\"et-cat-journey-title\">" + journeyIndex(j) + ". " + esc(j.title || j.id) + "</h3>" +
       (j.goal ? "<p class=\"et-cat-journey-goal\">" + esc(j.goal) + "</p>" : "") + "</div>" +
       "<div class=\"et-cat-actions\">" +
-      "<a class=\"btn et-cat-start\" data-variant=\"outline\" data-size=\"sm\" href=\"" + esc(startHref(chs[0], j.id)) + "\">" +
+      "<a class=\"btn et-cat-start\" data-variant=\"outline\" data-size=\"sm\" href=\"" + esc(startHref(chs[0], j.id)) + "\" aria-label=\"Mulai manual dari bab 1: " + esc(j.title || j.id) + "\">" +
       iconHtml("Play", 14) + "Mulai manual dari bab 1</a>" +
-      "<button type=\"button\" class=\"btn et-cat-play-j\" data-variant=\"primary\" data-size=\"sm\" data-et-play-journey=\"" + esc(j.id) + "\">" +
+      "<button type=\"button\" class=\"btn et-cat-play-j\" data-variant=\"primary\" data-size=\"sm\" data-et-play-journey=\"" + esc(j.id) + "\" aria-label=\"Auto Play perjalanan: " + esc(j.title || j.id) + "\">" +
       iconHtml("Play", 14) + "Auto Play perjalanan</button></div>";
     var meta = "<p class=\"et-cat-journey-meta\">" +
       "<b>Pelaku:</b> " + esc(j.actor || "-") + "<br>" +
@@ -291,7 +291,7 @@
       });
       body = order.map(function (g) {
         return "<h2 class=\"et-cat-group-h\">" + esc(g) + "</h2>" +
-          "<div class=\"et-cat-tablewrap\"><table class=\"et-cat-table\"><thead><tr>" +
+          "<div class=\"et-cat-tablewrap table-container\"><table class=\"table et-cat-table\"><thead><tr>" +
           "<th>Bab</th><th class=\"et-cat-hide-m\">Masuk sebagai</th><th class=\"et-cat-hide-m\">Hasil</th>" +
           "<th style=\"text-align:right\"><span class=\"sr-only\">Mulai</span></th></tr></thead><tbody>" +
           byGroup[g].map(row).join("") + "</tbody></table></div>";
@@ -316,7 +316,7 @@
       "<input id=\"et-cat-search\" class=\"input\" type=\"search\" data-et-search value=\"" + esc(search) +
       "\" placeholder=\"Cari bab, peran, atau data\" autocomplete=\"off\"></div>" +
       "<div class=\"et-cat-field\"><label for=\"et-cat-group\">Kelompok</label>" +
-      "<select id=\"et-cat-group\" class=\"input\" data-et-group-select><option value=\"\">Semua kelompok</option>" + groupOpts + "</select></div>" +
+      "<select id=\"et-cat-group\" class=\"select\" data-et-group-select><option value=\"\">Semua kelompok</option>" + groupOpts + "</select></div>" +
       "</div>" +
       "<p class=\"et-cat-count\">" + shown.length + " dari " + all.length + " bab \u00b7 " + journeys().length + " perjalanan</p>" +
       viewSwitch(view) +
