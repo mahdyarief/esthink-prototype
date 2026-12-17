@@ -38,7 +38,7 @@
     ".et-cat-play-j{margin-left:6px}",
     ".et-cat-journey{border:1px solid var(--border-dim);border-radius:var(--radius);background:var(--bg-elevated);padding:14px 14px 10px;margin:0 0 14px}",
     ".et-cat-journey-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}",
-    ".et-cat-journey-title{font-family:var(--font-display);font-size:17px;font-weight:800;line-height:1.25;margin:18px 0 0}",
+    ".et-cat-journey-title{font-family:var(--font-display);font-size:17px;font-weight:700;line-height:1.3;margin:18px 0 0}",
     ".et-cat-journey-goal{font-size:12.5px;color:var(--text-300);line-height:1.5;margin:4px 0 0;max-width:760px}",
     ".et-cat-journey-meta{font-size:12px;color:var(--text-300);line-height:1.55;margin-top:8px}",
     ".et-cat-journey-meta b{color:var(--text-100)}",

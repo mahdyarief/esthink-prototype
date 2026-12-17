@@ -12924,7 +12924,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   --text-200: #334155;
   --text-300: #64748b;
   --text-accent: #1e3aba;
-  --font-display: "Syne", sans-serif;
+  --font-display: var(--font-sans);
   --font-body: "DM Sans", sans-serif;
   --sidebar-w: 232px;
   --topbar-h: 54px;
