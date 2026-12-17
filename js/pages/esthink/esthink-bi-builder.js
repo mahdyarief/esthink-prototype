@@ -453,7 +453,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     });
     var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px] bi-add-card" style="grid-column:span 3;min-height:120px;display:grid;place-items:center;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)"><div style="text-align:center;font-size:12px">${icon('Plus', 18)}<br>Visual baru<br><span style="font-size:10.5px">atau seret field ke area kosong</span></div></button>`;
     var canvas = h`<main style="min-width:0">
-      <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;gap:10px;align-items:center;flex-wrap:wrap">
         <input aria-label="Nama report" data-bi-name value="${draft.name}" class="input" style="width:260px;font-weight:700">
         ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims })}
       </div>

@@ -260,7 +260,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
       ${ui.sectionCard({ title: 'Riwayat lokal (simulasi)', sub: 'Catatan hanya tersimpan selama halaman terbuka dan hilang saat halaman ditutup', style: 'margin-top:14px', body: h`
         <div style="display:grid;gap:8px" data-testid="edge-history">
           ${history.map(function (it) {
-            return h`<div class="card" style="padding:10px 14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid ${it.ok ? 'var(--up)' : 'var(--warn)'}">
+            return h`<div class="card" style="padding:10px 14px;display:flex;flex-direction:row;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid ${it.ok ? 'var(--up)' : 'var(--warn)'}">
               <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${it.at}</span>
               <span style="font-size:12px;flex:1">${it.text}</span>${badge(it.ok, it.ok ? 'Tercatat' : 'Ditolak')}
             </div>`;

@@ -592,7 +592,7 @@
       var SITE_PACKS = S.SITE_PACKS || [];
       var activeCount = SITE_PACKS.filter(function (p) { return p.status === 'active'; }).length;
       var body = h`
-        <div class="card px-[15px] py-[15px]" style="display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;margin-bottom:16px">
+        <div class="card px-[15px] py-[15px]" style="display:flex;flex-direction:row;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;margin-bottom:16px">
           <div style="display:flex;gap:28px;flex-wrap:wrap">
             <div><div style="font-size:10.5px;color:var(--text-300);text-transform:uppercase;letter-spacing:.06em">Organisasi</div><div style="font-size:14.5px;font-weight:600;color:var(--text-100)">${D.ORG.name}</div></div>
             <div><div style="font-size:10.5px;color:var(--text-300);text-transform:uppercase;letter-spacing:.06em">Domain Pack aktif</div><div style="font-size:14.5px;font-weight:600;color:var(--text-100)">${activeCount} dari ${SITE_PACKS.length}</div></div>

@@ -79,7 +79,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
               <div style="font-family:var(--font-mono);font-size:22px;font-weight:700;margin:6px 0">${o ? X.pct(o.oee * 100) : 'N/A'}</div>
               ${o ? [['Availability', o.A], ['Performance', o.P], ['Quality', o.Q]].map(function (kv) {
                 return h`<div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-300)"><span>${kv[0]}</span><span style="font-family:var(--font-mono);color:var(--text-100)">${X.pct(kv[1] * 100)}</span></div>`;
-              }).join('') : h`<div style="font-size:11.5px;color:var(--text-300)">${plannedSet ? 'Planned production time kosong untuk lini ini.' : 'Waktu produksi terencana belum dikonfigurasi.'}</div>`}
+              }) : h`<div style="font-size:11.5px;color:var(--text-300)">${plannedSet ? 'Planned production time kosong untuk lini ini.' : 'Waktu produksi terencana belum dikonfigurasi.'}</div>`}
               <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-300);margin-top:6px"><span>FPY (contoh)</span><span style="font-family:var(--font-mono);color:var(--text-100)">${X.pct(fpyPct(l))}</span></div>
               <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-300)"><span>Scrap</span><span style="font-family:var(--font-mono);color:var(--text-100)">${X.pct(scrapPct(l))}</span></div>
             </div>`;

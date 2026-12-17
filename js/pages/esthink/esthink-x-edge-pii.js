@@ -71,14 +71,14 @@ App.page('esthink-x-edge-pii', async function (el, ctx) {
       ${ui.sectionCard({ title: 'Karantina', sub: 'Record yang ditahan karena gagal de-identifikasi. Isi hanya alasan dan nama field — tanpa nilai PII.', style: 'margin-top:14px', body: h`
         <div style="display:grid;gap:8px" data-testid="pii-quarantine">
           ${localQuarantine.length ? localQuarantine.map(function (q) {
-            return h`<div class="card" style="padding:10px 14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid var(--warn)">
+            return h`<div class="card" style="padding:10px 14px;display:flex;flex-direction:row;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid var(--warn)">
               <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${q.at}</span>
               <span style="font-size:12px;flex:1">${q.reason}</span>
               <span style="font-size:11.5px;color:var(--text-300)">field: ${q.names.join(', ')} · ${q.records} record</span>
             </div>`;
           }) : ''}
           ${X.PII_QUARANTINE.map(function (q) {
-            return h`<div class="card" style="padding:10px 14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid var(--warn)">
+            return h`<div class="card" style="padding:10px 14px;display:flex;flex-direction:row;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid var(--warn)">
               <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${q.at}</span>
               <span style="font-size:12px;flex:1">${q.reason}</span>
               <span style="font-size:11.5px;color:var(--text-300)">${q.source} · ${q.records} record</span>

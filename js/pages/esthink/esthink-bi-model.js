@@ -35,7 +35,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var tableCards = ds.tables.map(function (t) {
       var tb = B.BI_TABLES[t];
       var colChips = tb.columns.map(function (c) { return h`<span style="font-size:10.5px;background:var(--bg-overlay);padding:2px 6px;border-radius:4px">${icon(SH.KIND_ICON[c.type] || 'Type', 10)} ${c.name}</span>`; });
-      return h`<div class="card px-[10px] py-[10px]" style="border-top:3px solid ${tb.kind === 'dimensi' ? '#10B981' : '#6366F1'}"><div style="display:flex;justify-content:space-between;gap:6px"><b style="font-size:12.5px">${icon('Table2', 12)} ${tb.label}</b>${SH.pill(tb.kind, tb.kind === 'dimensi' ? 'ok' : 'info')}</div><div style="font-size:10.5px;color:var(--text-300);margin:3px 0 6px">${srcName(tb.source)} · ${tb.name} · ${tb.rows.length.toLocaleString('id-ID')} baris</div><div style="display:flex;flex-wrap:wrap;gap:4px">${colChips}</div></div>`;
+      return h`<div class="card px-[10px] py-[10px]" style="border-top:3px solid ${tb.kind === 'dimensi' ? '#10B981' : '#6366F1'}"><div style="display:flex;flex-direction:row;justify-content:space-between;gap:6px"><b style="font-size:12.5px">${icon('Table2', 12)} ${tb.label}</b>${SH.pill(tb.kind, tb.kind === 'dimensi' ? 'ok' : 'info')}</div><div style="font-size:10.5px;color:var(--text-300);margin:3px 0 6px">${srcName(tb.source)} · ${tb.name} · ${tb.rows.length.toLocaleString('id-ID')} baris</div><div style="display:flex;flex-wrap:wrap;gap:4px">${colChips}</div></div>`;
     });
     var tablesCard = ui.sectionCard({
       title: 'Tabel dalam model',
@@ -49,7 +49,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     if (!retail) {
       var relRows = ds.tables.map(function (t) {
         var shared = F.dims.filter(function (d) { return d.tables.indexOf(t) >= 0 && d.tables.filter(function (x) { return ds.tables.indexOf(x) >= 0; }).length > 1; });
-        return h`<div style="display:flex;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:0 0 300px">${B.BI_TABLES[t].label}</span><span style="font-size:11px;color:var(--text-300)">${icon('Link2', 11)} ${shared.map(function (d) { return d.label; }).join(' · ') || 'berdiri sendiri'}</span></div>`;
+        return h`<div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:0 0 300px">${B.BI_TABLES[t].label}</span><span style="font-size:11px;color:var(--text-300)">${icon('Link2', 11)} ${shared.map(function (d) { return d.label; }).join(' · ') || 'berdiri sendiri'}</span></div>`;
       });
       relCard = ui.sectionCard({
         title: 'Relasi',
@@ -59,7 +59,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       });
     } else {
       var relRows2 = (B.BI_RELATIONS || []).map(function (r) {
-        return h`<div style="display:flex;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:1">${B.BI_TABLES[r.from].label}</span><span style="font-size:10.5px;color:var(--text-300);white-space:nowrap">${icon('Link2', 11)} ${r.key} · ${r.card}</span></div>`;
+        return h`<div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:1">${B.BI_TABLES[r.from].label}</span><span style="font-size:10.5px;color:var(--text-300);white-space:nowrap">${icon('Link2', 11)} ${r.key} · ${r.card}</span></div>`;
       });
       relCard = ui.sectionCard({
         title: 'Relasi',

@@ -556,7 +556,7 @@
     var bodyHtml = withNotes(body, body.notes);
     var resizeHtml = (!o3.readOnly && o3.onResizeStart) ? h`<div data-bi-resize role="separator" aria-label="Ubah ukuran visual" title="Tarik untuk mengubah ukuran" style="position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,var(--text-300) 50% 60%,transparent 60% 72%,var(--text-300) 72% 82%,transparent 82%);border-radius:3px;opacity:${o3.selected ? 0.9 : 0.45}"></div>` : '';
     return {
-      html: h`<div class="card px-[15px] py-[15px]" data-bi-card="${v.id}" style="grid-column:span ${v.w};min-width:0;position:relative;cursor:${o3.readOnly ? 'default' : 'pointer'};outline:${o3.selected ? '2px solid var(--cyan)' : 'none'};outline-offset:1px"><div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;cursor:${o3.readOnly ? 'default' : 'grab'}"${o3.readOnly ? '' : h` draggable="true" data-bi-drag-handle title="Geser untuk memindahkan visual"`}><span style="display:flex;align-items:center;gap:6px">${headerBits}</span></div>${drillPathHtml}${insHtml}<div data-bi-card-body>${bodyHtml}</div>${resizeHtml}</div>`,
+      html: h`<div class="card px-[15px] py-[15px]" data-bi-card="${v.id}" style="grid-column:span ${v.w};min-width:0;position:relative;cursor:${o3.readOnly ? 'default' : 'pointer'};outline:${o3.selected ? '2px solid var(--cyan)' : 'none'};outline-offset:1px"><div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;cursor:${o3.readOnly ? 'default' : 'grab'}"${o3.readOnly ? '' : h` draggable="true" data-bi-drag-handle title="Geser untuk memindahkan visual"`}><span style="display:flex;align-items:center;gap:6px">${headerBits}</span></div>${drillPathHtml}${insHtml}<div data-bi-card-body>${bodyHtml}</div>${resizeHtml}</div>`,
       chartSpec: body.chart || null,
       effectiveVisual: ev
     };
@@ -587,7 +587,10 @@
     return { out: out, rejected: rejected };
   }
 
+  // A second async mount can finish on the same outlet before router cleanup.
+  var studioCleanup = Symbol.for('esthink.studio.cleanup');
   function mountStudioPlus(el, ctx, mode) {
+    if (el[studioCleanup]) el[studioCleanup]();
     var B = ctx._B; B_ref = B;
     var studio = createStudio(B, function () { if (!suppress) render(); });
     var suppress = false, destroyed = false;
@@ -739,7 +742,7 @@
         if (s.kind === 'filter') ctrl = h`<select aria-label="Kolom filter" data-bi-prep-step="${i}" data-bi-prep-field="col" class="select">${colOpts(s.col || '')}</select><span style="font-size:12px">=</span><input aria-label="Nilai filter" data-bi-prep-step="${i}" data-bi-prep-field="val" value="${s.val || ''}" placeholder="nilai" class="input" style="width:140px">`;
         else if (s.kind === 'derive') ctrl = h`<input aria-label="Nama kolom" data-bi-prep-step="${i}" data-bi-prep-field="name" value="${s.name || ''}" placeholder="nama kolom" class="input" style="width:130px"><span style="font-size:12px">=</span><select aria-label="Pembilang" data-bi-prep-step="${i}" data-bi-prep-field="a" class="select">${colOpts(s.a || '')}</select><span style="font-size:12px">÷</span><select aria-label="Penyebut" data-bi-prep-step="${i}" data-bi-prep-field="b" class="select">${colOpts(s.b || '')}</select>`;
         else ctrl = h`<span style="font-size:12px">kelompokkan per</span><select aria-label="Kelompok" data-bi-prep-step="${i}" data-bi-prep-field="by" class="select">${colOpts(s.by || '')}</select><span style="font-size:12px">jumlahkan</span><select aria-label="Kolom dijumlahkan" data-bi-prep-step="${i}" data-bi-prep-field="sum" class="select">${colOpts(s.sum || '')}</select>`;
-        return h`<div class="card px-[12px] py-[10px]" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${i + 1}</span>${icon(meta[2], 13, { style: 'color:var(--cyan)' })}<span style="font-size:12px;font-weight:600;min-width:110px">${meta[1]}</span>${ctrl}<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" aria-label="Hapus langkah" data-bi-prep-delstep="${i}" style="margin-left:auto;color:var(--down)">${icon('Trash2', 12)}</button></div>`;
+        return h`<div class="card px-[12px] py-[10px]" style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${i + 1}</span>${icon(meta[2], 13, { style: 'color:var(--cyan)' })}<span style="font-size:12px;font-weight:600;min-width:110px">${meta[1]}</span>${ctrl}<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" aria-label="Hapus langkah" data-bi-prep-delstep="${i}" style="margin-left:auto;color:var(--down)">${icon('Trash2', 12)}</button></div>`;
       });
       var tableOpts = Object.values(B.BI_TABLES || {}).map(function (t) { return h`<option value="${t.id}"${p.table === t.id ? h` selected` : ''}>${t.label}</option>`; });
       var schedOpts = ['Manual', 'Setiap jam', 'Setiap hari 03:00', 'Saat data baru masuk'].map(function (x) { return h`<option value="${x}"${p.schedule === x ? h` selected` : ''}>${x}</option>`; });
@@ -1160,16 +1163,21 @@
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
     el.addEventListener('input', onInput);
+    el[studioCleanup] = dispose;
     render();
-    return function () {
+    return dispose;
+
+    function dispose() {
+      if (destroyed) return;
       destroyed = true;
+      delete el[studioCleanup];
       sqlSim = null; sqlAudit = [];
       studio.dispose();
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('input', onInput);
       delete window.__biExploreCsv;
-    };
+    }
   }
 
   window.__biStudio = {

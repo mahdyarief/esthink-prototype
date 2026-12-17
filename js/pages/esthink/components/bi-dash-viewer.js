@@ -220,7 +220,7 @@
         subtitle: dash.owner + ' · diperbarui ' + dash.updated + ' · dibagikan ke ' + ((dash.share && dash.share.roles) || []).join(', '),
         actions: actions,
         body: h`<div>
-          <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: site, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims, readOnly: true })}</div>
+          <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: site, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims, readOnly: true })}</div>
           ${crossTag}
           <div style="display:grid;grid-template-columns:${breached.length ? '2fr 1fr' : '1fr'};gap:10px;margin-bottom:10px">${summaryCard}${breachCard}</div>
           ${grid}
