@@ -855,6 +855,7 @@
   function parkGuide() {
     if (state.dead) return;
     var dlg = openDialog();
+    if (dlg && dlg.id === "et-document-brief-drawer") dlg = null;
     var panel = null;
     if (dlg) {
       try { panel = dlg.querySelector(":scope > div:first-child"); } catch (e) { panel = null; }

@@ -1,3 +1,4 @@
+import './document-brief.js';
 // ============================================================================
 // VA2 — v2 layout: sidebars, topbar, Admin Console shell.
 // Port of the product shell chrome of HEAD:src/App.jsx and the Admin Console
@@ -406,6 +407,8 @@
       var groupOpen = {}; // key = group label -> bool
       var destroyed = false;
       var supportTimer = null;
+      var docBriefHandle = null;
+
       var studioChangeHandler = function () { renderSidebar(); };
 
       function bcFor(navId) {
@@ -451,7 +454,7 @@
         var text = extension || added ? 'P2' : 'P1';
         var detail = extension ? 'Menu P1 dengan pengembangan P2 · ' + extension :
           added ? 'Fase 2 · ' + added : 'Fase 1 · Menu tersedia di frontend ESTHINK';
-        return { text: text, html: H`<span class="badge" data-variant="${text === 'P2' ? 'default' : 'outline'}" data-menu-scope="${text}" title="${detail}" style="flex:none;font-size:10px;padding:1px 5px">${text}</span>` };
+        return { text: text, detail: detail, html: H`<span class="badge" data-variant="${text === 'P2' ? 'default' : 'outline'}" data-menu-scope="${text}" title="${detail}" style="flex:none;font-size:10px;padding:1px 5px">${text}</span>` };
       }
 
       function navItemHtml(it) {
@@ -810,6 +813,7 @@
             right.push(H`<style>@media(max-width:700px){.topbar:has([data-notif-root]){grid-template-columns:auto minmax(0,1fr) auto auto auto auto auto!important}.topbar:has([data-notif-root]) .menu-btn{grid-column:1;grid-row:1}.topbar:has([data-notif-root]) .topbar-search{grid-column:2;grid-row:1}.topbar:has([data-notif-root]) [data-notif-root]{grid-column:3;grid-row:1}.topbar:has([data-notif-root]) [data-lang-root]{grid-column:4;grid-row:1}.topbar:has([data-notif-root]) .et-journeys-btn{grid-column:5;grid-row:1}.topbar:has([data-notif-root]) .topbar-user{grid-column:6;grid-row:1}.topbar:has([data-notif-root]) .topbar-tenant{grid-column:1/-1;grid-row:2}.topbar:has([data-notif-root]) .topbar-switch{grid-column:1/-1;grid-row:2;justify-self:stretch}.topbar:has([data-notif-root]) [data-notif-root] .alert-btn{grid-column:auto;grid-row:auto}.topbar:has([data-notif-root]) [data-lang-root] .lang-btn{grid-column:auto;grid-row:auto}#esthink-notif-panel{position:fixed!important;top:120px!important;left:12px!important;right:12px!important;width:auto!important;max-width:calc(100vw - 24px)!important;min-width:0!important}#esthink-lang-menu{max-width:calc(100vw - 24px)!important;min-width:0!important;width:min(220px,calc(100vw - 24px))!important}#user-menu{max-width:calc(100vw - 24px)!important;min-width:0!important;width:min(280px,calc(100vw - 24px))!important}}</style><div class="popover" data-popover-initialized="true" style="position:relative;display:inline-flex" data-notif-root><button type="button" class="btn alert-btn" data-variant="ghost" data-action="notif" aria-haspopup="true" aria-controls="esthink-notif-panel" aria-expanded="${notifOpen ? 'true' : 'false'}" aria-label="Notifikasi: ${notifCount} alert aktif">${icon('Bell', 16, { 'aria-hidden': 'true' })}${notifCount ? H`<span class="alert-badge-dot" aria-hidden="true">${notifCount}</span>` : ''}</button><div id="esthink-notif-panel" class="et-notif-panel" data-popover data-popover-initialized="true" data-notif-panel aria-hidden="${notifOpen ? 'false' : 'true'}" data-state="${notifOpen ? 'open' : 'closed'}" role="region" aria-label="Notifikasi ESTHINK" tabindex="-1" style="${panelStyle}${notifOpen ? '' : ';display:none'}"><div style="padding:12px 14px;border-bottom:1px solid var(--border)"><div style="font-size:13px;font-weight:600">Notifikasi</div><div style="font-size:11.5px;color:var(--muted-foreground);margin-top:2px">${notifCount} alert aktif untuk ${tenantName || 'perusahaan Anda'}</div></div><div style="padding:10px 14px;font-size:12.5px;line-height:1.55;color:var(--muted-foreground)">Buka Alert &amp; Actions untuk melihat antrean, lonjakan antrean, dan alert outlet.</div><div style="padding:0 14px 12px;display:flex;justify-content:flex-end"><button type="button" class="item" data-action="notif-open-alerts" style="width:auto;padding:8px 10px;border:none;background:none;font:inherit;font-size:12.5px;cursor:pointer;color:var(--cyan)">Buka Alert &amp; Actions</button></div></div></div>`);
             var langPanelStyle = 'position:absolute;top:calc(100% + 8px);right:0;left:auto;width:min(220px,calc(100vw - 24px));max-width:calc(100vw - 24px)!important;min-width:0!important;box-sizing:border-box;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-md);z-index:60;overflow:hidden';
             right.push(H`<div class="dropdown-menu" data-dropdown-menu-initialized="true" style="position:relative;display:inline-flex" data-lang-root><button type="button" class="btn lang-btn" data-action="lang" aria-haspopup="menu" aria-controls="esthink-lang-menu" aria-expanded="${langMenuOpen ? 'true' : 'false'}" aria-label="Bahasa: ${lang}. Pilih bahasa">${lang}</button><div id="esthink-lang-menu" data-popover data-popover-initialized="true" data-lang-menu aria-hidden="${langMenuOpen ? 'false' : 'true'}" data-state="${langMenuOpen ? 'open' : 'closed'}" role="menu" aria-label="Pilih bahasa" style="${langPanelStyle}${langMenuOpen ? '' : ';display:none'}"><button type="button" role="menuitemradio" aria-checked="${lang === 'ID' ? 'true' : 'false'}" class="item" data-action="lang-set" data-lang="ID" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer">Bahasa Indonesia (ID)${lang === 'ID' ? H`<span data-lang-check style="margin-left:auto" aria-hidden="true">${icon('Check', 14)}</span>` : ''}</button><button type="button" role="menuitemradio" aria-checked="${lang === 'EN' ? 'true' : 'false'}" class="item" data-action="lang-set" data-lang="EN" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;padding:11px 14px;font-size:12.5px;cursor:pointer">English (EN)${lang === 'EN' ? H`<span data-lang-check style="margin-left:auto" aria-hidden="true">${icon('Check', 14)}</span>` : ''}</button></div></div>`);
+            right.push(H`<div style="position:relative;display:inline-flex" data-brief-root><button type="button" class="alert-btn et-docbrief-btn" data-action="document-brief" aria-label="Buka Document Brief" aria-haspopup="dialog" aria-controls="et-document-brief-drawer" title="Document Brief">${icon('FileText', 16, { 'aria-hidden': 'true' })}</button></div>`);
           } else {
             right.push(H`<button type="button" class="alert-btn" aria-label="Notifikasi: 7 alert aktif">${icon('Bell', 16, { 'aria-hidden': 'true' })}<span class="alert-badge-dot" aria-hidden="true">7</span></button>`);
             right.push(H`<button type="button" class="lang-btn" data-action="lang" aria-label="Bahasa: ${lang}. Ganti bahasa">${lang}</button>`);
@@ -924,6 +928,7 @@
       }
       function doNavigate(navId, params) {
         if (isEsthink) closeHeaderPanels(false);
+        if (docBriefHandle) { try { docBriefHandle.close(); } catch (e) { /* ignore */ } docBriefHandle = null; }
         setSidebar(false);
         if (opts.onNavigate) { opts.onNavigate(navId, params || null); return; }
         if (typeof App.navigate === 'function') { App.navigate(navId, params || null); return; }
@@ -945,6 +950,27 @@
         if (searchInput) searchInput.value = '';
         renderSearchResults();
         doNavigate(r.navId, r.navParams || null);
+      }
+      function openDocumentBrief() {
+        if (!isEsthink) return;
+        if (docBriefHandle) { try { docBriefHandle.close(); } catch (e) { /* ignore */ } docBriefHandle = null; }
+        var scope = menuScope(activeNav);
+        var activeLabel = activeNav ? (BC[activeNav] ? BC[activeNav][BC[activeNav].length - 1] : activeNav) : 'Menu aktif';
+        var builder = (App.documentBrief && typeof App.documentBrief.build === 'function') ? App.documentBrief.build : null;
+        var body = builder ? builder(activeNav, scope, activeLabel) : H`<p style="font-size:12.5px;color:var(--text-200)">Belum dipetakan.</p>`;
+        var handle = (App.ui && App.ui.drawer && typeof App.ui.drawer.open === 'function') ? App.ui.drawer.open({ title: 'Document Brief', sub: activeLabel, width: 520, body: body }) : null;
+        docBriefHandle = handle;
+        if (handle && handle.el) {
+          handle.el.id = 'et-document-brief-drawer';
+          var onclose = function () {
+            if (docBriefHandle === handle) {
+              docBriefHandle = null;
+              var trigger = document.querySelector('[data-action="document-brief"]');
+              if (trigger) trigger.focus({ preventScroll: true });
+            }
+            handle.el.removeEventListener('close', onclose); };
+          handle.el.addEventListener('close', onclose);
+        }
       }
 
       // ---------- events (delegated on wrap) ----------
@@ -985,6 +1011,7 @@
           if (action === 'user-menu') { setUserMenu(!userMenuOpen); if (userMenuOpen) { setNotif(false); setLangMenu(false); } return; }
           if (action === 'notif') { setNotif(!notifOpen); return; }
           if (action === 'notif-open-alerts') { setNotif(false); doNavigate('esthink-alerts', null); return; }
+          if (action === 'document-brief') { openDocumentBrief(); return; }
           if (action === 'lang' && isEsthink) { setLangMenu(!langMenuOpen); return; }
           if (action === 'lang-set') {
             var nextLang = act.getAttribute('data-lang') === 'EN' ? 'EN' : 'ID';
@@ -1225,6 +1252,7 @@
         destroy: function () {
           if (destroyed) return;
           destroyed = true;
+          if (docBriefHandle) { try { docBriefHandle.close(); } catch (e) { /* ignore */ } docBriefHandle = null; }
           wrap.removeEventListener('click', onClick);
           wrap.removeEventListener('keydown', onKeyDown);
           wrap.removeEventListener('input', onInput);
