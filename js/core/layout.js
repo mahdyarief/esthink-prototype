@@ -422,12 +422,46 @@
       }
 
       // ---------- sidebar fragments (builders return Safe h values) ----------
+      // ESTHINK navigation provenance, independent of permissions and notification counts.
+      function menuScope(id) {
+        if (!isEsthink) return null;
+        var extension = {
+          'esthink-sales': 'Margin dan biaya SDM · FR-F12–F13',
+          'esthink-alerts': 'Tindakan per domain · FR-I15',
+          'esthink-admin': 'Lisensi dan format lokasi · FR-A15–A18',
+          'esthink-reports': 'Jadwal dari Studio · FR-S04',
+          'chat': 'Sitasi sumber · FR-I14'
+        }[id];
+        var epic = {
+          hc: 'Healthcare · FR-M', mfg: 'Manufacturing · FR-N',
+          bld: 'Building · FR-O', bh: 'Business Health · FR-Q',
+          edge: 'Edge & Compliance · FR-P'
+        }[id.split('-')[2]];
+        var added = {
+          'esthink-connectors': 'Konektor · FR-B12–B15',
+          'esthink-domainpack': 'Domain Pack · FR-A15–A17',
+          'esthink-pinned': 'Dashboard Studio · FR-S03–S04',
+          'esthink-bi-explore': 'Explore · FR-S12–S13 (Should)'
+        }[id] || (id.startsWith('esthink-bi-') ? 'Analytics Studio · FR-S' :
+          id.startsWith('esthink-x-') ? epic : '');
+        var existing = ['esthink-overview','esthink-liveops','esthink-flow','esthink-queue',
+          'esthink-experience','esthink-benchmark','location-hierarchy','topo-groups','users'].includes(id)
+          || id.startsWith('ticket-');
+        if (!extension && !added && !existing) return null;
+        var text = extension || added ? 'P2' : 'P1';
+        var detail = extension ? 'Menu P1 dengan pengembangan P2 · ' + extension :
+          added ? 'Fase 2 · ' + added : 'Fase 1 · Menu tersedia di frontend ESTHINK';
+        return { text: text, html: H`<span class="badge" data-variant="${text === 'P2' ? 'default' : 'outline'}" data-menu-scope="${text}" title="${detail}" style="flex:none;font-size:10px;padding:1px 5px">${text}</span>` };
+      }
+
       function navItemHtml(it) {
         var isActive = activeNav === it.navId ||
           (it.pinnedId != null && activeNav === 'esthink-pinned' && activeParams && activeParams.open === it.pinnedId);
         var badge = it.pinnedId != null ? null : badges[it.navId];
         var ariaLabel = badge ? it.label + ', ' + badge + ' notifikasi' : it.label;
-        return H`<div class="nav-item${isActive ? ' active' : ''}" role="button" tabindex="0"${isActive ? raw(' aria-current="page"') : ''} aria-label="${ariaLabel}" data-nav="${it.navId}"${it.pinnedId != null ? raw(' data-pinned-open="' + esc(it.pinnedId) + '"') : ''}${it.sub ? raw(' style="' + cssText({ paddingLeft: 28, fontSize: 12, opacity: isActive ? 1 : 0.8 }) + '"') : ''}>${icon(it.icon, it.sub ? 13 : 15)}<span style="flex:1">${it.label}</span>${badge ? H`<span class="nav-badge" aria-hidden="true">${badge}</span>` : ''}</div>`;
+        var scope = menuScope(it.navId);
+        if (scope) ariaLabel = it.label + ' · ' + scope.text + (badge ? ', ' + badge + ' notifikasi' : '');
+        return H`<div class="nav-item${isActive ? ' active' : ''}" role="button" tabindex="0"${isActive ? raw(' aria-current="page"') : ''} aria-label="${ariaLabel}" data-nav="${it.navId}"${it.pinnedId != null ? raw(' data-pinned-open="' + esc(it.pinnedId) + '"') : ''}${it.sub ? raw(' style="' + cssText({ paddingLeft: 28, fontSize: 12, opacity: isActive ? 1 : 0.8 }) + '"') : ''}>${icon(it.icon, it.sub ? 13 : 15)}<span style="flex:1">${it.label}</span>${scope ? scope.html : ''}${badge ? H`<span class="nav-badge" aria-hidden="true">${badge}</span>` : ''}</div>`;
       }
       function navGroupHtml(g) {
         var ids = g.ids || [];
