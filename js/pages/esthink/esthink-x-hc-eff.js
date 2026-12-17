@@ -62,7 +62,7 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
 
     var body = h`
       ${ui.inlineNotice({ tone: 'info', body: 'Data agregat dan ter-de-identifikasi. Identitas pasien dibuang di connector (PII Scrubber); ESTHINK tidak menilai kinerja dokter atau staf individual. Angka cakupan, usia klaim, dan margin di bawah adalah simulasi.' })}
-      <div class="card" style="padding:12px 16px;margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+      <div class="card" style="padding:12px 16px;margin-top:12px;display:flex;flex-direction:row;justify-content:flex-start;gap:12px;flex-wrap:wrap;align-items:end">
         <label style="font-size:11px;color:var(--text-300)">Unit & shift
           <select aria-label="Pilih unit dan shift" class="select" style="width:auto;min-width:220px;display:block;margin-top:4px" data-xhceff-unit>
             <option value="">Semua unit & shift</option>
@@ -71,7 +71,7 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
         <label style="font-size:11px;color:var(--text-300)">Uji TT tersedia (simulasi)
           <input aria-label="Jumlah TT tersedia untuk simulasi" class="input" type="number" min="0" step="1" value="${beds}" style="width:120px;display:block;margin-top:4px" data-xhceff-beds>
         </label>
-        <span style="font-size:11px;color:var(--text-300)">Isi 0 untuk melihat BOR dan pendapatan per TT menjadi N/A. Formula & denominator tampil pada metodologi tiap KPI.</span>
+        <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Isi 0 untuk melihat BOR dan pendapatan per TT menjadi N/A. Formula & denominator tampil pada metodologi tiap KPI.</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0">
         ${ui.kpiCard({ label: 'BOR', value: borNa ? 'N/A' : X.pct(W.bor), na: borNa, sub: borNa ? 'TT = 0 → BOR tidak terdefinisi' : beds + ' TT · ideal 60–85%', tone: borNa ? 'down' : 'up', icon: 'BedDouble', methodology: X.METH.bor })}

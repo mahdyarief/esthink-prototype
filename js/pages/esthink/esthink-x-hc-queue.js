@@ -100,7 +100,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
 
     var body = h`
       ${ui.inlineNotice({ tone: 'info', body: 'Data agregat dan ter-de-identifikasi. Identitas pasien dibuang di connector (PII Scrubber); ESTHINK tidak menilai kinerja dokter atau staf individual. Angka contoh pada halaman ini adalah simulasi untuk prototipe.' })}
-      <div class="card" style="padding:12px 16px;margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+      <div class="card" style="padding:12px 16px;margin-top:12px;display:flex;flex-direction:row;justify-content:flex-start;gap:12px;flex-wrap:wrap;align-items:end">
         <label style="font-size:11px;color:var(--text-300)">Interval
           <select aria-label="Pilih interval" class="select" style="width:auto;display:block;margin-top:4px" data-xhc-interval>
             ${INTERVALS.map(function (i) { return h`<option value="${i.id}"${i.id === intervalId ? ' selected' : ''}>${i.label}</option>`; })}
@@ -116,7 +116,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
             <option value="measured"${source === 'measured' ? ' selected' : ''}>Terukur — SIMRS</option>
             <option value="proxy"${source === 'proxy' ? ' selected' : ''}>Proxy — Vision</option>
           </select></label>
-        <span style="font-size:11px;color:var(--text-300)">Interval ${iv().label}: nilai median/P90 disesuaikan faktor simulasi per interval. Terukur = timestamp SIMRS; proxy = estimasi Vision, selalu dilabeli.</span>
+        <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Interval ${iv().label}: nilai median/P90 disesuaikan faktor simulasi per interval. Terukur = timestamp SIMRS; proxy = estimasi Vision, selalu dilabeli.</span>
       </div>
       ${ui.sectionCard({ title: 'Panel uji M (simulasi lokal fase 2) — farmasi, IGD, okupansi, benchmark, CSAT', sub: 'Simulasi saja. Proposal DP-01/DP-05/DP-08/DP-12/DP-25 tetap terbuka dan belum disetujui.', style: 'margin-top:14px', body: h`
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">

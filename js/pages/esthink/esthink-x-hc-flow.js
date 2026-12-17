@@ -71,7 +71,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
 
     var body = h`
       ${ui.inlineNotice({ tone: 'info', body: h`Data agregat dan ter-de-identifikasi. Identitas pasien dibuang di connector (PII Scrubber); ESTHINK tidak menilai kinerja dokter atau staf individual. Angka kohor dan kelengkapan per tahap adalah simulasi.` })}
-      <div class="card" style="padding:12px 16px;margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+      <div class="card" style="padding:12px 16px;margin-top:12px;display:flex;flex-direction:row;justify-content:flex-start;gap:12px;flex-wrap:wrap;align-items:end">
         <label style="font-size:11px;color:var(--text-300)">Unit / RS
           <select aria-label="Pilih unit atau RS" class="select" style="width:auto;min-width:200px;display:block;margin-top:4px" data-xhc-flow-site>
             <option value="">Semua RS</option>
@@ -85,7 +85,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
           <select aria-label="Pilih kohor pasien" class="select" style="width:auto;display:block;margin-top:4px" data-xhc-flow-cohort>
             ${COHORTS.map(function (c) { return h`<option value="${c.id}"${c.id === cohort ? ' selected' : ''}>${c.label} (n=${c.n})</option>`; })}
           </select></label>
-        <span style="font-size:11px;color:var(--text-300)">Kohor ${co().label}: denominator n=${co().n} encounter (simulasi). Formula tahap: timestamp tahap berikutnya − timestamp tahap ini, dihitung dari encounter key.</span>
+        <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Kohor ${co().label}: denominator n=${co().n} encounter (simulasi). Formula tahap: timestamp tahap berikutnya − timestamp tahap ini, dihitung dari encounter key.</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0">
         ${ui.kpiCard({ label: 'Length of visit (median)', value: fmt(lovMedian) + ' mnt', sub: 'P90 ' + fmt(lovP90) + ' mnt · kohor: ' + co().label, icon: 'Clock', methodology: { formula: 'Keluar − registrasi per encounter key', coverage: 'Encounter dengan timestamp lengkap (n=' + co().n + ')', freshness: 'Interval ' + iv().label.toLowerCase(), caveat: 'Tahap tanpa timestamp ditandai incomplete; tidak diestimasi diam-diam.' } })}
