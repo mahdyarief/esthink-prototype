@@ -14421,3 +14421,45 @@ body:before {
   .topbar .avatar, .topbar .menu-btn { width: 36px; height: 36px; }
   .topbar .alert-btn { justify-content: center; }
 }
+
+/* ESTHINK Healthcare simulation and threshold forms */
+.card:has(> section > .hc-task),
+.card:has(> section > .hc-settings) { gap:0 }
+.card:has(> section > :is(.hc-task,.hc-settings)) .sect-lbl {
+  font:600 15px/1.4 var(--font-sans, sans-serif);
+  text-transform:none; letter-spacing:normal; color:var(--text-100)
+}
+.card > section:has(> .hc-task) { container-type:inline-size; overflow-wrap:anywhere }
+.hc-task {
+  display:grid; gap:14px; align-items:end;
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr) 168px;
+}
+.hc-task:has(> label + label) { grid-template-columns:repeat(3,minmax(0,1fr)) 168px }
+.hc-purpose { display:grid; gap:4px; align-self:center; font-size:12px; line-height:1.5; color:var(--text-300) }
+.hc-purpose strong { font-size:14px; color:var(--text-100) }
+.hc-task ~ .hc-task, .hc-feedback {
+  margin-top:16px; padding-top:16px; border-top:1px solid var(--border-dim)
+}
+.hc-settings { display:flex; flex-wrap:wrap; align-items:end; gap:12px }
+.hc-settings > label { flex:1 1 158px }
+:is(.hc-task,.hc-settings,.hc-feedback) label {
+  display:grid; gap:5px; min-width:0; font-size:12px!important; color:var(--text-200)!important
+}
+:is(.hc-task,.hc-settings,.hc-feedback) :is(input,select) {
+  min-width:0!important; width:100%!important; margin:0!important; height:38px
+}
+.hc-task>button,.hc-settings>button,.hc-feedback [data-gapm-csat-submit] {
+  width:168px; max-width:100%; min-height:38px; height:auto; white-space:normal; line-height:1.35; padding:8px
+}
+.hc-feedback>div:has(>label) {align-items:end!important}
+.hc-feedback label {flex:1 1 200px}
+@container (max-width:760px) {
+  .hc-task,.hc-task:has(> label + label) {grid-template-columns:minmax(0,1fr) 168px;gap:10px}
+  .hc-purpose {grid-column:1/-1}
+  .hc-task:has(> label + label) button {grid-column:1/-1;justify-self:end}
+}
+@container (max-width:500px) {
+  .hc-task,.hc-task:has(> label + label) {grid-template-columns:minmax(0,1fr)}
+  .hc-task>button,.hc-feedback [data-gapm-csat-submit] {width:100%}
+}
+@media(max-width:600px){.hc-settings>button{width:100%}}

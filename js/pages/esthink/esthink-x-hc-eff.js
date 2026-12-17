@@ -103,8 +103,8 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
       ${ui.sectionCard({ title: 'Margin agregat per unit (simulasi)', sub: 'Metode alokasi disetujui finance RS — label metode: alokasi biaya bersama proporsional pendapatan unit. Bukan indikator mutu klinis.', style: 'margin-top:14px', body: h`
         ${ui.table({ columns: [{ title: 'Unit', key: 'unit' }, { title: 'Pendapatan agregat', render: function (m) { return fmtRp(m.revenue); }, align: 'right' }, { title: 'Biaya teralokasi', render: function (m) { return fmtRp(m.biaya); }, align: 'right' }, { title: 'Margin', render: function (m) { var v = marginPct(m); return v == null ? 'N/A' : String(Math.round(v * 10) / 10).replace('.', ',') + '% (' + fmtRp(m.revenue - m.biaya) + ')'; }, align: 'right' }], rows: MARGIN })}
         <div style="font-size:11.5px;color:var(--text-300);margin-top:8px;line-height:1.6">Total margin agregat semua unit: ${fmtRp(totalMargin)} dari pendapatan ${fmtRp(totalMarginRev)}. Formula: (pendapatan unit − biaya teralokasi unit) ÷ pendapatan unit × 100%. Metode alokasi harus disetujui finance RS sebelum dipakai di luar prototipe.</div>` })}
-      ${ui.sectionCard({ title: 'Panel uji M (simulasi lokal fase 2) — piutang & margin', sub: 'Simulasi saja. Agregat per penjamin/periode tanpa identitas pasien; metode alokasi berlabel, proposal DP-25/DP-27 tetap terbuka.', style: 'margin-top:14px', body: h`
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+      ${ui.sectionCard({ title: 'Simulasi piutang dan margin', sub: 'Fase 2 · Data contoh lokal. Agregat per penjamin/periode tanpa identitas pasien; metode alokasi berlabel, proposal DP-25/DP-27 tetap terbuka.', style: 'margin-top:14px;gap:0', body: h`
+        <div class="hc-task"><div class="hc-purpose"><strong>Piutang</strong><span>Periksa nilai klaim menurut penjamin.</span></div>
           <label style="font-size:11px;color:var(--text-300)">Penjamin
             <select aria-label="Pilih penjamin (agregat)" class="select" style="width:auto;min-width:200px;display:block;margin-top:4px" data-gapm-payer>
               <option value="">Pilih penjamin</option>
@@ -114,7 +114,7 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
         </div>
         <div data-gapm-ar-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6"></div>
         <div data-gapm-recon-out style="font-size:12px;color:${reconOk ? 'var(--text-200)' : 'var(--down)'};margin-top:8px;line-height:1.6"></div>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:16px">
+        <div class="hc-task"><div class="hc-purpose"><strong>Margin</strong><span>Lihat pendapatan dan alokasi biaya per unit.</span></div>
           <label style="font-size:11px;color:var(--text-300)">Unit layanan
             <select aria-label="Pilih unit layanan untuk margin" class="select" style="width:auto;min-width:200px;display:block;margin-top:4px" data-gapm-margin-unit>
               <option value="">Pilih unit</option>

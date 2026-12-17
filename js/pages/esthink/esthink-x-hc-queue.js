@@ -118,21 +118,21 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
           </select></label>
         <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Interval ${iv().label}: nilai median/P90 disesuaikan faktor simulasi per interval. Terukur = timestamp SIMRS; proxy = estimasi Vision, selalu dilabeli.</span>
       </div>
-      ${ui.sectionCard({ title: 'Panel uji M (simulasi lokal fase 2) — farmasi, IGD, okupansi, benchmark, CSAT', sub: 'Simulasi saja. Proposal DP-01/DP-05/DP-08/DP-12/DP-25 tetap terbuka dan belum disetujui.', style: 'margin-top:14px', body: h`
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
-          <label style="font-size:11px;color:var(--text-300)">Farmasi — jenis obat
+      ${ui.sectionCard({ title: 'Simulasi layanan pasien', sub: 'Fase 2 · Data contoh lokal. Proposal DP-01/DP-05/DP-08/DP-12/DP-25 tetap terbuka dan belum disetujui.', style: 'margin-top:14px;gap:0', body: h`
+        <div class="hc-task"><div class="hc-purpose"><strong>Farmasi</strong><span>Lihat waktu tunggu menurut jenis obat.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">Jenis obat
             <select aria-label="Jenis obat farmasi (simulasi)" class="select" style="width:auto;display:block;margin-top:4px" data-gapm-pharm>
               <option value=""${gapPharm ? '' : ' selected'}>Pilih jenis obat</option>
               <option value="jadi"${gapPharm === 'jadi' ? ' selected' : ''}>Obat jadi</option>
               <option value="racikan"${gapPharm === 'racikan' ? ' selected' : ''}>Obat racikan</option>
               <option value="unknown"${gapPharm === 'unknown' ? ' selected' : ''}>Tak diketahui</option>
             </select></label>
-          <button type="button" class="btn-sm-outline" data-gapm-pharm-show>Tampilkan farmasi</button>
+          <button type="button" class="btn-sm-outline" data-gapm-pharm-show>Lihat waktu tunggu</button>
         </div>
         ${gapPharmErr ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${gapPharmErr}</div>` : ''}
         ${gapPharm ? h`<div data-gapm-pharm-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6">${gapOut(gapPharm)}</div>` : ''}
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:16px">
-          <label style="font-size:11px;color:var(--text-300)">Waktu tanggap IGD — target SPM (menit)
+        <div class="hc-task"><div class="hc-purpose"><strong>Respons IGD</strong><span>Uji kapan peringatan waktu tanggap muncul.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">Target SPM (menit)
             <input aria-label="Target SPM waktu tanggap IGD (menit)" class="input" type="number" min="0" max="240" step="1" value="${gapIgdThr}" style="width:110px;display:block;margin-top:4px" data-gapm-igd-target></label>
           <label style="font-size:11px;color:var(--text-300)">Durasi minimum alert (menit)
             <input aria-label="Durasi minimum alert IGD (menit)" class="input" type="number" min="0" max="1440" step="1" value="${gapIgdDur}" style="width:120px;display:block;margin-top:4px" data-gapm-igd-dur></label>
@@ -140,30 +140,30 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
         </div>
         ${gapIgdErr ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${gapIgdErr}</div>` : ''}
         ${gapIgdOut ? h`<div data-gapm-igd-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6">${gapIgdOut}</div>` : ''}
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:16px">
-          <label style="font-size:11px;color:var(--text-300)">Okupansi Vision — poli / service point
+        <div class="hc-task"><div class="hc-purpose"><strong>Okupansi Vision</strong><span>Tinjau jumlah orang di area layanan.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">Poli / Service Point
             <select aria-label="Poli atau service point untuk okupansi (simulasi)" class="select" style="width:auto;min-width:200px;display:block;margin-top:4px" data-gapm-occ-poli>
               <option value="">Pilih poli</option>
               ${X.HC_POLI.map(function (p) { return h`<option value="${p.poli}"${gapOccPoli === p.poli ? ' selected' : ''}>${p.poli} — ${p.site}</option>`; })}
             </select></label>
-          <label style="font-size:11px;color:var(--text-300)">Jumlah orang (agregat simulasi)
+          <label style="font-size:11px;color:var(--text-300)">Jumlah orang
             <input aria-label="Jumlah orang agregat (simulasi)" class="input" type="number" min="0" step="1" placeholder="mis. 14" style="width:120px;display:block;margin-top:4px" data-gapm-occ-count></label>
           <button type="button" class="btn-sm-outline" data-gapm-occ-show>Tampilkan okupansi</button>
         </div>
         ${gapOccErr ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${gapOccErr}</div>` : ''}
         ${gapOcc ? h`<div data-gapm-occ-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6">${gapOcc}</div>` : ''}
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:16px">
-          <label style="font-size:11px;color:var(--text-300)">Benchmark — kohor setara RS
+        <div class="hc-task"><div class="hc-purpose"><strong>Benchmark</strong><span>Bandingkan rumah sakit dengan kapasitas sekelas.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">Kelompok RS
             <select aria-label="Kohor benchmark setara" class="select" style="width:auto;display:block;margin-top:4px" data-gapm-bench>
               <option value="">Pilih kohor setara</option>
               <option value="b"${gapBench === 'b' ? ' selected' : ''}>Kelas B · TT 260–320</option>
               <option value="a"${gapBench === 'a' ? ' selected' : ''}>Kelas A · TT 540–620</option>
             </select></label>
-          <button type="button" class="btn-sm-outline" data-gapm-bench-show>Tampilkan benchmark</button>
+          <button type="button" class="btn-sm-outline" data-gapm-bench-show>Bandingkan RS</button>
         </div>
         ${gapBenchOut ? h`<div data-gapm-bench-out style="font-size:12px;color:var(--text-200);margin-top:10px;line-height:1.6">Kohor ${gapBench === 'b' ? 'kelas B' : 'kelas A'} (simulasi): ${gapBenchRows().map(function (r) { return r.rs + ' (kelas ' + r.kelas + ', TT ' + r.tt + ') — median tunggu ' + r.median + ' mnt · kualitas data: ' + r.kualitas; }).join('; ')}. Kohor dan kualitas data terlihat; hanya RS sekelas yang dibandingkan.</div>` : ''}
-        <div style="margin-top:16px">
-          <div style="font-size:12.5px;font-weight:600;margin-bottom:6px">CSAT pasien — formulir QR anonim (simulasi)</div>
+        <div class="hc-feedback">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:6px">Kepuasan pasien · QR anonim</div>
           <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:8px">Anonim native form QR mengikuti FR-G09–G11. Jangan tulis nama, nomor ponsel, atau nomor rekam medis pada komentar bebas; nomor yang terlihat diblokir. Respons dikorelasikan dengan waktu tunggu per poli (simulasi).</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             ${[1, 2, 3, 4, 5].map(function (n) { return h`<button type="button" class="btn-sm${gapCsatRate === n ? '' : '-outline'}" data-gapm-csat-rate="${n}" aria-pressed="${gapCsatRate === n ? 'true' : 'false'}">${n} bintang</button>`; })}
@@ -185,7 +185,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       ${alerts.length ? ui.inlineNotice({ tone: 'warn', body: h`Alert aktif (median melewati ambang ≥ durasi minimum): ${alerts.map(function (p) { return p.poli + ' (' + p.site + ')'; }).join(', ')}.` }) : ui.inlineNotice({ tone: 'up', body: 'Tidak ada alert aktif pada interval dan filter ini. Poli yang lewat ambang tetapi belum mencapai durasi minimum ditandai “pantau” pada kartu poli.' })}
       ${ui.sectionCard({ title: 'Waktu tunggu rawat jalan per poli', sub: 'Median dan P90 (menit) per interval terpilih. Garis putus = ambang SPM unit terpilih (default 60 menit, merujuk Kepmenkes 129/2008).', body: h`<div data-xhc-chart style="min-height:240px"></div>` })}
       ${ui.sectionCard({ title: 'Pengaturan ambang & durasi SPM per unit (lokal prototipe)', sub: 'Perubahan hanya mengubah tampilan halaman ini dan tercatat di jejak audit lokal di bawah. Default 60 menit merujuk Kepmenkes 129/2008.', style: 'margin-top:14px', body: h`
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+        <div class="hc-settings">
           <label style="font-size:11px;color:var(--text-300)">Unit
             <select aria-label="Pilih unit untuk ambang SPM" class="select" style="width:auto;min-width:220px;display:block;margin-top:4px" data-xhc-spm-unit>
               ${rows.map(function (p) { var k = keyOf(p); var sel = (spm.__sel || selUnit) === k; return h`<option value="${k}"${sel ? ' selected' : ''}>${p.poli} — ${p.site}</option>`; })}

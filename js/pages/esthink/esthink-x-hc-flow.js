@@ -111,7 +111,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
           })}
         </div>` })}
       ${ui.sectionCard({ title: 'Ambang tahap per unit (lokal prototipe)', sub: 'Ubah ambang satu tahap untuk unit terpilih; grafik dan status di atas dihitung ulang. Perubahan tercatat di jejak audit lokal.', style: 'margin-top:14px', body: h`
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+        <div class="hc-settings">
           <label style="font-size:11px;color:var(--text-300)">Tahap
             <select aria-label="Pilih tahap alur" class="select" style="width:auto;min-width:240px;display:block;margin-top:4px" data-xhc-flow-stage>
               ${X.HC_FLOW.map(function (s, i) { return h`<option value="${i}"${i === selStage ? ' selected' : ''}>${s.stage}</option>`; })}
@@ -120,7 +120,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
             <input aria-label="Ambang tahap dalam menit" class="input" type="number" min="1" max="480" step="1" value="${selThr}" style="width:110px;display:block;margin-top:4px" data-xhc-flow-thr></label>
           <label style="font-size:11px;color:var(--text-300)">Alasan (opsional)
             <input aria-label="Alasan perubahan ambang tahap" class="input" type="text" placeholder="mis. SPM unit baru" style="width:220px;display:block;margin-top:4px" data-xhc-flow-reason></label>
-          <button type="button" class="btn-sm-outline" data-xhc-flow-apply>Terapkan ambang tahap</button>
+          <button type="button" class="btn-sm-outline" data-xhc-flow-apply>Terapkan ambang</button>
         </div>
         <div role="log" aria-label="Jejak audit perubahan ambang tahap" style="margin-top:12px">
           ${audit.length ? h`<div style="font-size:12px;font-weight:600;margin-bottom:6px">Jejak audit perubahan (lokal, ${audit.length} entri)</div><ul style="margin:0;padding-left:18px;font-size:11.5px;color:var(--text-200);line-height:1.7">${audit.map(function (a) { return h`<li>${a.when} — ${a.stage}: ambang ${a.oldThr} → ${a.newThr} mnt${a.reason ? ' · alasan: ' + a.reason : ''}</li>`; })}</ul>`
@@ -129,27 +129,27 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
       ${ui.sectionCard({ title: 'Kualitas data alur', sub: 'Kohor dan kelengkapan yang mendasari median di atas. Encounter key pseudonim; identitas pasien sudah dibuang di connector.', style: 'margin-top:14px', body: h`
         ${ui.table({ columns: [{ title: 'Kohor sekelas', key: 'label' }, { title: 'Encounter (denominator)', key: 'n', align: 'right' }, { title: 'Incomplete (%)', key: 'incomplete', align: 'right' }], rows: COHORTS.map(function (c) { return { label: c.id === cohort ? c.label + ' ← terpilih' : c.label, n: c.n, incomplete: c.incomplete }; }) })}
         <div style="font-size:11.5px;color:var(--text-300);margin-top:8px;line-height:1.6">Tahap tanpa timestamp tidak diestimasi: median tahap hanya memakai encounter dengan kedua timestamp lengkap, dan persentase incomplete dilaporkan di sini serta pada kartu KPI.</div>` })}
-      ${ui.sectionCard({ title: 'Panel uji M (simulasi lokal fase 2) — encounter key, discharge/boarding, batas non-klinis', sub: 'Simulasi saja. DP-05/DP-12 tetap terbuka; output non-klinis (FR-M14).', style: 'margin-top:14px', body: h`
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
-          <label style="font-size:11px;color:var(--text-300)">ID kunjungan contoh SINTETIS saja (simulasi — jangan isi data pribadi/sesungguhnya)
+      ${ui.sectionCard({ title: 'Simulasi alur pasien', sub: 'Fase 2 · Data contoh lokal. DP-05/DP-12 tetap terbuka; output non-klinis (FR-M14).', style: 'margin-top:14px;gap:0', body: h`
+        <div class="hc-task"><div class="hc-purpose"><strong>Kunci kunjungan</strong><span>Gunakan data fiktif saja. Sesuai FR-M03, salt tetap di Site/Edge Box.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">ID kunjungan fiktif
             <input aria-label="ID kunjungan contoh sintetis untuk encounter key simulasi" class="input" type="text" placeholder="mis. KUNJ-001" style="width:200px;display:block;margin-top:4px" data-gapm-key-in></label>
-          <label style="font-size:11px;color:var(--text-300)">Salt lokal contoh sintetis (simulasi; pada desain FR-M03 tetap di Site/Edge Box)
+          <label style="font-size:11px;color:var(--text-300)">Salt lokal (contoh)
             <input aria-label="Salt lokal contoh sintetis" class="input" type="text" placeholder="salt lokal contoh" style="width:160px;display:block;margin-top:4px" data-gapm-key-salt></label>
-          <button type="button" class="btn-sm-outline" data-gapm-key-gen>Buat encounter key simulasi</button>
+          <button type="button" class="btn-sm-outline" data-gapm-key-gen>Buat kunci</button>
         </div>
         ${gapKeyErr ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${gapKeyErr}</div>` : ''}
         ${gapKeyOut ? h`<div data-gapm-key-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6;word-break:break-word">${gapKeyOut}</div>` : ''}
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:16px">
-          <label style="font-size:11px;color:var(--text-300)">Threshold boarding (jam)
+        <div class="hc-task"><div class="hc-purpose"><strong>Waktu tunggu pasien</strong><span>Periksa waktu tunggu setelah keputusan pulang atau pindah ruang.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">Ambang boarding (jam)
             <input aria-label="Threshold boarding IGD (jam)" class="input" type="number" min="0" max="48" step="0.5" value="${gapBoardThr}" style="width:120px;display:block;margin-top:4px" data-gapm-board-thr></label>
-          <button type="button" class="btn-sm-outline" data-gapm-board-check>Periksa discharge / boarding</button>
+          <button type="button" class="btn-sm-outline" data-gapm-board-check>Cek waktu tunggu</button>
         </div>
         ${gapBoardErr ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${gapBoardErr}</div>` : ''}
         ${gapBoardOut ? h`<div data-gapm-board-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6">${gapBoardOut}</div>` : ''}
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:16px">
-          <label style="font-size:11px;color:var(--text-300)">Uji batas non-klinis — pertanyaan contoh
+        <div class="hc-task"><div class="hc-purpose"><strong>Batas AI Chat</strong><span>Uji penolakan pertanyaan klinis tanpa data pasien.</span></div>
+          <label style="font-size:11px;color:var(--text-300)">Pertanyaan contoh
             <input aria-label="Pertanyaan uji batas non-klinis" class="input" type="text" placeholder="mis. Berikan diagnosa pasien" style="width:300px;display:block;margin-top:4px" data-gapm-guard-q value="${gapGuardQ}"></label>
-          <button type="button" class="btn-sm-outline" data-gapm-guard-check>Periksa batas AI Chat</button>
+          <button type="button" class="btn-sm-outline" data-gapm-guard-check>Uji AI Chat</button>
         </div>
         ${gapGuardErr ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${gapGuardErr}</div>` : ''}
         ${gapGuardOut ? h`<div data-gapm-guard-out style="font-size:12px;color:var(--text-200);margin-top:8px;line-height:1.6">${gapGuardOut}</div>` : ''}

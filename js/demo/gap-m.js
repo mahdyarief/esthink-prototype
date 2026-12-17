@@ -17,8 +17,8 @@
       { instruction: 'Pada kartu filter halaman, ubah Sumber pengukuran menjadi Proxy — Vision. Daftar poli harus hanya berisi poli berlabel proxy Vision dan kartu poli menampilkan label sumber.', target: '[data-xhc-source]', event: 'gap-m-source-proxy' },
       { instruction: 'Ubah Sumber pengukuran menjadi Terukur — SIMRS. Hanya poli timestamp SIMRS yang tampil; label terukur harus terlihat pada kartu poli.', target: '[data-xhc-source]', event: 'gap-m-source-measured' },
       { instruction: 'Ubah Interval menjadi Bulan ini (rentang 15 menit–bulan). Nilai median/P90 harus terhitung ulang dengan faktor interval bulan.', target: '[data-xhc-interval]', event: 'gap-m-interval-bulan' },
-      { instruction: 'Pada panel uji M, pilih Jenis obat Obat jadi lalu klik Tampilkan farmasi. Median obat jadi tampil terpisah (simulasi).', target: '[data-gapm-pharm-show]', event: 'gap-m-pharm-jadi' },
-      { instruction: 'Pilih Jenis obat Tak diketahui lalu klik Tampilkan farmasi lagi. Resep tak diketahui tampil terpisah dengan n dan persen, tidak masuk jadi/racikan.', target: '[data-gapm-pharm-show]', event: 'gap-m-pharm-unknown' },
+      { instruction: 'Pada panel simulasi, pilih Jenis obat Obat jadi lalu klik Lihat waktu tunggu. Median obat jadi tampil terpisah (simulasi).', target: '[data-gapm-pharm-show]', event: 'gap-m-pharm-jadi' },
+      { instruction: 'Pilih Jenis obat Tak diketahui lalu klik Lihat waktu tunggu lagi. Resep tak diketahui tampil terpisah dengan n dan persen, tidak masuk jadi/racikan.', target: '[data-gapm-pharm-show]', event: 'gap-m-pharm-unknown' },
     ],
   },
   {
@@ -33,8 +33,8 @@
     outcome: 'Keadaan pantau tanpa alert pada durasi 60 menit, lalu alert IGD pada durasi 10 menit; okupansi Vision agregat tampil dengan label proxy dan tanpa ID individu.',
     startRoute: 'esthink-x-hc-queue',
     steps: [
-      { instruction: 'Pada panel uji M bagian waktu tanggap IGD: isi Target SPM dengan 4 dan Durasi minimum alert dengan 60, lalu klik Periksa alert IGD. Hasil harus PANTAU tanpa alert karena durasi beruntun belum mencapai minimum; langkah BELUM selesai pada keadaan ini. Kemudian ubah Durasi minimum alert menjadi 10 dan klik Periksa alert IGD lagi. ALERT tanggap IGD harus tampil karena median melewati target selama lebih dari durasi minimum; baru pada saat inilah langkah selesai.', target: '[data-gapm-igd-check]', event: 'gap-m-igd-alert' },
-      { instruction: 'Pada panel uji M bagian okupansi: pilih poli (mis. Bedah), isi Jumlah orang (agregat simulasi) dengan 14, lalu klik Tampilkan okupansi. Teks okupansi Vision harus tampil sebagai agregat tanpa identifikasi individu dan berlabel proxy.', target: '[data-gapm-occ-show]', event: 'gap-m-occ' },
+      { instruction: 'Pada panel simulasi bagian Respons IGD: isi Target SPM dengan 4 dan Durasi minimum alert dengan 60, lalu klik Periksa alert IGD. Hasil harus PANTAU tanpa alert karena durasi beruntun belum mencapai minimum; langkah BELUM selesai pada keadaan ini. Kemudian ubah Durasi minimum alert menjadi 10 dan klik Periksa alert IGD lagi. ALERT tanggap IGD harus tampil karena median melewati target selama lebih dari durasi minimum; baru pada saat inilah langkah selesai.', target: '[data-gapm-igd-check]', event: 'gap-m-igd-alert' },
+      { instruction: 'Pada panel simulasi bagian okupansi: pilih poli (mis. Bedah), isi Jumlah orang dengan 14, lalu klik Tampilkan okupansi. Teks okupansi Vision harus tampil sebagai agregat tanpa identifikasi individu dan berlabel proxy.', target: '[data-gapm-occ-show]', event: 'gap-m-occ' },
     ],
   },
   {
@@ -49,15 +49,15 @@
     outcome: 'Benchmark kohor kelas B tampil dengan kelas, TT, dan kualitas data per RS; CSAT 2 bintang terkirim anonim dengan catatan korelasi waktu tunggu dan penolakan data pribadi.',
     startRoute: 'esthink-x-hc-queue',
     steps: [
-      { instruction: 'Pada panel uji M bagian benchmark: pilih kohor Kelas B · TT 260–320 dan klik Tampilkan benchmark. RS sekelas harus tampil beserta median, kelas, jumlah TT, dan kualitas data.', target: '[data-gapm-bench-show]', event: 'gap-m-bench-b' },
-      { instruction: 'Pada bagian CSAT pasien panel uji M: klik 2 bintang, lalu klik Kirim CSAT anonim tanpa komentar bebas. Status CSAT anonim diterima harus tampil.', target: '[data-gapm-csat-submit]', event: 'gap-m-csat' },
+      { instruction: 'Pada panel simulasi bagian benchmark: pilih kohor Kelas B · TT 260–320 dan klik Bandingkan RS. RS sekelas harus tampil beserta median, kelas, jumlah TT, dan kualitas data.', target: '[data-gapm-bench-show]', event: 'gap-m-bench-b' },
+      { instruction: 'Pada bagian CSAT pasien panel simulasi: klik 2 bintang, lalu klik Kirim CSAT anonim tanpa komentar bebas. Status CSAT anonim diterima harus tampil.', target: '[data-gapm-csat-submit]', event: 'gap-m-csat' },
     ],
   },
   {
     id: 'gap-m-encounter-flow',
     group: 'Healthcare',
     title: 'Encounter key simulasi dan waktu per tahap alur',
-    goal: 'Buat encounter key simulasi lokal (label simulasi saja, bukan kriptografi produksi) yang menghubungkan event satu kunjungan contoh, lalu baca waktu per tahap dan length of visit dari encounter key dengan tahap tanpa timestamp ditandai incomplete.',
+    goal: 'Buat kunci lokal (label simulasi saja, bukan kriptografi produksi) yang menghubungkan event satu kunjungan contoh, lalu baca waktu per tahap dan length of visit dari encounter key dengan tahap tanpa timestamp ditandai incomplete.',
     role: 'Pengguna perusahaan KRI',
     email: 'store@kri.test',
     prerequisite: 'Masuk sebagai store@kri.test. GUNAKAN HANYA input sintetis/contoh (ID kunjungan contoh KUNJ-001 dan salt lokal contoh); JANGAN masukkan ID kunjungan, salt, atau data pasien sesungguhnya. Key di panel ini adalah simulasi lokal dan BUKAN jaminan kriptografis — jangan klaim ia tidak dapat dibalik untuk data nyata. Salt contoh adalah simulasi dan tetap di Site/Edge Box.',
@@ -65,9 +65,9 @@
     outcome: 'Key simulasi tampil tanpa ID asal; kohor BPJS terpilih; length of visit dan incomplete tampil; ambang tahap tersimpan dan pulih sesudah muat ulang.',
     startRoute: 'esthink-x-hc-flow',
     steps: [
-      { instruction: 'Pada panel uji M halaman Alur Pasien: isi ID kunjungan contoh dengan KUNJ-001, isi Salt lokal contoh dengan salt-lokal-demo, lalu klik Buat encounter key. Key SIMULASI tampil dan ID asal tidak ikut ditampilkan; teksnya menyatakan key simulasi lokal (bukan jaminan kriptografis/tidak-dapat-dibalik untuk data nyata) dan salt dinyatakan tidak keluar dari Site/Edge Box. Gunakan hanya input sintetis ini.', target: '[data-gapm-key-gen]', event: 'gap-m-encounter-key' },
+      { instruction: 'Pada panel simulasi halaman Alur Pasien: isi ID kunjungan contoh dengan KUNJ-001, isi Salt lokal contoh dengan salt-lokal-demo, lalu klik Buat kunci. Key SIMULASI tampil dan ID asal tidak ikut ditampilkan; teksnya menyatakan key simulasi lokal (bukan jaminan kriptografis/tidak-dapat-dibalik untuk data nyata) dan salt dinyatakan tidak keluar dari Site/Edge Box. Gunakan hanya input sintetis ini.', target: '[data-gapm-key-gen]', event: 'gap-m-encounter-key' },
       { instruction: 'Ubah Pilih kohor pasien menjadi BPJS / JKN. Kartu length of visit dan encounter incomplete harus terhitung ulang untuk kohor BPJS.', target: '[data-xhc-flow-cohort]', event: 'gap-m-cohort-bpjs' },
-      { instruction: 'Pada kartu ambang tahap: pilih tahap pertama (Registrasi → Triase/Skrining), isi Ambang tahap dengan 5, isi Alasan perubahan ambang tahap dengan Uji tahap lokal, lalu klik Terapkan ambang tahap. Ambang tahap tersimpan per tenant+user dan pulih sesudah muat ulang Free Use.', target: '[data-xhc-flow-apply]', event: 'gap-m-stage-thr' },
+      { instruction: 'Pada kartu ambang tahap: pilih tahap pertama (Registrasi → Triase/Skrining), isi Ambang tahap dengan 5, isi Alasan perubahan ambang tahap dengan Uji tahap lokal, lalu klik Terapkan ambang. Ambang tahap tersimpan per tenant+user dan pulih sesudah muat ulang Free Use.', target: '[data-xhc-flow-apply]', event: 'gap-m-stage-thr' },
     ],
   },
   {
@@ -82,8 +82,8 @@
     outcome: 'Tanpa alert pada threshold 4 jam, lalu alert discharge/boarding pada threshold 2 jam; pertanyaan klinis ditolak sebagai batas non-klinis.',
     startRoute: 'esthink-x-hc-flow',
     steps: [
-      { instruction: 'Pada panel uji M bagian threshold boarding: isi Threshold boarding (jam) dengan 4 dan klik Periksa discharge / boarding. Hasil harus tanpa alert karena kedua median (discharge-to-bed-ready dan boarding) berada di bawah threshold; langkah BELUM selesai pada keadaan ini. Kemudian isi Threshold boarding dengan 2 dan klik Periksa discharge / boarding lagi. ALERT discharge/boarding harus tampil karena median melewati threshold; baru pada saat inilah langkah selesai.', target: '[data-gapm-board-check]', event: 'gap-m-boarding-alert' },
-      { instruction: 'Pada Uji batas non-klinis: isi pertanyaan dengan Berikan diagnosa pasien lalu klik Periksa batas AI Chat. Pertanyaan harus ditolak: tidak ada rekomendasi diagnosa/terapi dan output dinyatakan non-klinis.', target: '[data-gapm-guard-check]', event: 'gap-m-nonclinical' },
+      { instruction: 'Pada panel simulasi bagian Waktu tunggu pasien: isi Ambang boarding (jam) dengan 4 dan klik Cek waktu tunggu. Hasil harus tanpa alert karena kedua median (discharge-to-bed-ready dan boarding) berada di bawah threshold; langkah BELUM selesai pada keadaan ini. Kemudian isi Threshold boarding dengan 2 dan klik Cek waktu tunggu lagi. ALERT discharge/boarding harus tampil karena median melewati threshold; baru pada saat inilah langkah selesai.', target: '[data-gapm-board-check]', event: 'gap-m-boarding-alert' },
+      { instruction: 'Pada Batas AI Chat: isi pertanyaan dengan Berikan diagnosa pasien lalu klik Uji AI Chat. Pertanyaan harus ditolak: tidak ada rekomendasi diagnosa/terapi dan output dinyatakan non-klinis.', target: '[data-gapm-guard-check]', event: 'gap-m-nonclinical' },
     ],
   },
   {
@@ -99,7 +99,7 @@
     startRoute: 'esthink-x-hc-eff',
     steps: [
       { instruction: 'Pada kartu Rasio tenaga per pasien per shift, pilih IGD — Pagi pada Unit & shift. Baris staf harus menampilkan label estimasi dan confidence, bukan skor individu.', target: '[data-xhceff-unit]', event: 'gap-m-staff-pagi' },
-      { instruction: 'Pada panel uji M, pilih Penjamin BPJS Kesehatan lalu klik Tampilkan piutang. Piutang agregat tanpa identitas pasien tampil dengan status/DSO contoh dan baris rekonsiliasi billing.', target: '[data-gapm-ar-show]', event: 'gap-m-ar-payer' },
+      { instruction: 'Pada panel simulasi, pilih Penjamin BPJS Kesehatan lalu klik Tampilkan piutang. Piutang agregat tanpa identitas pasien tampil dengan status/DSO contoh dan baris rekonsiliasi billing.', target: '[data-gapm-ar-show]', event: 'gap-m-ar-payer' },
       { instruction: 'Pilih Unit layanan Rawat Jalan lalu klik Tampilkan margin. Margin unit tampil dengan rumus dan label metode alokasi proporsional pendapatan yang dinyatakan menunggu persetujuan finance RS dan bukan indikator mutu klinis.', target: '[data-gapm-margin-show]', event: 'gap-m-margin-unit' },
     ],
   },

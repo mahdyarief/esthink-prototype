@@ -11,8 +11,8 @@
     fr: ['FR-N01', 'FR-N02'], outcome: 'Kartu hasil menampilkan state DOWN Lini 3, counter 1.720, reject 130, alarm motor overheat, dan latensi P95 di bawah 10 detik. Rekonsiliasi menunjukkan selisih per lini terhadap toleransi 0,5%.',
     startRoute: 'esthink-x-mfg-live',
     steps: [
-      { instruction: 'Pertama klik Segarkan data MES (simulasi) tanpa memilih Service Point. Pesan belum tersimpan harus tampil dan langkah tidak maju. Kedua, pada Service Point pilih Lini 3 — Labeling. Klik lagi Segarkan data MES (simulasi). Hasil harus menunjukkan counter 1.720 dan latensi P95 kurang dari 10 detik.', target: '[data-gap-poll]', event: 'gap-n01-poll' },
-      { instruction: 'Klik Rekonsiliasi ERP vs MES per shift (simulasi) pada kartu Konektor ERP Produksi. Baris Lini 3 harus menunjukkan selisih di luar toleransi 0,5% (di bawah target cocok 99,5%).', target: '[data-gap-recon-btn]', event: 'gap-n02-recon' },
+      { instruction: 'Pertama klik Segarkan data tanpa memilih Service Point. Pesan belum tersimpan harus tampil dan langkah tidak maju. Kedua, pada Service Point pilih Lini 3 — Labeling. Klik lagi Segarkan data. Hasil harus menunjukkan counter 1.720 dan latensi P95 kurang dari 10 detik.', target: '[data-gap-poll]', event: 'gap-n01-poll' },
+      { instruction: 'Klik Cocokkan data pada kartu Konektor ERP Produksi. Baris Lini 3 harus menunjukkan selisih di luar toleransi 0,5% (di bawah target cocok 99,5%).', target: '[data-gap-recon-btn]', event: 'gap-n02-recon' },
     ],
   },
   {
@@ -22,8 +22,8 @@
     fr: ['FR-N03', 'FR-N11'], outcome: 'Perubahan terencana tercatat tanpa alert. Perubahan DOWN Lini 3 menerbitkan alert simulasi kurang dari 1 menit. Uji keamanan selesai: percobaan perintah ditolak, 0 endpoint tulis, mode tetap read-only.',
     startRoute: 'esthink-x-mfg-live',
     steps: [
-      { instruction: 'Pertama klik Simulasikan perubahan state (lokal) dengan jenis Berhenti terencana. Pesan harus menyatakan tidak memicu alert dan langkah tidak maju. Kedua, pada Jenis perubahan state pilih Unplanned DOWN — Lini 3 motor overheat, lalu klik lagi Simulasikan perubahan state (lokal). Pesan alert kurang dari 1 menit harus tampil.', target: '[data-gap-ev-btn]', event: 'gap-n03-alert' },
-      { instruction: 'Klik Uji: coba kirim perintah ke PLC (simulasi). Pesan ditolak harus tampil dan tidak ada perintah terkirim. Lalu klik Jalankan uji keamanan read-only (simulasi). Hasil harus menyatakan 0 endpoint tulis dan mode read-only tetap aktif.', target: '[data-gap-sec-btn]', event: 'gap-n11-sectest' },
+      { instruction: 'Pertama klik Uji perubahan dengan jenis Berhenti terencana. Pesan harus menyatakan tidak memicu alert dan langkah tidak maju. Kedua, pada Jenis perubahan state pilih Unplanned DOWN — Lini 3 motor overheat, lalu klik lagi Uji perubahan. Pesan alert kurang dari 1 menit harus tampil.', target: '[data-gap-ev-btn]', event: 'gap-n03-alert' },
+      { instruction: 'Klik Uji perintah PLC. Pesan ditolak harus tampil dan tidak ada perintah terkirim. Lalu klik Periksa keamanan. Hasil harus menyatakan 0 endpoint tulis dan mode read-only tetap aktif.', target: '[data-gap-sec-btn]', event: 'gap-n11-sectest' },
     ],
   },
   {
@@ -33,9 +33,9 @@
     fr: ['FR-N05', 'FR-N06'], outcome: 'Stasiun bottleneck shift Siang ditandai dengan siklus, WIP, dan utilisasi. Lini 3 menunjukkan MTBF/MTTR dari 9 event. Lini 4 menunjukkan N/A sampel tidak cukup.',
     startRoute: 'esthink-x-mfg-live',
     steps: [
-      { instruction: 'Pada Deteksi bottleneck: pilih Lini pada Lini 3 — Labeling dan Shift pada Siang. Lalu klik Deteksi bottleneck shift (simulasi). Evidence stasiun, siklus, WIP, dan utilisasi harus tampil.', target: '[data-gap-bn-btn]', event: 'gap-n05-bottleneck' },
-      { instruction: 'Pada MTBF & MTTR: pilih Lini 3 — Labeling sebagai Mesin / lini. Lalu klik Hitung MTBF/MTTR (simulasi). Nilai MTBF dan MTTR harus tampil dari 9 event kegagalan.', target: '[data-gap-rel-btn]', event: 'gap-n06-reliability' },
-      { instruction: 'Pertama klik Hitung MTBF/MTTR (simulasi) tanpa memilih mesin. Pesan belum tersimpan harus tampil dan langkah tidak maju. Kedua, pilih Lini 4 — Packing pada Mesin / lini, lalu klik lagi Hitung MTBF/MTTR (simulasi). Hasil harus N/A dengan label sampel tidak cukup karena baru 2 event.', target: '[data-gap-rel-btn]', event: 'gap-n06-sampel' },
+      { instruction: 'Pada Deteksi bottleneck: pilih Lini pada Lini 3 — Labeling dan Shift pada Siang. Lalu klik Cari hambatan. Evidence stasiun, siklus, WIP, dan utilisasi harus tampil.', target: '[data-gap-bn-btn]', event: 'gap-n05-bottleneck' },
+      { instruction: 'Pada MTBF & MTTR: pilih Lini 3 — Labeling sebagai Mesin / lini. Lalu klik Hitung MTBF dan MTTR. Nilai MTBF dan MTTR harus tampil dari 9 event kegagalan.', target: '[data-gap-rel-btn]', event: 'gap-n06-reliability' },
+      { instruction: 'Pertama klik Hitung MTBF dan MTTR tanpa memilih mesin. Pesan belum tersimpan harus tampil dan langkah tidak maju. Kedua, pilih Lini 4 — Packing pada Mesin / lini, lalu klik lagi Hitung MTBF dan MTTR. Hasil harus N/A dengan label sampel tidak cukup karena baru 2 event.', target: '[data-gap-rel-btn]', event: 'gap-n06-sampel' },
     ],
   },
   {
@@ -45,8 +45,8 @@
     fr: ['FR-N07', 'FR-N08'], outcome: 'Kepatuhan APD Area Labeling tampil sebagai agregat zona. Event intrusi tercatat dengan zona, pukul 09.12, durasi 3 menit, dan 2 orang, tanpa identitas.',
     startRoute: 'esthink-x-mfg-live',
     steps: [
-      { instruction: 'Pada Zona kartu Kepatuhan APD, pilih Area Labeling. Lalu klik Muat agregat APD zona (simulasi). Persentase patuh, jumlah patuh, dan observasi valid harus tampil.', target: '[data-gap-ppe-btn]', event: 'gap-n07-ppe' },
-      { instruction: 'Pada Zona bahaya kartu Intrusi, pilih Zona Labeling. Lalu klik Catat event intrusi (simulasi). Event pertama harus tercatat dengan zona, waktu, durasi, dan jumlah orang.', target: '[data-gap-intr-btn]', event: 'gap-n08-intrusion' },
+      { instruction: 'Pada Zona kartu Kepatuhan APD, pilih Area Labeling. Lalu klik Muat data APD. Persentase patuh, jumlah patuh, dan observasi valid harus tampil.', target: '[data-gap-ppe-btn]', event: 'gap-n07-ppe' },
+      { instruction: 'Pada Zona bahaya kartu Intrusi, pilih Zona Labeling. Lalu klik Catat intrusi. Event pertama harus tercatat dengan zona, waktu, durasi, dan jumlah orang.', target: '[data-gap-intr-btn]', event: 'gap-n08-intrusion' },
     ],
   },
   {
@@ -56,8 +56,8 @@
     fr: ['FR-N09', 'FR-N10'], outcome: 'Estimasi Rp 500.000 tampil dengan label estimasi. Threshold Lini 3 tersimpan lokal untuk tenant/pengguna ini dan muncul lagi sesudah reload.',
     startRoute: 'esthink-x-mfg-oee',
     steps: [
-      { instruction: 'Klik Hitung estimasi (simulasi) dengan unit hilang dan margin kosong. Pesan belum tersimpan harus tampil dan langkah tidak maju. Kedua, isi Unit hilang dengan 200 dan Kontribusi margin (Rp/unit) dengan 2500. Lalu klik lagi Hitung estimasi (simulasi). Hasil estimasi harus Rp 500.000 dengan label estimasi.', target: '[data-gap-cost-btn]', event: 'gap-n09-cost' },
-      { instruction: 'Pada Rule library: biarkan Lini / mesin pada Lini 3 — Labeling. Isi Threshold alert downtime (menit) dengan 5. Lalu klik Simpan threshold (lokal). Baris tersimpan Lini 3 harus tampil.', target: '[data-gap-rule-btn]', event: 'gap-n10-rule' },
+      { instruction: 'Klik Hitung estimasi dengan unit hilang dan margin kosong. Pesan belum tersimpan harus tampil dan langkah tidak maju. Kedua, isi Unit hilang dengan 200 dan Kontribusi margin (Rp/unit) dengan 2500. Lalu klik lagi Hitung estimasi. Hasil estimasi harus Rp 500.000 dengan label estimasi.', target: '[data-gap-cost-btn]', event: 'gap-n09-cost' },
+      { instruction: 'Pada Rule library: biarkan Lini / mesin pada Lini 3 — Labeling. Isi Threshold alert downtime (menit) dengan 5. Lalu klik Simpan ambang. Baris tersimpan Lini 3 harus tampil.', target: '[data-gap-rule-btn]', event: 'gap-n10-rule' },
     ],
   },
   {
@@ -67,8 +67,8 @@
     fr: ['FR-N14', 'FR-N15'], outcome: 'Pada 5 menit muncul pesan belum alert. Pada 22 menit muncul alert drift FPY simulasi dan aturan baseline/threshold/durasi tersimpan lokal. Sinyal kurang staf terlihat pada lini dengan operator di bawah kebutuhan terhadap output shift Siang, tanpa penilaian individu.',
     startRoute: 'esthink-x-mfg-oee',
     steps: [
-      { instruction: 'Pertama, isi Sudah di bawah ambang (menit) dengan 5, lalu klik Terapkan aturan drift FPY (simulasi). Pesan belum alert harus tampil dan langkah tidak maju. Kedua, isi kembali Sudah di bawah ambang (menit) dengan 22, lalu klik lagi Terapkan aturan drift FPY (simulasi). Pesan alert drift FPY harus tampil.', target: '[data-gap-fpy-btn]', event: 'gap-n14-fpy' },
-      { instruction: 'Pada Shift kartu Kehadiran staf, pilih Siang. Lalu klik Hitung sinyal staffing (simulasi). Baris Lini 2 dan Lini 3 harus bertanda Kurang staf terhadap output vs target.', target: '[data-gap-staff-btn]', event: 'gap-n15-staff-siang' },
+      { instruction: 'Pertama, isi Sudah di bawah ambang (menit) dengan 5, lalu klik Terapkan aturan. Pesan belum alert harus tampil dan langkah tidak maju. Kedua, isi kembali Sudah di bawah ambang (menit) dengan 22, lalu klik lagi Terapkan aturan. Pesan alert drift FPY harus tampil.', target: '[data-gap-fpy-btn]', event: 'gap-n14-fpy' },
+      { instruction: 'Pada Shift kartu Kehadiran staf, pilih Siang. Lalu klik Analisis staf. Baris Lini 2 dan Lini 3 harus bertanda Kurang staf terhadap output vs target.', target: '[data-gap-staff-btn]', event: 'gap-n15-staff-siang' },
     ],
   },
   {
@@ -78,8 +78,8 @@
     fr: ['FR-N16', 'FR-N17'], outcome: 'Total biaya Lini 3 tampil dengan rincian material, labor, overhead dan tanda favorable/unfavorable. Kategori di atas 30 hari bertanda stok lambat. Ambang 30 hari tersimpan lokal.',
     startRoute: 'esthink-x-mfg-oee',
     steps: [
-      { instruction: 'Klik Muat biaya per unit ERP (simulasi) tanpa memilih lini. Pesan belum tersimpan harus tampil. Kedua, pilih Lini 3 — Labeling pada Lini / produk, biarkan Shift Pagi, lalu klik lagi Muat biaya per unit ERP (simulasi). Rincian material, labor, overhead harus tampil dengan tanda variance.', target: '[data-gap-cpu-btn]', event: 'gap-n16-unitcost' },
-      { instruction: 'Biarkan Ambang hari stok pada 30. Lalu klik Tandai stok lambat (simulasi). Baris resin dan tutup botol harus bertanda di atas ambang.', target: '[data-gap-stock-btn]', event: 'gap-n17-stock' },
+      { instruction: 'Klik Muat biaya tanpa memilih lini. Pesan belum tersimpan harus tampil. Kedua, pilih Lini 3 — Labeling pada Lini / produk, biarkan Shift Pagi, lalu klik lagi Muat biaya. Rincian material, labor, overhead harus tampil dengan tanda variance.', target: '[data-gap-cpu-btn]', event: 'gap-n16-unitcost' },
+      { instruction: 'Biarkan Ambang hari stok pada 30. Lalu klik Tandai stok. Baris resin dan tutup botol harus bertanda di atas ambang.', target: '[data-gap-stock-btn]', event: 'gap-n17-stock' },
     ],
   },
   {
@@ -89,7 +89,7 @@
     fr: ['FR-N12'], outcome: 'Empat baris cohort Filling tampil dengan OEE dan FPY. Lini ini ditandai dan baris Labeling tidak ikut karena cohort berbeda.',
     startRoute: 'esthink-x-mfg-live',
     steps: [
-      { instruction: 'Klik Bandingkan cohort setara (simulasi) tanpa memilih cohort. Pesan belum tersimpan harus tampil. Kedua, pilih Minuman botol — Filling pada Cohort, lalu klik lagi Bandingkan cohort setara (simulasi). Empat baris Filling harus tampil.', target: '[data-gap-bench-btn]', event: 'gap-n12-benchmark' },
+      { instruction: 'Klik Bandingkan lini tanpa memilih cohort. Pesan belum tersimpan harus tampil. Kedua, pilih Minuman botol — Filling pada Cohort, lalu klik lagi Bandingkan lini. Empat baris Filling harus tampil.', target: '[data-gap-bench-btn]', event: 'gap-n12-benchmark' },
     ],
   },
 );
