@@ -1,0 +1,169 @@
+{
+  "name": "ESTHINK — Klasifikasi Komentar CSAT (FR-G08)",
+  "version": "1.0.0",
+  "status": "draft — rule-based MVP, NLP lanjutan di Phase 2",
+  "language": "id",
+  "updated": "2026-10-29",
+
+  "pipeline": [
+    "1. normalize: lowercase; ganti tanda baca selain pemisah klausa (lihat clauseSeparators) dengan spasi; rapatkan spasi ganda.",
+    "2. elongation: huruf sama berulang >= 3 diringkas jadi 1 (\"lamaaa\" -> \"lama\", \"bangettt\" -> \"banget\"). Terapkan aturan yang sama ke keyword sebelum dicocokkan.",
+    "3. split clause: pecah komentar per klausa di setiap clauseSeparators.",
+    "4. tokenize: pisah per spasi. Untuk pencocokan, setiap token juga dicoba tanpa akhiran pada suffixes (\"kopinya\" -> \"kopi\", \"pelayanannya\" -> \"pelayanan\").",
+    "5. theme match: cocokkan keyword tiap tema per klausa, utuh per kata/frasa (bukan substring), frasa terpanjang dulu. Satu komentar boleh masuk >1 tema.",
+    "6. sentiment per clause: skor = jumlah kata/frasa positif - jumlah negatif. Negator dalam 2 token sebelum kata sentimen membalik polaritasnya. Intensifier diabaikan.",
+    "7. sentiment per theme dalam komentar: jumlahkan skor klausa yang memuat keyword tema itu. > 0 positive, < 0 negative, = 0 pakai ratingFallback.",
+    "8. comment tanpa tema: theme = \"other\" (tidak tampil di kartu Klasifikasi Komentar, tetap dihitung di total komentar).",
+    "9. simpan hasil per komentar: themes[] beserta sentiment & matchedKeywords, ruleVersion. Label bisa dikoreksi manual; koreksi masuk audit log dan menimpa hasil rule."
+  ],
+
+  "clauseSeparators": [".", ",", ";", "!", "?", "tapi", "tetapi", "namun", "cuma", "cuman", "sayangnya", "padahal", "sedangkan", "tp"],
+  "suffixes": ["nya", "ny"],
+  "negators": ["tidak", "tak", "ga", "gak", "nggak", "ngga", "enggak", "engga", "kagak", "kurang", "belum", "bukan", "blm", "tdk", "gk"],
+  "intensifiers": ["banget", "bgt", "sekali", "sangat", "amat", "terlalu", "agak", "lumayan", "cukup"],
+
+  "ratingFallback": {
+    "description": "Dipakai bila skor sentimen = 0. Rating dalam skala 1-5 (rating5).",
+    "negative": "rating <= 2",
+    "neutral": "rating = 3",
+    "positive": "rating >= 4"
+  },
+
+  "themes": [
+    {
+      "id": "queue_wait",
+      "label": "Queue/Wait",
+      "keywords": [
+        "antre", "antri", "antrean", "antrian", "ngantre", "ngantri", "mengantre", "mengantri",
+        "nunggu", "menunggu", "tunggu", "ditunggu", "kelamaan", "lama", "lambat", "lelet", "molor", "telat",
+        "cepat", "cepet", "sebentar", "gercep", "lancar",
+        "waiting", "queue", "wait", "line",
+        "antrean panjang", "antrian panjang", "antre panjang", "antri panjang", "waktu tunggu"
+      ]
+    },
+    {
+      "id": "service",
+      "label": "Service",
+      "keywords": [
+        "pelayanan", "layanan", "dilayani", "melayani", "pelayan", "servis", "service",
+        "ramah", "jutek", "judes", "ketus", "sopan", "senyum", "sigap", "cuek", "kasar", "galak",
+        "responsif", "helpful", "membantu", "informatif", "profesional",
+        "pesanan", "orderan", "salah pesanan", "pesanan salah", "salah order",
+        "waiter", "waitress", "barista", "pramuniaga", "spg", "cs", "customer service"
+      ]
+    },
+    {
+      "id": "product",
+      "label": "Product",
+      "keywords": [
+        "produk", "barang", "menu", "makanan", "minuman", "kopi", "rasa", "porsi", "harga", "kualitas",
+        "enak", "lezat", "nikmat", "hambar", "keasinan", "kemanisan", "pahit", "basi", "segar", "fresh",
+        "mahal", "murah", "worth it", "stok", "stock", "habis", "kosong", "sold out", "varian", "pilihan", "ukuran", "size",
+        "diskon", "promo"
+      ]
+    },
+    {
+      "id": "staffing",
+      "label": "Staffing",
+      "keywords": [
+        "kurang staf", "kurang staff", "kurang karyawan", "kurang orang", "kekurangan staf", "kekurangan karyawan",
+        "staf sedikit", "staff sedikit", "karyawan sedikit", "pegawai sedikit",
+        "kasir cuma satu", "kasir cuma 1", "cuma satu kasir", "cuma 1 kasir", "kasir sedikit", "kasir kurang", "kasir tutup",
+        "counter tutup", "loket tutup", "tidak ada petugas", "ga ada petugas", "gak ada petugas", "nggak ada petugas",
+        "tidak ada yang jaga", "ga ada yang jaga", "gak ada yang jaga", "nggak ada yang jaga",
+        "understaff", "understaffed", "tambah kasir", "tambah staf", "tambah karyawan"
+      ]
+    },
+    {
+      "id": "cleanliness",
+      "label": "Cleanliness",
+      "keywords": [
+        "bersih", "kebersihan", "kotor", "jorok", "bau", "sampah", "berantakan", "debu", "berdebu", "lengket",
+        "rapi", "higienis", "steril", "wangi",
+        "toilet", "wc", "kamar mandi", "meja", "lantai", "tempat sampah",
+        "kecoa", "lalat", "tikus", "semut",
+        "dibersihkan", "dibersihin", "bersihin"
+      ]
+    }
+  ],
+
+  "sentiment": {
+    "positive": [
+      "puas", "senang", "seneng", "suka", "love", "mantap", "mantab", "mantul", "keren", "top", "juara", "terbaik",
+      "bagus", "baik", "oke", "ok", "oce", "recommended", "rekomen", "rekomended", "memuaskan", "nyaman", "asik", "asyik",
+      "enak", "lezat", "nikmat", "segar", "fresh", "murah", "worth it",
+      "ramah", "sopan", "sigap", "helpful", "membantu", "responsif", "informatif", "profesional", "senyum",
+      "cepat", "cepet", "sebentar", "gercep", "lancar",
+      "bersih", "rapi", "wangi", "higienis", "dibersihkan", "dibersihin",
+      "terima kasih", "makasih", "thanks"
+    ],
+    "negative": [
+      "kecewa", "mengecewakan", "kapok", "buruk", "jelek", "parah", "zonk", "payah", "ribet", "susah", "komplain",
+      "lama", "kelamaan", "lambat", "lelet", "molor", "telat",
+      "jutek", "judes", "ketus", "cuek", "kasar", "galak",
+      "salah", "salah pesanan", "pesanan salah", "salah order",
+      "mahal", "hambar", "keasinan", "kemanisan", "basi", "habis", "kosong", "sold out",
+      "kotor", "jorok", "bau", "berantakan", "berdebu", "lengket", "kecoa", "lalat", "tikus",
+      "sempit", "panas", "pengap", "berisik", "bising",
+      "kurang", "sedikit",
+      "antrean panjang", "antrian panjang", "antre panjang", "antri panjang",
+      "kurang staf", "kurang staff", "kurang karyawan", "kekurangan staf", "kekurangan karyawan",
+      "kasir cuma satu", "kasir cuma 1", "cuma satu kasir", "cuma 1 kasir", "kasir tutup", "counter tutup", "loket tutup",
+      "tidak ada petugas", "ga ada petugas", "gak ada petugas", "nggak ada petugas",
+      "tidak ada yang jaga", "ga ada yang jaga", "gak ada yang jaga", "nggak ada yang jaga",
+      "understaff", "understaffed", "belum dibersihkan", "tidak dibersihkan"
+    ],
+    "notes": [
+      "Frasa negatif yang sudah memuat negator (\"tidak ada petugas\", \"belum dibersihkan\") dicocokkan sebagai frasa utuh dan TIDAK dibalik lagi oleh aturan negator.",
+      "\"kurang\" berperan ganda: sebagai negator sebelum kata positif (\"kurang bersih\" -> negatif) dan sebagai kata negatif bila berdiri sendiri (\"kasir kurang\"). Bila \"kurang\" sudah membalik kata sesudahnya, jangan dihitung lagi sebagai kata negatif."
+    ]
+  },
+
+  "aggregation": {
+    "card": "Kartu Klasifikasi Komentar di CSAT Dashboard, per filter outlet + rentang waktu.",
+    "count": "jumlah komentar yang memuat tema tersebut",
+    "pct": "count tema / jumlah seluruh penyebutan tema (5 tema, tanpa \"other\") x 100%, dibulatkan ke bilangan bulat",
+    "badge": "sentimen terbanyak di antara penyebutan tema itu; seri -> neutral",
+    "kpiNegativeSentiment": "jumlah penyebutan tema bersentimen negative / jumlah seluruh penyebutan tema x 100% (KPI Sentimen Negatif)",
+    "sort": "count tertinggi di atas"
+  },
+
+  "output": {
+    "example": {
+      "responseId": "R-9819",
+      "ruleVersion": "1.0.0",
+      "themes": [
+        { "theme": "product",  "sentiment": "positive", "matchedKeywords": ["produk"],      "source": "rule" },
+        { "theme": "staffing", "sentiment": "negative", "matchedKeywords": ["kasir kurang"], "source": "rule" }
+      ]
+    },
+    "source": "rule | manual (hasil koreksi admin)"
+  },
+
+  "testCases": [
+    { "comment": "Antrean panjang di checkout, menunggu lama", "rating": 2,
+      "expected": [{ "theme": "queue_wait", "sentiment": "negative" }] },
+    { "comment": "Produk oke tapi kasir kurang", "rating": 3,
+      "expected": [{ "theme": "product", "sentiment": "positive" }, { "theme": "staffing", "sentiment": "negative" }] },
+    { "comment": "Pelayanannya ramah, kopinya enak", "rating": 5,
+      "expected": [{ "theme": "service", "sentiment": "positive" }, { "theme": "product", "sentiment": "positive" }] },
+    { "comment": "Toilet kotor dan bau", "rating": 2,
+      "expected": [{ "theme": "cleanliness", "sentiment": "negative" }] },
+    { "comment": "Tidak lama kok, kasirnya sigap", "rating": 5,
+      "expected": [{ "theme": "queue_wait", "sentiment": "positive" }, { "theme": "service", "sentiment": "positive" }] },
+    { "comment": "Pesanan salah dan tidak ada permintaan maaf", "rating": 1,
+      "expected": [{ "theme": "service", "sentiment": "negative" }] },
+    { "comment": "Harga agak mahal tapi rasanya mantap", "rating": 4,
+      "expected": [{ "theme": "product", "sentiment": "positive" }],
+      "note": "klausa 1 -1, klausa 2 +1, total 0 -> fallback rating 4 -> positive" },
+    { "comment": "Kurang staf pas jam makan siang, nunggu 15 menit", "rating": 2,
+      "expected": [{ "theme": "staffing", "sentiment": "negative" }, { "theme": "queue_wait", "sentiment": "negative" }],
+      "note": "klausa \"nunggu 15 menit\" skor 0 -> fallback rating 2 -> negative" },
+    { "comment": "Mejanya belum dibersihkan", "rating": 3,
+      "expected": [{ "theme": "cleanliness", "sentiment": "negative" }] },
+    { "comment": "Kurang bersih", "rating": 3,
+      "expected": [{ "theme": "cleanliness", "sentiment": "negative" }] },
+    { "comment": "Oke", "rating": 4,
+      "expected": [{ "theme": "other", "sentiment": "positive" }] }
+  ]
+}
