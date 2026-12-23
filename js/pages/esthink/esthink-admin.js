@@ -1,8 +1,8 @@
 // ESTHINK Data & Administration hub — replaces HEAD:src/screens/esthink/hubs.jsx (AdminHub)
-// for the sources / import / mapping tabs: DataSources.jsx, DataImport.jsx, CameraMapping.jsx,
-// plus bi/BiSources.jsx (Analytics Sources section inside DataSources).
+// for the devices / import / mapping tabs: DataSources.jsx, DataImport.jsx, CameraMapping.jsx.
+// Sumber analitik ada di Analytics Studio (esthink-sources.js).
 // Libs: lib/esthinkData.js, lib/esthinkHealth.js, lib/esthinkSites.js, lib/biStudio.js.
-// useMockLoad + useStudio hooks ported inline (local store mirrored to localStorage by biStudio).
+// useMockLoad hook ported inline.
 // Outlets / zones / license / audit tabs live in js/pages/esthink/components/admin-<tab>.js helpers
 // (window.AdminOutletsTab / AdminZonesTab / AdminLicenseTab / AdminAuditTab), loaded
 // with App.load on first entry and mounted with an env object; disposed on tab switch.
@@ -30,14 +30,13 @@
     partial: { label: 'Sebagian', badge: 'badge-warn', icon: 'AlertTriangle' },
     rejected: { label: 'Ditolak', badge: 'badge-critical', icon: 'XCircle' }
   };
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function today() { return new Date().toISOString().slice(0, 10); }
   function buatToken() { return 'COL-' + Math.random().toString(36).slice(2, 8).toUpperCase() + '-' + Math.random().toString(36).slice(2, 8).toUpperCase(); }
   function domainOf(s) { return (s && s.domain) || 'retail'; }
   function errMsg(e) { return (e && e.message) || String(e); }
 
   App.page('esthink-admin', async function (el, ctx) {
-    var D, H, S, B, W, P, SH, TC, WIZ = null;
+    var D, H, S, B, W, SH;
     try {
       D = await App.lib('lib/esthinkData.js');
       H = await App.lib('lib/esthinkHealth.js');
@@ -45,12 +44,7 @@
       B = await App.lib('lib/biStudio.js');
       await App.load('js/pages/esthink/shared/bi-studio.js');
       SH = window.__biStudio; SH.setB(B);
-      await App.load('js/pages/esthink/components/source-wizard.js');
-      WIZ = window.__sourceWizard;
-      await App.load('js/pages/esthink/components/target-connections.js');
-      TC = window.__targetConnections;
       W = await App.lib('lib/biWarehouse.js');
-      P = await App.lib('lib/biPipeline.js');
     } catch (e) {
       el.innerHTML = String(ui.errorState({ message: errMsg(e) }));
       return function () {};
@@ -59,10 +53,11 @@
     var role = (ctx.state && ctx.state.role) || (ctx.state && ctx.state.auth && ctx.state.auth.role) || '';
     var allowed = ctx.state ? ctx.state.allowed : null;
     var isImportAdmin = role === 'super_admin' || role === 'company_user';
-    var canSourceEdit = canAction('source.edit');
+    var canSourceEdit = SH.can('source.edit');
+    var toast = ui.toast, navigateTo = ctx.navigate, fmtId = SH.num;
 
     var ALL_TAB_DEFS = [
-      { id: 'sources', label: 'Sumber Data' },
+      { id: 'devices', label: 'Perangkat & Collector' },
       { id: 'import', label: 'Import POS & KDS' },
       { id: 'mapping', label: 'Pemetaan Kamera' },
       { id: 'outlets', label: 'Site & Domain Pack' },
@@ -72,27 +67,16 @@
       { id: 'audit', label: 'Audit Log', menu: 'audit' }
     ];
     var tabDefs = ALL_TAB_DEFS.filter(function (d) {
-      if (d.id === 'sources' && !canSourceEdit) return false;
-      if (d.id === 'studio' && !canAction('studio.limits')) return false;
+      if (d.id === 'devices' && !canSourceEdit) return false;
+      if (d.id === 'studio' && !SH.can('studio.limits')) return false;
       return (!d.menu || !allowed || (typeof allowed.has === 'function' ? allowed.has(d.menu) : true));
     });
     function normTab(id) {
       if (id === 'camera') return 'mapping';
-      if (id === 'sources' && !canSourceEdit) return 'sources';
-      if (id === 'studio') return 'studio'; // tanpa hak, tabnya menampilkan "Tidak ada akses"
+      if (id === 'devices' || id === 'studio') return id; // tanpa hak, tabnya menampilkan "Tidak ada akses"
       return tabDefs.some(function (d) { return d.id === id; }) ? id : (tabDefs[0] ? tabDefs[0].id : 'import');
     }
     var explicitTab = (ctx.params && ctx.params._tab) || (ctx.query && ctx.query._tab) || '';
-    var hashNow = String(location.hash || '');
-    var sourceAliasHash = /^#\/esthink-sources(?:\?|$)/.test(hashNow);
-    var fromStudio = sourceAliasHash || /[?&]_tab=sources(?:&|$)/.test(hashNow)
-      || (ctx.params && ctx.params._tab === 'sources') || (ctx.query && ctx.query._tab === 'sources');
-    var wantTab;
-    if (explicitTab) wantTab = explicitTab;
-    else if (!canSourceEdit && !sourceAliasHash) wantTab = (tabDefs[0] ? tabDefs[0].id : 'import');
-    else wantTab = 'sources';
-    var STICKY_TD = 'position:sticky;right:0;background:var(--bg-surface);z-index:1';
-    var STICKY_TH = 'right:0;z-index:2';
 
     var disposers = [], timers = [];
     var disposed = false;
@@ -104,32 +88,14 @@
       if (i >= 0) disposers.splice(i, 1);
       try { handle.close(); } catch (e) {}
     }
-    function toast(kind, msg) { if (ui.toast) ui.toast(kind, msg); }
-    function canAction(a) { try { return !!(B && typeof B.can === 'function' && B.can(a)); } catch (e) { return false; } }
-    function requireSourceEdit(role) {
-      if (canAction('source.edit')) return true;
-      toast('error', 'Peran akun aktif tidak berhak ' + (role === 'target' ? 'mengajukan tujuan.' : 'menambah atau mengubah sumber data.'));
-      return false;
-    }
-    function initialSourceTab() {
-      var raw = (ctx.params && (ctx.params._sub || ctx.params.sub)) || (ctx.query && (ctx.query._sub || ctx.query.sub)) || '';
-      var sub = String(raw || '').trim().toLowerCase();
-      if (sub === 'analitik' || sub === 'perangkat') return sub;
-      return fromStudio ? 'analitik' : 'perangkat';
-    }
 
     // ---- per-tab state (React mounts only the active tab, so state resets on tab switch) ----
-    var st = { tab: normTab(wantTab), sourceTab: initialSourceTab() };
-    // ---- studio store bersama (shared/bi-studio.js); onChange hanya merender tab sources ----
-    var studio = SH.createStudio(B, function () {
-      if (disposed) return;
-      if (st.tab === 'sources') render();
-    });
+    var st = { tab: normTab(explicitTab) };
     function freshSourcesState() {
       return {
         mock: 'loading',
-        sources: clone(D.DATA_SOURCES || []).concat(clone(S.DOMAIN_SOURCES_SEED || [])),
-        collectors: clone(D.COLLECTORS || []).concat(clone(S.DOMAIN_COLLECTORS || [])),
+        sources: SH.clone(D.DATA_SOURCES || []).concat(SH.clone(S.DOMAIN_SOURCES_SEED || [])),
+        collectors: SH.clone(D.COLLECTORS || []).concat(SH.clone(S.DOMAIN_COLLECTORS || [])),
         domainFilter: 'all', typeFilter: 'all', detailId: null, testing: null,
         form: null, errors: {}, colForm: { name: '', catatan: '' }, colErrors: {}, enrolled: null,
         csvResult: null
@@ -138,12 +104,12 @@
     function freshForm() {
       return { domain: 'retail', site: '', type: 'vision', name: '', vendor: (D.SOURCE_VENDORS || [])[0] || '', auth: 'api', apiKey: '', basicUser: '', basicPass: '', username: '', password: '', endpoint: '', owner: '', collectorId: ((D.COLLECTORS || [])[0] || {}).id || null };
     }
-    function freshImportState() { return { mock: 'loading', batches: clone(SEED_BATCHES), filterSource: 'all', expanded: null, form: { outlet: '', period: '', file: '' }, result: null, modal: null }; }
-    function freshMappingState() { return { mock: 'loading', mappings: clone(D.CHANNEL_MAPPINGS || []), mapTab: 'all', targetId: null, form: { outletId: '', zoneId: '', spId: '', effective: today() }, errors: {} }; }
+    function freshImportState() { return { mock: 'loading', batches: SH.clone(SEED_BATCHES), filterSource: 'all', expanded: null, form: { outlet: '', period: '', file: '' }, result: null, modal: null }; }
+    function freshMappingState() { return { mock: 'loading', mappings: SH.clone(D.CHANNEL_MAPPINGS || []), mapTab: 'all', targetId: null, form: { outletId: '', zoneId: '', spId: '', effective: today() }, errors: {} }; }
     var srcSt = freshSourcesState();
     var impSt = freshImportState();
     var mapSt = freshMappingState();
-    var detailHandle = null, modalHandle = null, wizHandle = null, analyticsDetailHandle = null;
+    var detailHandle = null, modalHandle = null;
 
     function armMock(getState) {
       later(function () { var s = getState(); if (s) { s.mock = 'ready'; render(); } }, 650);
@@ -156,14 +122,14 @@
       st.tab = normTab(id);
       closeDialogs();
       disposeHelper();
-      if (st.tab === 'sources') { srcSt = freshSourcesState(); armMock(function () { return srcSt; }); }
+      if (st.tab === 'devices') { srcSt = freshSourcesState(); armMock(function () { return srcSt; }); }
       if (st.tab === 'import') { impSt = freshImportState(); armMock(function () { return impSt; }); }
       if (st.tab === 'mapping') { mapSt = freshMappingState(); armMock(function () { return mapSt; }); }
       render();
     }
     function closeDialogs() {
-      [detailHandle, modalHandle, wizHandle, analyticsDetailHandle].forEach(closeHandle);
-      detailHandle = modalHandle = wizHandle = analyticsDetailHandle = null;
+      [detailHandle, modalHandle].forEach(closeHandle);
+      detailHandle = modalHandle = null;
     }
 
     // ---------- shared helpers ----------
@@ -176,52 +142,14 @@
     function typeLabelOf(s) { try { return S.sourceTypeDef(domainOf(s), s.type).label; } catch (e) { return s.type; } }
     function packName(key) { try { var p = S.packOf(key); return p ? p.name : key; } catch (e) { return key; } }
     function metaCell(label, value, mono, color) {
-      return h`<div><div style="font-size:10.5px;color:var(--text-300);margin-bottom:3px">${label}</div><div style="font-size:13px;font-weight:600;color:${color || 'var(--text-100)'};font-family:${mono ? 'var(--font-mono)' : 'inherit'}">${value == null ? '' : value}</div></div>`;
-    }
-    function pill(text, tone) {
-      var cls = { ok: 'badge-up', warn: 'badge-warn', bad: 'badge-critical', neutral: 'badge-unknown' }[tone || 'neutral'] || 'badge-unknown';
-      return h`<span class="badge ${cls}">${text}</span>`;
-    }
-    function navigateTo(id, params) { if (ctx.navigate) ctx.navigate(id, params); else App.navigate(id, params); }
-    function setSourceTab(id) {
-      var next = id === 'analitik' ? 'analitik' : 'perangkat';
-      if (st.sourceTab === next) return;
-      st.sourceTab = next;
-      try {
-        var hsh = String(location.hash || '');
-        var base = hsh.split('?')[0] || '#/esthink-admin';
-        var qs = hsh.indexOf('?') >= 0 ? hsh.slice(hsh.indexOf('?') + 1) : '';
-        var sp = new URLSearchParams(qs);
-        sp.set('_tab', 'sources');
-        sp.set('_sub', next);
-        history.replaceState(null, '', base + '?' + sp.toString());
-      } catch (e) {}
-      render();
-    }
-    function sourceTabsHtml(active) {
-      var tab = function (id, label) {
-        var on = active === id;
-        return h`<button type="button" role="tab" id="source-tab-${id}" aria-selected="${on ? 'true' : 'false'}" aria-controls="source-panel-${id}" data-state="${on ? 'active' : 'inactive'}" data-source-tab="${id}" tabindex="${on ? 0 : -1}" style="flex:0 0 auto;padding:9px 15px;background:transparent;border:none;white-space:nowrap;border-bottom:${on ? '2px solid var(--cyan)' : '2px solid transparent'};color:${on ? 'var(--cyan)' : 'var(--text-300)'};cursor:pointer;font-size:12.5px;font-weight:${on ? 600 : 500};margin-bottom:-1px">${label}</button>`;
-      };
-      return h`<div class="tabs" style="margin-bottom:14px;min-width:0;max-width:100%"><div role="tablist" data-variant="line" aria-orientation="horizontal" aria-label="Jenis sumber" style="display:flex;justify-content:flex-start;gap:2px;border-bottom:1px solid var(--border-dim);overflow-x:auto;width:100%;min-width:0;max-width:100%">${tab('perangkat', 'Perangkat')}${tab('analitik', 'Analitik')}</div></div>`;
-    }
-    function simOf(s) { return WIZ ? WIZ.simOf(s) : ((s && s.sim) || 'ok'); }
-    function simMeta(s) { return WIZ ? WIZ.simMeta(s) : { key: 'ok', label: 'Sehat', tone: 'ok' }; }
-    function cacheLabel(sec) { return WIZ ? WIZ.cacheLabel(sec) : ((Number(sec) || 60) + ' detik'); }
-    function syncFailMessage(s) {
-      var meta = simMeta(s);
-      if (meta.key === 'down') return 'Sinkron gagal · sumber tidak terjangkau.';
-      if (meta.key === 'tunnel') return 'Sinkron gagal · tunnel SSH putus.';
-      if (meta.key === 'timeout') return 'Sinkron gagal · query dihentikan setelah 30 detik.';
-      if (meta.key === 'stale') return 'Sinkron gagal · data lama belum bisa disegarkan.';
-      return 'Sinkron gagal · ' + meta.label + '.';
+      return SH.labelValue(label, value == null ? '' : value, 'font-size:13px;font-weight:600;color:' + (color || 'var(--text-100)') + ';font-family:' + (mono ? 'var(--font-mono)' : 'inherit'));
     }
 
     function pageShell(title, subtitle, actions, body) {
       return ui.esthinkPage({ title: title, subtitle: subtitle, actions: actions, tabs: tabDefs.map(function (d) { return { id: d.id, label: d.label }; }), activeTab: st.tab, body: body });
     }
 
-    // ================= SOURCES TAB =================
+    // ================= DEVICES TAB =================
     function effQuality(src) { try { return H.qualityState(src.okPct, src.sampleEvents); } catch (e) { return null; } }
     function srcStats() {
       return {
@@ -249,7 +177,7 @@
       }, 1300);
     }
     function saveSource() {
-      if (!requireSourceEdit()) return;
+      if (!SH.requireSourceEdit()) return;
       var f = srcSt.form, errs = {};
       if (!String(f.name || '').trim()) errs.name = 'Nama source wajib diisi';
       else if (srcSt.sources.some(function (x) { return String(x.name || '').toLowerCase() === String(f.name).trim().toLowerCase(); })) errs.name = 'Nama sudah dipakai source lain';
@@ -287,7 +215,7 @@
       srcSt.form.type = id; srcSt.form.vendor = t.vendors[0] || ''; srcSt.form.auth = t.system ? 'userpass' : 'api';
     }
     function openAddSource() {
-      if (!requireSourceEdit()) return;
+      if (!SH.requireSourceEdit()) return;
       srcSt.form = freshForm(); srcSt.errors = {};
       if (srcSt.domainFilter !== 'all' && srcSt.domainFilter !== 'retail') {
         var t = S.sourceTypesOf(srcSt.domainFilter)[0];
@@ -385,7 +313,7 @@
         ${lanjutan ? h`<div style="margin-top:12px;font-size:11.5px;color:var(--text-300);line-height:1.7">Langkah berikutnya: pasang installer di jaringan pelanggan, masukkan token di atas, lalu buka<b> Tambah Source</b> dan pilih Collector ini.</div>` : ''}`;
     }
     function openCollectorModal() {
-      if (!requireSourceEdit()) return;
+      if (!SH.requireSourceEdit()) return;
       srcSt.colForm = { name: '', catatan: '' }; srcSt.colErrors = {}; srcSt.enrolled = null;
       modalHandle = track(ui.modal.open({
         title: 'Tambah Collector', sub: 'Collector adalah service yang dipasang di jaringan pelanggan',
@@ -425,7 +353,7 @@
       });
     }
     function daftarkanCollector(handle) {
-      if (!requireSourceEdit()) return;
+      if (!SH.requireSourceEdit()) return;
       var errs = {};
       if (!String(srcSt.colForm.name || '').trim()) errs.name = 'Nama Collector wajib diisi';
       else if (srcSt.collectors.some(function (c) { return String(c.name).toLowerCase() === String(srcSt.colForm.name).trim().toLowerCase(); })) errs.name = 'Nama sudah dipakai Collector lain';
@@ -433,7 +361,7 @@
       if (Object.keys(errs).length) { handle.setBody(collectorFormBody()); return; }
       var baru = { id: 'COL-' + String(srcSt.collectors.length + 1).padStart(2, '0'), name: String(srcSt.colForm.name).trim(), catatan: String(srcSt.colForm.catatan || '').trim(), host: '—', version: '—', status: 'pending', heartbeatSec: null, lastHeartbeat: 'belum pernah melapor' };
       srcSt.collectors.push(baru);
-      srcSt.enrolled = clone(baru); srcSt.enrolled.token = buatToken();
+      srcSt.enrolled = SH.clone(baru); srcSt.enrolled.token = buatToken();
       handle.el.setAttribute('aria-label', 'Collector Terdaftar');
       var titleEl = handle.el.querySelector('[data-va3-title]') || handle.el.querySelector('h2, [id^="va3-title"]');
       if (titleEl) titleEl.textContent = 'Collector Terdaftar';
@@ -442,9 +370,9 @@
       render();
     }
     function openTokenModal(col) {
-      if (!requireSourceEdit()) return;
+      if (!SH.requireSourceEdit()) return;
       var cst = collectorStateOf(col);
-      srcSt.enrolled = clone(col); srcSt.enrolled.token = buatToken(); srcSt.enrolled.terbitUlang = cst !== 'pending';
+      srcSt.enrolled = SH.clone(col); srcSt.enrolled.token = buatToken(); srcSt.enrolled.terbitUlang = cst !== 'pending';
       modalHandle = track(ui.modal.open({
         title: srcSt.enrolled.terbitUlang ? 'Terbitkan Ulang Token' : 'Token Pendaftaran', sub: srcSt.enrolled.name,
         body: tokenPanel(srcSt.enrolled, false),
@@ -461,7 +389,7 @@
       });
     }
     function openCsvModal() {
-      if (!requireSourceEdit()) return;
+      if (!SH.requireSourceEdit()) return;
       srcSt.csvResult = null;
       modalHandle = track(ui.modal.open({
         title: 'Import CSV POS (Fallback)', sub: 'Template tervalidasi · error row dapat diunduh · idempotent',
@@ -473,7 +401,7 @@
         if (!b) return;
         var act = b.getAttribute('data-admin-action');
         if (act === 'modal-close') closeHandle(modalHandle);
-        else if (act === 'run-csv') { if (!requireSourceEdit()) return; srcSt.csvResult = { loading: true }; modalHandle.setBody(csvBody()); later(function () { srcSt.csvResult = { total: 420, accepted: 414, errors: 6 }; if (modalHandle) modalHandle.setBody(csvBody()); }, 1100); }
+        else if (act === 'run-csv') { if (!SH.requireSourceEdit()) return; srcSt.csvResult = { loading: true }; modalHandle.setBody(csvBody()); later(function () { srcSt.csvResult = { total: 420, accepted: 414, errors: 6 }; if (modalHandle) modalHandle.setBody(csvBody()); }, 1100); }
         else if (act === 'unduh-error-rows') toast('info', 'Mengunduh error rows');
       });
     }
@@ -532,10 +460,6 @@
       var busy = srcSt.testing === src.id;
       return h`${src.type === 'vision' ? h`<button type="button" class="btn-sm-outline" data-admin-action="buka-mapping">Buka Mapping</button>` : ''}<button type="button" class="btn-sm" data-admin-action="test-detail"${busy ? ' disabled' : ''}>${busy ? h`${App.icon('RefreshCw', 13, { class: 'spin' })} Menguji…` : h`${App.icon('Zap', 13)} Connection Test`}</button>`;
     }
-    function restoreFocus(trigger, sel) {
-      var target = trigger && trigger.isConnected ? trigger : (sel ? el.querySelector(sel) : null);
-      if (target && typeof target.focus === 'function') { try { target.focus(); } catch (e) {} }
-    }
     function openDetail(src, trigger) {
       srcSt.detailId = src.id;
       detailHandle = track(ui.drawer.open({
@@ -543,7 +467,7 @@
         body: detailBody(src), footer: detailFooter(src),
         onClose: function () {
           detailHandle = null; srcSt.detailId = null;
-          restoreFocus(trigger, '[data-admin-action="open-detail"][data-source-id="' + src.id + '"]');
+          SH.restoreFocus(el, trigger, '[data-admin-action="open-detail"][data-source-id="' + src.id + '"]');
         }
       }));
       detailHandle.el.addEventListener('click', function (e) {
@@ -559,11 +483,10 @@
       if (detailHandle && src) { detailHandle.setBody(detailBody(src)); detailHandle.setFooter(detailFooter(src)); }
     }
 
-    function renderSources() {
+    function renderDevices() {
       if (disposed) return;
       if (!SH.guardPage(el, 'source.edit', B)) return;
-      var editOk = canAction('source.edit');
-      var srcTab = st.sourceTab === 'analitik' ? 'analitik' : 'perangkat';
+      var editOk = SH.can('source.edit');
       var stats = srcStats();
       var colOffline = srcSt.collectors.filter(function (c) { return collectorStateOf(c) === 'offline'; });
       var onlineCount = srcSt.collectors.filter(function (c) { return collectorStateOf(c) === 'online'; }).length;
@@ -584,7 +507,7 @@
           <td><span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:${telat ? 'var(--down)' : 'var(--chart-2)'};font-family:var(--font-mono)">${App.icon('HeartPulse', 12)} ${c.lastHeartbeat}</span></td>
           <td style="font-size:11.5px;color:var(--text-200)">${handled.length === 0 ? h`<span style="color:var(--text-300)">belum ada</span>` : h`<span><b style="font-family:var(--font-mono)">${handled.length}</b> · ${handled.map(function (x) { return x.name; }).join(', ')}</span>`}</td>
           <td><span class="badge ${meta.cls}">${meta.label}</span></td>
-          <td style="${STICKY_TD};white-space:nowrap">${editOk ? h`<button type="button" class="btn-sm-ghost" title="Terbitkan token pendaftaran" aria-label="Terbitkan token pendaftaran" data-admin-action="collector-token" data-collector-id="${c.id}">${App.icon('KeyRound', 13)}</button>` : ''}<button type="button" class="btn-sm-ghost" title="Unduh installer agen (.exe)" aria-label="Unduh installer agen (.exe)" data-admin-action="collector-download" data-collector-id="${c.id}">${App.icon('Download', 13)}</button></td>
+          <td style="${SH.STICKY_TD};white-space:nowrap">${editOk ? h`<button type="button" class="btn-sm-ghost" title="Terbitkan token pendaftaran" aria-label="Terbitkan token pendaftaran" data-admin-action="collector-token" data-collector-id="${c.id}">${App.icon('KeyRound', 13)}</button>` : ''}<button type="button" class="btn-sm-ghost" title="Unduh installer agen (.exe)" aria-label="Unduh installer agen (.exe)" data-admin-action="collector-download" data-collector-id="${c.id}">${App.icon('Download', 13)}</button></td>
         </tr>`;
       });
 
@@ -607,18 +530,17 @@
             <td>${ui.freshnessDot(s.freshnessSec, s.lastSync)}</td>
             <td style="font-family:var(--font-mono);font-size:11.5px">${s.mapped}/${s.channels}${s.quarantined ? h`<span style="color:var(--chart-3)"> · ${s.quarantined} Q</span>` : ''}</td>
             <td>${q ? ui.qualityBadge(q, true) : h`<span style="font-size:11px;color:var(--text-300)" title="${'Sampel < ' + H.THRESHOLDS.quality.minSample + ' event dalam ' + H.THRESHOLDS.quality.windowMin + ' menit'}">N/A</span>`}</td>
-            <td style="${STICKY_TD}"><button type="button" class="btn-sm-ghost" title="Connection test" data-admin-action="test-source" data-source-id="${s.id}" aria-label="Connection test" ${srcSt.testing === s.id ? 'disabled' : ''}>${srcSt.testing === s.id ? App.icon('RefreshCw', 13, { class: 'spin' }) : App.icon('Zap', 13)}</button></td>
+            <td style="${SH.STICKY_TD}"><button type="button" class="btn-sm-ghost" title="Connection test" data-admin-action="test-source" data-source-id="${s.id}" aria-label="Connection test" ${srcSt.testing === s.id ? 'disabled' : ''}>${srcSt.testing === s.id ? App.icon('RefreshCw', 13, { class: 'spin' }) : App.icon('Zap', 13)}</button></td>
           </tr>`;
         })}</tbody>`;
 
       var domainChips = [{ id: 'all', label: 'Semua domain', count: srcSt.sources.length }].concat((S.SITE_PACKS || []).map(function (p) { return { id: p.key, label: p.name, count: srcSt.sources.filter(function (s) { return domainOf(s) === p.key; }).length }; }));
 
-      var actions = srcTab === 'perangkat' && editOk
-        ? h`<button type="button" class="btn-sm-outline" data-admin-action="open-csv">${App.icon('Upload', 13)} Import CSV POS</button><button type="button" class="btn-sm-outline" data-admin-action="open-collector">${App.icon('Server', 13)} Tambah Collector</button><button type="button" class="btn-sm" data-admin-action="open-add-source">${App.icon('Plus', 13)} Tambah Source</button>`
+      var actions = editOk
+        ? h`<a href="#/esthink-connectors" class="btn-sm-outline" data-open-registry>${App.icon('Network', 13)} Registry Konektor</a><button type="button" class="btn-sm-outline" data-admin-action="open-csv">${App.icon('Upload', 13)} Import CSV POS</button><button type="button" class="btn-sm-outline" data-admin-action="open-collector">${App.icon('Server', 13)} Tambah Collector</button><button type="button" class="btn-sm" data-admin-action="open-add-source">${App.icon('Plus', 13)} Tambah Source</button>`
         : '';
 
-      var analyticsSec = renderAnalyticsSources();
-      var deviceBody = h`<div role="tabpanel" id="source-panel-perangkat" data-source-panel="perangkat">
+      var body = h`
         <div class="g4 mb-4">
           ${ui.kpiCard({ label: 'Collector', value: onlineCount + '/' + srcSt.collectors.length, tone: colOffline.length ? 'down' : 'up', sub: 'melapor / terdaftar' })}
           ${ui.kpiCard({ label: 'Total Source', value: String(stats.total), tone: 'cyan', sub: 'perangkat terdaftar' })}
@@ -628,139 +550,16 @@
         <div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'info', body: h`${App.icon('ShieldCheck', 13, { style: 'display:inline;vertical-align:-2px;margin-right:4px' })}Credential source dienkripsi dan tidak pernah ditampilkan di UI/log. ESTHINK mengonsumsi <b>metadata analytics</b>, bukan raw video/stream. Sistem OT, BMS, SIMRS, dan ERP dibaca <b>read-only</b>; identitas pasien dihapus di connector.` })}</div>
         ${colOffline.length ? h`<div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'down', body: h`<b>${colOffline.map(function (c) { return c.name; }).join(', ')} tidak melapor.</b> Source yang ditanganinya ditandai “Tidak diketahui”, bukan error — kondisi perangkatnya belum tentu bermasalah. Perbaiki Collector lebih dulu.` })}</div>` : ''}
         ${ui.sectionCard({ title: 'Collector', sub: 'Agen di jaringan pelanggan. Satu Collector menangani beberapa Source — bisa lintas outlet atau site — dan heartbeat-nya dipantau terpisah dari status perangkat. Source yang dapat dihubungi langsung tidak wajib memakai Collector.', pad: false, style: 'margin-bottom:16px', body: h`
-          <table class="table dtable"><thead><tr><th>Collector</th><th>Host</th><th>Versi</th><th>Heartbeat</th><th>Source Ditangani</th><th>Status</th><th style="${STICKY_TH}">Aksi</th></tr></thead><tbody>${collectorRows}</tbody></table>
+          <table class="table dtable"><thead><tr><th>Collector</th><th>Host</th><th>Versi</th><th>Heartbeat</th><th>Source Ditangani</th><th>Status</th><th style="${SH.STICKY_TH}">Aksi</th></tr></thead><tbody>${collectorRows}</tbody></table>
           <div style="padding:10px 14px;border-top:1px solid var(--border-dim);font-size:11.5px;color:var(--text-300);line-height:1.7">Heartbeat dikirim agen tiap ${H.THRESHOLDS.collector.heartbeatSec} detik. Melapor bila detak terakhir ≤ ${H.THRESHOLDS.collector.lateSec} dtk; terlambat bila ≤ ${H.THRESHOLDS.collector.offlineSec} dtk (satu detak terlewat, masih wajar); lebih dari itu dianggap tidak melapor. Heartbeat hanya menyatakan agennya hidup — bukan jaminan datanya segar; kesegaran data dinilai per Source di tabel bawah.</div>` })}
         ${ui.sectionCard({ title: 'Source', sub: 'Konfigurasi koneksi ke satu perangkat atau sistem, dijalankan oleh Collector yang menanganinya. Filter per Domain Pack.', pad: false, body: h`
           <div role="group" aria-label="Filter domain" style="display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--border-dim)">
             ${domainChips.map(function (t) { var on = srcSt.domainFilter === t.id; return h`<button type="button" class="btn-sm-ghost" data-admin-action="domain-chip" data-domain="${t.id}" aria-pressed="${on ? 'true' : 'false'}" style="border:1px solid var(--border-base);background:${on ? 'rgba(99,102,241,.12)' : 'transparent'};color:${on ? '#4F46E5' : 'var(--text-200)'};font-weight:${on ? 700 : 500}">${t.label} <span style="color:var(--text-300);font-weight:400;font-family:var(--font-mono);font-size:10.5px">${t.count}</span></button>`; })}
           </div>
-          <table class="table dtable"><thead><tr><th>Tipe</th><th>Nama Source</th><th>Domain · Site</th><th>Collector</th><th>Vendor / Protokol</th><th>Auth</th><th>Status</th><th>Last Sync</th><th>Channel / tag</th><th>Quality</th><th style="${STICKY_TH}">Aksi</th></tr></thead>${sourceRows}</table>`,
-          actions: h`<select aria-label="Filter tipe source" class="select" data-admin-field="type-filter" style="width:auto;min-width:190px;padding:5px 8px"><option value="all"${srcSt.typeFilter === 'all' ? ' selected' : ''}>Semua tipe</option>${typeChoices.map(function (tc) { return h`<option value="${tc[0]}"${tc[0] === srcSt.typeFilter ? ' selected' : ''}>${tc[1]}</option>`; })}</select>` })}
-      </div>`;
-      var analyticsBody = h`<div role="tabpanel" id="source-panel-analitik" data-source-panel="analitik">${analyticsSec}</div>`;
-      var body = h`
-        ${SH.stepBar(1)}
-        ${sourceTabsHtml(srcTab)}
-        ${srcTab === 'analitik' ? analyticsBody : deviceBody}`;
+          <table class="table dtable"><thead><tr><th>Tipe</th><th>Nama Source</th><th>Domain · Site</th><th>Collector</th><th>Vendor / Protokol</th><th>Auth</th><th>Status</th><th>Last Sync</th><th>Channel / tag</th><th>Quality</th><th style="${SH.STICKY_TH}">Aksi</th></tr></thead>${sourceRows}</table>`,
+          actions: h`<select aria-label="Filter tipe source" class="select" data-admin-field="type-filter" style="width:auto;min-width:190px;padding:5px 8px"><option value="all"${srcSt.typeFilter === 'all' ? ' selected' : ''}>Semua tipe</option>${typeChoices.map(function (tc) { return h`<option value="${tc[0]}"${tc[0] === srcSt.typeFilter ? ' selected' : ''}>${tc[1]}</option>`; })}</select>` })}`;
 
-      var subtitle = srcTab === 'analitik'
-        ? 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Sumber hanya dibaca; tujuan ditulis setelah disetujui admin.'
-        : 'Collector & Source perangkat di satu tempat. Koneksi selalu read-only.';
-      el.innerHTML = String(h`<div data-esthink-page-scope><style>@media (max-width:600px){[data-esthink-page-scope] button{min-height:44px}[data-esthink-page-scope] button:has(>svg:only-child){min-width:44px}}</style>${pageShell('Sumber Data & Connector', subtitle, actions, body)}</div>`);
-    }
-
-    // ---- Analytics Sources section (bi/BiSources.jsx) ----
-    function renderAnalyticsSources() {
-      var editOk = canAction('source.edit');
-      var canQ = canAction('question.create');
-      var sources = studio.get().sources || [];
-      var rows = sources.map(function (s) {
-        var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === s.connector; })[0] || null;
-        var Icon = WIZ.ICON[s.connector] || 'Database';
-        var meta = simMeta(s);
-        return h`<tr>
-          <td><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15, { style: 'color:var(--cyan)' })}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
-          <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
-          <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
-          <td style="font-family:var(--font-mono);font-size:12px">${s.lastSync}</td>
-          <td data-source-status="${meta.key}">${pill(meta.label, meta.tone)}</td>
-          <td>${s.owner}</td>
-          <td style="${STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-admin-action="analytics-detail" data-source-id="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-admin-action="analytics-sync" data-source-id="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
-        </tr>`;
-      });
-      return h`<div style="margin-top:16px">
-        ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${rows}</tbody></table></div>`, actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-admin-action="analytics-model">Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-admin-action="analytics-add">${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>` })}
-        ${TC.html(W, B)}
-        ${WIZ.catalogHtml(B, editOk)}
-      </div>`;
-    }
-    function analyticsTableFor(id) {
-      if (B.resolveTable) {
-        var rid = B.resolveTable(id);
-        return rid && B.BI_TABLES ? B.BI_TABLES[rid] : null;
-      }
-      return B.BI_TABLES ? B.BI_TABLES[id] : null;
-    }
-    function analyticsTablePreview(id) {
-      var t = analyticsTableFor(id);
-      if (!t) return h`<div style="font-size:12px;margin-bottom:10px">${id} · menunggu sinkron pertama</div>`;
-      return h`<div style="margin-bottom:16px">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><b style="font-size:12.5px">${t.name}</b><span style="font-size:11px;color:var(--text-300)">${t.rows ? t.rows.length + ' baris contoh' : ''}</span></div>
-        <div style="overflow-x:auto"><table class="table dtable"><thead><tr>${(t.columns || []).map(function (c) { return h`<th>${c.name}<div style="font-size:9.5px;font-weight:400;opacity:.7">${c.type}</div></th>`; })}</tr></thead>
-        <tbody>${(t.rows || []).slice(0, 5).map(function (r) { return h`<tr>${(t.columns || []).map(function (c) { return h`<td style="font-size:11.5px;font-family:${c.type === 'number' ? 'var(--font-mono)' : 'inherit'}">${c.type === 'date' && B.dimLabel ? B.dimLabel('tanggal', r[c.name]) : String(r[c.name])}</td>`; })}</tr>`; })}</tbody></table></div>
-      </div>`;
-    }
-    function analyticsConnectionSummary(src) {
-      var meta = simMeta(src);
-      var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === src.connector; })[0] || null;
-      var cell = function (label, value) {
-        return h`<div><div style="font-size:10.5px;color:var(--text-300);margin-bottom:3px">${label}</div><div style="font-size:12.5px;color:var(--text-100);line-height:1.45">${value}</div></div>`;
-      };
-      var sshTxt = src.ssh ? (src.ssh.host + ':' + src.ssh.port + ' · ' + src.ssh.user + ' · ' + (src.ssh.auth === 'password' ? 'Kata sandi' : 'Kunci privat')) : 'Tidak memakai SSH';
-      var modeTxt = src.mode === 'Live' ? ('Live · cache ' + cacheLabel(src.cacheSec)) : (src.mode + (src.schedule ? ' · ' + src.schedule : ''));
-      return h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
-        ${cell('Konektor', c ? c.name : src.connector)}
-        ${cell('Koneksi', src.detail)}
-        ${cell('Mode & jadwal', modeTxt)}
-        ${cell('SSH', sshTxt)}
-        ${cell('Status', pill(meta.label, meta.tone))}
-      </div>`;
-    }
-    function analyticsDetailBody(src) {
-      var columns = TC.sourceColumns(P, studio.get(), src);
-      var isBranch = columns.length > 0 && !(src.tables || []).some(function (t) { return analyticsTableFor(t); });
-      var hasKnown = isBranch || (src.tables || []).some(function (t) { return analyticsTableFor(t); });
-      var opts = WIZ && WIZ.SIM_OPTIONS ? WIZ.SIM_OPTIONS : [['ok', 'Sehat']];
-      var curKey = simMeta(src).key;
-      return h`<div>
-        ${isBranch ? columns : (src.tables || []).map(function (t) { return analyticsTablePreview(t); })}
-        ${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
-        ${analyticsConnectionSummary(src)}
-        ${ui.field({ label: 'Simulasikan kondisi', span: 1, hint: 'Menulis kondisi simulasi sumber ini di tabel.', control: h`<select class="select" data-source-sim>${opts.map(function (x) { return h`<option value="${x[0]}"${curKey === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
-        <div style="font-size:11px;color:var(--text-300);line-height:1.5">Ringkasan koneksi tidak memuat kata sandi atau kunci rahasia.</div>
-      </div>`;
-    }
-    function openAnalyticsDetail(src, trigger) {
-      analyticsDetailHandle = track(ui.drawer.open({ title: src.name, sub: src.detail, width: 640, body: analyticsDetailBody(src), onClose: function () {
-        analyticsDetailHandle = null;
-        restoreFocus(trigger, '[data-admin-action="analytics-detail"][data-source-id="' + src.id + '"]');
-      } }));
-      var hnd = analyticsDetailHandle;
-      hnd.el.addEventListener('change', function (e) {
-        var sel = e.target.closest ? e.target.closest('[data-source-sim]') : null;
-        if (!sel) return;
-        if (!requireSourceEdit()) return;
-        var sid = src.id, val = sel.value;
-        var saved = studio.update(function (s) {
-          return Object.assign({}, s, {
-            sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { sim: val }) : x; })
-          });
-        }) !== false;
-        if (!saved) return;
-        var cur = (studio.get().sources || []).filter(function (x) { return x.id === sid; })[0];
-        if (cur) hnd.setBody(analyticsDetailBody(cur));
-      });
-    }
-    function openWizard(connector, step, role) {
-      if (!WIZ) return;
-      if (!requireSourceEdit(role)) return;
-      var saveOk = true;
-      wizHandle = WIZ.open({
-        connector: connector || null,
-        step: step || 1,
-        role: role,
-        libs: { B: B, W: W },
-        toast: function (kind, msg) { if (kind === 'success' && !saveOk) return; toast(kind, msg); },
-        onSave: function (src) {
-          saveOk = false;
-          if (!canAction('source.edit')) { toast('error', 'Peran akun aktif tidak berhak menambah atau mengubah sumber data.'); return false; }
-          saveOk = studio.update(function (s) {
-            return Object.assign({}, s, { sources: (s.sources || []).concat([src]) });
-          }) !== false;
-          return saveOk;
-        },
-        onClose: function () { wizHandle = null; }
-      });
+      el.innerHTML = String(SH.touchScope(pageShell('Perangkat & Collector', 'Collector & Source perangkat di satu tempat. Koneksi selalu read-only.', actions, body)));
     }
 
     // ================= IMPORT TAB =================
@@ -818,7 +617,6 @@
       var o = OUTLETS.filter(function (x) { return x.code === code || x.id === code; })[0];
       return o ? o.name : code;
     }
-    function fmtId(n) { return Number(n || 0).toLocaleString('id-ID'); }
     function openImportModal(source) {
       impSt.modal = source;
       impSt.form = { outlet: OUTLETS[0] ? OUTLETS[0].code : '', period: '2026-08-20', file: '' };
@@ -1048,7 +846,7 @@
       if (Object.keys(errs).length) { modalHandle.setBody(mappingFormBody()); return; }
       mapSt.mappings = mapSt.mappings.map(function (m) {
         if (m.id !== mapSt.targetId) return m;
-        var o = clone(m);
+        var o = SH.clone(m);
         o.outletId = mapSt.form.outletId; o.zoneId = mapSt.form.zoneId; o.spId = mapSt.form.spId || null;
         o.status = 'mapped'; o.effective = mapSt.form.effective; delete o.reason;
         return o;
@@ -1139,7 +937,7 @@
 
     function render() {
       if (disposed) return;
-      if (st.tab === 'sources') renderSources();
+      if (st.tab === 'devices') renderDevices();
       else if (st.tab === 'import') renderImport();
       else if (st.tab === 'mapping') renderMapping();
       else if (HELPER_TABS[st.tab]) { mountHelper(st.tab); }
@@ -1149,46 +947,21 @@
     function onClick(e) {
       var pageTab = e.target.closest ? e.target.closest('[data-va3-page-tab]') : null;
       if (pageTab) { var tid = pageTab.getAttribute('data-va3-page-tab'); if (tid !== st.tab) enterTab(tid); return; }
-      var stepBtn = e.target.closest ? e.target.closest('[data-bi-step]') : null;
-      if (stepBtn) {
-        var stTab = stepBtn.getAttribute('data-bi-step-tab');
-        navigateTo(stepBtn.getAttribute('data-bi-step'), stTab ? { _tab: stTab } : undefined);
-        return;
-      }
       var tabBtn = e.target.closest ? e.target.closest('[data-va3-tab]') : null;
       if (tabBtn && st.tab === 'mapping') { mapSt.mapTab = tabBtn.getAttribute('data-va3-tab'); render(); return; }
-      var subBtn = e.target.closest ? e.target.closest('[data-source-tab]') : null;
-      if (subBtn && st.tab === 'sources') { setSourceTab(subBtn.getAttribute('data-source-tab')); return; }
-      if (st.tab === 'sources' && TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); }, navigate: navigateTo })) return;
       var b = e.target.closest ? e.target.closest('[data-admin-action]') : null;
       if (!b) return;
       var act = b.getAttribute('data-admin-action');
 
-      if (st.tab === 'sources') {
-        if (act === 'open-csv') { if (requireSourceEdit()) openCsvModal(); }
-        else if (act === 'open-collector') { if (requireSourceEdit()) openCollectorModal(); }
-        else if (act === 'open-add-source') { if (requireSourceEdit()) openAddSource(); }
+      if (st.tab === 'devices') {
+        if (act === 'open-csv') { if (SH.requireSourceEdit()) openCsvModal(); }
+        else if (act === 'open-collector') { if (SH.requireSourceEdit()) openCollectorModal(); }
+        else if (act === 'open-add-source') { if (SH.requireSourceEdit()) openAddSource(); }
         else if (act === 'domain-chip') { srcSt.domainFilter = b.getAttribute('data-domain'); srcSt.typeFilter = 'all'; render(); }
-        else if (act === 'collector-token') { if (!requireSourceEdit()) return; var c1 = srcSt.collectors.filter(function (c) { return c.id === b.getAttribute('data-collector-id'); })[0]; if (c1) openTokenModal(c1); }
+        else if (act === 'collector-token') { if (!SH.requireSourceEdit()) return; var c1 = srcSt.collectors.filter(function (c) { return c.id === b.getAttribute('data-collector-id'); })[0]; if (c1) openTokenModal(c1); }
         else if (act === 'collector-download') { var c2 = srcSt.collectors.filter(function (c) { return c.id === b.getAttribute('data-collector-id'); })[0]; toast('success', 'Mengunduh esthink-collector-' + (c2 && c2.version !== '—' ? c2.version : 'latest') + '-setup.exe'); }
         else if (act === 'test-source') { e.stopPropagation(); testConn(b.getAttribute('data-source-id')); }
         else if (act === 'open-detail') { var s = srcSt.sources.filter(function (x) { return x.id === b.getAttribute('data-source-id'); })[0]; if (s) openDetail(s, b); }
-        else if (act === 'analytics-detail') { var s2 = (studio.get().sources || []).filter(function (x) { return x.id === b.getAttribute('data-source-id'); })[0]; if (s2) openAnalyticsDetail(s2, b); }
-        else if (act === 'analytics-sync') {
-          if (!requireSourceEdit()) return;
-          var sid = b.getAttribute('data-source-id');
-          var curSrc = (studio.get().sources || []).filter(function (x) { return x.id === sid; })[0];
-          if (curSrc && simOf(curSrc) !== 'ok') { toast('error', syncFailMessage(curSrc)); return; }
-          var savedSync = studio.update(function (s) {
-            return Object.assign({}, s, {
-              sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { lastSync: '25 Nov 2026 14:35', status: 'ok' }) : x; })
-            });
-          }) !== false;
-          if (savedSync) toast('success', 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
-        }
-        else if (act === 'analytics-model') { if (!canAction('question.create')) { toast('error', 'Peran akun aktif tidak berhak membuka Question.'); return; } navigateTo('esthink-bi-question'); }
-        else if (act === 'analytics-add') { if (requireSourceEdit()) openWizard(null, 1); }
-        else if (act === 'analytics-connect') { if (requireSourceEdit()) openWizard(b.getAttribute('data-connector'), 2); }
       } else if (st.tab === 'import') {
         if (act === 'open-import') openImportModal(b.getAttribute('data-source'));
         else if (act === 'unduh-template') toast('success', 'Template ' + b.getAttribute('data-template') + ' diunduh (sheet ' + (b.getAttribute('data-template') || '').split(' ')[0].toUpperCase() + ' + Petunjuk, contoh 1 baris).');
@@ -1214,7 +987,7 @@
       var t = e.target.closest ? e.target.closest('[data-admin-field]') : null;
       if (!t) return;
       var k = t.getAttribute('data-admin-field');
-      if (k === 'type-filter' && st.tab === 'sources') { srcSt.typeFilter = t.value; render(); }
+      if (k === 'type-filter' && st.tab === 'devices') { srcSt.typeFilter = t.value; render(); }
       else if (k === 'import-filter' && st.tab === 'import') { impSt.filterSource = t.value; render(); }
     }
     el.addEventListener('click', onClick);
@@ -1225,7 +998,6 @@
 
     return function cleanup() {
       disposed = true;
-      try { studio.dispose(); } catch (e) {}
       disposeHelper();
       timers.forEach(clearTimeout);
       el.removeEventListener('click', onClick);

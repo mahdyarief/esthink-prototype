@@ -8,7 +8,10 @@ esp.define("lib/biWarehouse.js", function (require, module, exports) {
 const B = require("./biStudio.js");
 const EVT = 'esthink-bi-studio-change';
 const LAYERS = ['raw', 'ods', 'mart'];
+const LAYER_LABEL = { raw: 'Raw', ods: 'ODS', mart: 'Mart' };
 const DEFAULT_PORT = { postgres: '5432', mysql: '3306', mssql: '1433' };
+exports.LAYER_LABEL = LAYER_LABEL;
+exports.DEFAULT_PORT = DEFAULT_PORT;
 const LIMITS = { pipelines: 50, datasets: 100, runsPerDay: 500, rowsPerDataset: 5000000, queryTimeoutSec: 30, runTimeoutMin: 30 };
 const LIMIT_MAX = Object.assign({}, LIMITS, { runTimeoutMin: 120 });
 const SEED_TARGET = {

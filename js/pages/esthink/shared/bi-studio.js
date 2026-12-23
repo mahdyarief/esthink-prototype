@@ -219,7 +219,7 @@
 
   // ── small shared UI (ported _ui.jsx) ──────────────────────────────────────
   var STEPS = [
-    { n: 1, id: 'esthink-admin', params: { _tab: 'sources' }, label: 'Sumber Data', icon: 'Database' },
+    { n: 1, id: 'esthink-sources', label: 'Sumber Data', icon: 'Database' },
     {
       n: 2, label: 'Siapkan data', icon: 'FileSearch', options: [
         { id: 'esthink-bi-question', label: 'Question', icon: 'FileSearch' },
@@ -264,8 +264,7 @@
           parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${icon(t.icon, 12)}${t.label}</button>`);
         });
       } else {
-        var tabAttr = s.params && s.params._tab != null ? h` data-bi-step-tab="${s.params._tab}"` : '';
-        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}"${tabAttr}${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${icon(s.icon, 13)}${s.label}</button>`);
+        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${icon(s.icon, 13)}${s.label}</button>`);
       }
       var ch = i < STEPS.length - 1 ? icon('ChevronRight', 13, { style: 'color:var(--text-300)' }) : '';
       return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${num}${parts}${ch}</div>`;
@@ -276,9 +275,9 @@
     try { return App.libSync('lib/biStudio.js'); } catch (e) { return B_ref; }
   }
   function scopeOf(user) {
-    var B = syncStudioLib();
-    try { return B && typeof B.scopeOf === 'function' ? B.scopeOf(user) : { all: false, outlets: [], names: [] }; }
-    catch (e) { return { all: false, outlets: [], names: [] }; }
+    var B = syncStudioLib(), none = { all: false, outlets: [], names: [] };
+    try { return B && typeof B.scopeOf === 'function' ? B.scopeOf(user) : none; }
+    catch (e) { return none; }
   }
   function can(userOrAction, action) {
     var B = syncStudioLib();
@@ -299,6 +298,96 @@
     } catch (e) { try { el.textContent = 'Tidak ada akses.'; } catch (e2) {} }
     return false;
   }
+  // ── dipakai beberapa halaman Studio ──
+  var VIS_ICON = { kpi: 'Hash', bar: 'BarChart3', hbar: 'BarChartHorizontal', stacked: 'BarChartBig', line: 'LineChart', area: 'AreaChart', combo: 'Combine', donut: 'PieChart', scatter: 'ScatterChart', table: 'Table2', matrix: 'Grid3x3', heatmap: 'Grid2x2', gauge: 'Gauge', funnel: 'Filter', denah: 'Map', text: 'Type' };
+  var OP_SYMBOL = { '/': '÷', '-': '−', '+': '+', '*': '×' };
+  function iconFor(type) { return VIS_ICON[type] || 'Hash'; }
+  function num(n) { return Number(n || 0).toLocaleString('id-ID'); }
+  function nowText() { return new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function etOk(detail) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); } catch (e) {} }
+  function currentEmail() {
+    var auth = (App.state && App.state.auth) || {};
+    return String(auth.email || '').trim().toLowerCase();
+  }
+  /** Metrik hitung ini dibuat atau dimiliki akun aktif. */
+  function isCreator(c) {
+    var me = currentEmail();
+    if (!me || !c) return false;
+    return [c.createdBy, c.ownerEmail].some(function (x) { return String(x || '').trim().toLowerCase() === me; });
+  }
+  function blockingUsers(B, st, id) {
+    return B.usersOf(st, 'measure', id).filter(function (u) {
+      return u.kind === 'dashboard' || u.kind === 'question' || u.kind === 'metric';
+    });
+  }
+  /** what: 'Metrik' atau 'Ukuran hitung'. */
+  function usageMessage(what, label, users) {
+    var parts = [['dashboard', 'Dashboard'], ['question', 'Question'], ['metric', 'Metrik turunan']].map(function (k) {
+      var names = users.filter(function (u) { return u.kind === k[0]; }).map(function (u) { return u.name; });
+      return names.length ? k[1] + ': ' + names.join(', ') : '';
+    }).filter(Boolean);
+    return what + ' "' + label + '" tidak dapat dihapus karena masih dipakai oleh ' + parts.join('; ') + '.';
+  }
+  function drillTargetOf(B, dim, v, measureDefs, calcDefs) {
+    var next = (B.BI_DRILL || {})[dim];
+    if (!next) return null;
+    var tables = ((B.BI_DIMS || []).find(function (d) { return d.id === next; }) || {}).tables || [];
+    return v.values.length && v.values.every(function (id) { return B.tablesOfMeasure(id, measureDefs, calcDefs).every(function (t) { return tables.indexOf(t) >= 0; }); }) ? next : null;
+  }
+  function closestCardId(t) {
+    var c = t.closest && t.closest('[data-bi-card]');
+    return c ? c.getAttribute('data-bi-card') : null;
+  }
+  /** Lepas grafik dan pendengar kartu sebelum digambar ulang. */
+  function releaseCards(mounts, destroys) {
+    mounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} });
+    destroys.forEach(function (d) { try { d(); } catch (e) {} });
+  }
+  /** Pasang grafik tiap kartu. gone(): halaman sudah ditutup; keep(d): simpan pelepasnya. */
+  function mountCards(el, B, specs, mounts, gone, keep) {
+    specs.forEach(function (entry) {
+      var host = el.querySelector('[data-bi-card="' + entry.vid + '"] [data-bi-chart-host]');
+      if (!host) return;
+      B_ref = B;
+      var pending = mountChart(host, entry.spec, entry.onPick);
+      mounts.push(pending);
+      pending.then(function (d) { if (!d) return; if (gone()) { try { d(); } catch (e) {} } else keep(d); });
+    });
+  }
+  function datasetOptions(datasets, selected) {
+    return datasets.map(function (d) { return h`<option value="${d.id}"${selected === d.id ? h` selected` : ''}>${d.domain ? d.domain + ' · ' : ''}${d.name}</option>`; });
+  }
+  function failedCard(v, text, attrs) {
+    return h`<div class="card px-[12px] py-[12px]"${attrs || ''} data-bi-fail style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
+      <div role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${icon('AlertTriangle', 14)} <span>Data gagal dimuat: ${text}</span></div>
+      <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-retry>${icon('RefreshCw', 12)} Coba lagi</button>
+    </div>`;
+  }
+  function crossTag(B, cross, prefix) {
+    return h`<div style="margin-bottom:10px"><span class="tag" style="display:inline-flex;gap:6px;align-items:center">${icon('MousePointerClick', 12)} ${prefix || ''}${dimName(B, cross.dim)} = ${B.dimLabel(cross.dim, cross.value)} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Hapus filter" data-bi-clear-cross>${icon('X', 11)}</button></span></div>`;
+  }
+  // ── dipakai halaman Sumber Data, Registry Konektor, dan Perangkat & Collector ──
+  var STICKY_TD = 'position:sticky;right:0;background:var(--bg-surface);z-index:1';
+  var STICKY_TH = 'right:0;z-index:2';
+  var ACTION_TH = h`<th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th>`;
+  function sourceDenied(role) { return 'Peran akun aktif tidak berhak ' + (role === 'target' ? 'mengajukan tujuan.' : 'menambah atau mengubah sumber data.'); }
+  function requireSourceEdit(role) {
+    if (can('source.edit')) return true;
+    ui.toast('error', sourceDenied(role));
+    return false;
+  }
+  function restoreFocus(el, trigger, sel) {
+    var target = trigger && trigger.isConnected ? trigger : el.querySelector(sel);
+    if (target) target.focus();
+  }
+  /** Label kecil di atas nilainya. valueStyle mengganti gaya nilai bawaan. */
+  function labelValue(label, value, valueStyle) {
+    return h`<div><div style="font-size:10.5px;color:var(--text-300);margin-bottom:3px">${label}</div><div style="${valueStyle || 'font-size:12.5px;color:var(--text-100);line-height:1.45'}">${value}</div></div>`;
+  }
+  /** Bungkus isi halaman supaya tombol dan tautan tombol minimal 44 px di layar kecil. */
+  function touchScope(body) {
+    return h`<div data-esthink-page-scope><style>@media (max-width:600px){[data-esthink-page-scope] :is(button,a.btn-sm-outline){min-height:44px}[data-esthink-page-scope] button:has(>svg:only-child){min-width:44px}}</style>${body}</div>`;
+  }
   var KIND_ICON = { date: 'CalendarDays', text: 'Type', number: 'Hash', calc: 'Sigma' };
 
   function dimName(B, id) { var d = (B.BI_DIMS || []).find(function (x) { return x.id === id; }); return d ? d.label : id; }
@@ -317,7 +406,8 @@
 
   // ── useVisualData port ────────────────────────────────────────────────────
   var H = { 1: 96, 2: 250, 3: 380, 4: 520 };
-  var isFlat = function (v) { return ['kpi', 'gauge', 'text'].indexOf(v.type) >= 0 || (v.type === 'funnel' && !(v.axis || []).length); };
+  function isFlatType(type) { return ['kpi', 'gauge', 'text'].indexOf(type) >= 0; }
+  var isFlat = function (v) { return isFlatType(v.type) || (v.type === 'funnel' && !(v.axis || []).length); };
   var cmp = function (v, a) { return v != null && (a.op === '>' ? v > a.value : a.op === '>=' ? v >= a.value : a.op === '<' ? v < a.value : v <= a.value); };
   function visualData(B, visual, ctx) {
     var dims = isFlat(visual) ? [] : (visual.axis || []).concat(visual.legend || []);
@@ -720,7 +810,7 @@
     var f = { label: '', a: 'pendapatan', op: '/', b: 'kwh', scale: 1, fmt: 'idr' };
     var L = function (id) { var found = (o.options || []).find(function (x) { return x.id === id; }); return found ? found.label : id; };
     function desc() {
-      var opSym = { '/': '÷', '-': '−', '+': '+', '*': '×' }[f.op] || f.op;
+      var opSym = OP_SYMBOL[f.op] || f.op;
       return L(f.a) + ' ' + opSym + ' ' + L(f.b) + (+f.scale !== 1 ? ' × ' + f.scale : '');
     }
     function body() {
@@ -855,11 +945,10 @@
     function allowed(action) {
       try { return !!(B && typeof B.can === 'function' && B.can(action)); } catch (e) { return false; }
     }
-    function etOk(detail) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); } catch (e) {} }
 
     var lineageData = null;
     var lineageQ = '', lineageKind = 'semua', lineageStatus = 'semua';
-    var LINEAGE_PAGE_ACTION = { 'esthink-admin': 'source.edit', 'esthink-bi-model': 'model.edit', 'esthink-bi-metric': 'metric.create', 'esthink-bi-dash': 'dashboard.create', 'esthink-bi-question': 'question.create', 'esthink-bi-prep': 'prep.view' };
+    var LINEAGE_PAGE_ACTION = { 'esthink-sources': 'source.edit', 'esthink-bi-model': 'model.edit', 'esthink-bi-metric': 'metric.create', 'esthink-bi-dash': 'dashboard.create', 'esthink-bi-question': 'question.create', 'esthink-bi-prep': 'prep.view' };
     function lineageOpenTarget(nodeId, st) {
       var to = lineageTargetOf(nodeId, st);
       return to && allowed(LINEAGE_PAGE_ACTION[to.href.slice(2).split('?')[0]]) ? to : null;
@@ -868,12 +957,12 @@
       var parts = String(nodeId || '').split(':');
       var p = parts[0];
       var rest = parts.slice(1).join(':');
-      if (p === 's') return { href: '#/esthink-admin?_tab=sources', label: 'Buka Sumber Data' };
+      if (p === 's') return { href: '#/esthink-sources', label: 'Buka Sumber Data' };
       if (p === 't') {
         if (rest.indexOf('mdl_') === 0) return { href: '#/esthink-bi-model?open=' + encodeURIComponent(rest.slice(4)), label: 'Buka Model Data' };
         var dsT = (st.datasets || []).find(function (d) { return d && (d.tables || []).indexOf(rest) >= 0; });
         if (dsT) return { href: '#/esthink-bi-model?open=' + encodeURIComponent(dsT.id), label: 'Buka Model Data' };
-        return { href: '#/esthink-admin?_tab=sources', label: 'Buka Sumber Data' };
+        return { href: '#/esthink-sources', label: 'Buka Sumber Data' };
       }
       if (p === 'd') return { href: '#/esthink-bi-model?open=' + encodeURIComponent(rest), label: 'Buka Model Data' };
       if (p === 'm') {
@@ -1113,7 +1202,7 @@
       var rowVals = Array.from(new Set(rows.map(function (r) { return r[rowDim]; })));
       var dimLbl = function (id) { var d = (B.BI_DIMS || []).find(function (x) { return x.id === id; }); return d ? d.label : id; };
       var cell = function (rv, cv) { var f = rows.find(function (r) { return r[rowDim] === rv && (!colDim || r[colDim] === cv); }); return f ? f[measure] : undefined; };
-      var dsOpts = datasets.map(function (d) { return h`<option value="${d.id}"${ds.id === d.id ? h` selected` : ''}>${d.domain ? d.domain + ' · ' : ''}${d.name}</option>`; });
+      var dsOpts = datasetOptions(datasets, ds.id);
       var rowOpts = F.dims.map(function (d) { return h`<option value="${d.id}"${rowDim === d.id ? h` selected` : ''}>${d.label}</option>`; });
       var colOpts2 = [h`<option value="">— tidak ada —</option>`].concat(F.dims.filter(function (d) { return d.id !== rowDim; }).map(function (d) { return h`<option value="${d.id}"${colDim === d.id ? h` selected` : ''}>${d.label}</option>`; }));
       var measOpts = all.map(function (x) { return h`<option value="${x.id}"${measure === x.id ? h` selected` : ''}>${x.label}</option>`; });
@@ -1257,6 +1346,33 @@
     scopeOf: scopeOf,
     can: can,
     guardPage: guardPage,
+    STICKY_TD: STICKY_TD,
+    STICKY_TH: STICKY_TH,
+    ACTION_TH: ACTION_TH,
+    icon: icon,
+    iconFor: iconFor,
+    num: num,
+    nowText: nowText,
+    etOk: etOk,
+    currentEmail: currentEmail,
+    isCreator: isCreator,
+    blockingUsers: blockingUsers,
+    usageMessage: usageMessage,
+    drillTargetOf: drillTargetOf,
+    closestCardId: closestCardId,
+    mountCards: mountCards,
+    releaseCards: releaseCards,
+    datasetOptions: datasetOptions,
+    failedCard: failedCard,
+    crossTag: crossTag,
+    isFlatType: isFlatType,
+    OP_SYMBOL: OP_SYMBOL,
+    normalizeOutletKey: normalizeOutletKey,
+    sourceDenied: sourceDenied,
+    requireSourceEdit: requireSourceEdit,
+    restoreFocus: restoreFocus,
+    labelValue: labelValue,
+    touchScope: touchScope,
     scopedOutlets: scopedOutlets,
     pill: pill,
     stepBar: stepBar,

@@ -112,152 +112,11 @@ import './document-brief.js';
     return s && s.startedAt ? new Date(s.startedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '';
   }
 
-  // --- breadcrumbs: bc arrays copied from NAV in HEAD:src/App.jsx ----------
-  var BC = {
-    'dashboard': ['Dashboard', 'Operasional'],
-    'dashboard-cfo': ['Dashboard', 'Dashboard Finansial'],
-    'cfo-exec': ['Dashboard', 'CFO Dashboard'],
-    'alert-center': ['Platform', 'Alert Center'],
-    'reports': ['Platform', 'Reports'],
-    'audit-log': ['Platform', 'Audit Log'],
-    'chat': ['AI Chat Interface'],
-    'noc': ['NOC Wallboard', 'Semua'],
-    'noc-it': ['NOC Wallboard', 'IT Infrastructure'],
-    'noc-fleet': ['NOC Wallboard', 'Fleet & Vehicle'],
-    'noc-mfg': ['NOC Wallboard', 'Manufacturing'],
-    'noc-hc': ['NOC Wallboard', 'Healthcare'],
-    'noc-bld': ['NOC Wallboard', 'Building'],
-    'topology': ['IT Infrastructure', 'Monitoring', 'Network Topology'],
-    'servers': ['IT Infrastructure', 'Monitoring', 'Servers & Apps'],
-    'telegraf': ['Platform', 'Agent Management'],
-    'registry': ['IT Infrastructure', 'Asset Intelligence', 'Registry'],
-    'it-devicemap': ['IT Infrastructure', 'Monitoring', 'Device Map'],
-    'capacity': ['IT Infrastructure', 'Asset Intelligence', 'Capacity'],
-    'nms': ['IT Infrastructure', 'Monitoring', 'Monitoring Perangkat'],
-    'ip-management': ['IT Infrastructure', 'Asset NMS', 'IP Management'],
-    'ssl-certs': ['IT Infrastructure', 'Asset NMS', 'SSL Certificates'],
-    'it-analytics': ['IT Infrastructure', 'AI & Analytics'],
-    'cfo': ['IT Infrastructure', 'Financial Intelligence', 'Dashboard Finansial'],
-    'fleet-map': ['Fleet & Vehicle', 'Monitoring', 'Live Map'],
-    'fleet-registry': ['Fleet & Vehicle', 'Asset Intelligence', 'Fleet Registry'],
-    'fleet-coldchain': ['Fleet & Vehicle', 'Cold-Chain Monitoring'],
-    'fleet-trips': ['Fleet & Vehicle', 'Operations', 'Trip Management'],
-    'driver-master': ['Fleet & Vehicle', 'Driver Master'],
-    'driver': ['Fleet & Vehicle', 'Driver Behaviour'],
-    'fleet-analytics': ['Fleet & Vehicle', 'AI & Analytics'],
-    'manufacturing': ['Industri', 'Manufacturing', 'Overview'],
-    'mfg-machines': ['Industri', 'Manufacturing', 'Machine Registry'],
-    'mfg-condition': ['Industri', 'Manufacturing', 'Condition Monitoring'],
-    'mfg-shift': ['Industri', 'Manufacturing', 'Shift Report'],
-    'mfg-production': ['Industri', 'Manufacturing', 'Production & Quality'],
-    'mfg-energy': ['Industri', 'Manufacturing', 'Energy & Cost'],
-    'mfg-mobile': ['Industri', 'Manufacturing', 'Shop-Floor Mobile'],
-    'mfg-reports': ['Industri', 'Manufacturing', 'Reports'],
-    'mfg-analytics': ['Industri', 'Manufacturing', 'AI & Analytics'],
-    'healthcare': ['Industri', 'Healthcare', 'Overview'],
-    'hc-registry': ['Industri', 'Healthcare', 'Asset Registry & Allocation'],
-    'hc-readiness': ['Industri', 'Healthcare', 'Readiness & Device Health'],
-    'hc-coldchain': ['Industri', 'Healthcare', 'Cold-Chain & Facility'],
-    'hc-mobile': ['Industri', 'Healthcare', 'Mobile'],
-    'hc-reports': ['Industri', 'Healthcare', 'Reports'],
-    'hc-analytics': ['Industri', 'Healthcare', 'AI & Analytics'],
-    'hc-maintenance': ['Industri', 'Healthcare', 'Kalibrasi, PM & Biaya'],
-    'hc-settings': ['Industri', 'Healthcare', 'Konfigurasi'],
-    'building': ['Industri', 'Building', 'Overview'],
-    'bld-registry': ['Industri', 'Building', 'Asset Registry'],
-    'bld-bms': ['Industri', 'Building', 'BMS Monitoring'],
-    'bld-energy': ['Industri', 'Building', 'Energy & Environment'],
-    'bld-mobile': ['Industri', 'Building', 'Mobile Technician'],
-    'bld-reports': ['Industri', 'Building', 'Reports'],
-    'bld-analytics': ['Industri', 'Building', 'AI & Analytics'],
-    'bld-compliance': ['Industri', 'Building', 'Compliance & Sertifikasi'],
-    'bld-spaces': ['Industri', 'Building', 'Gedung & Ruang'],
-    'bld-templates': ['Industri', 'Building', 'Template Ruang & Aset'],
-    'bld-maintenance': ['Industri', 'Building', 'Maintenance Schedule'],
-    'maint-schedule': ['Maintenance Schedule'],
-    'bld-finance': ['Industri', 'Building', 'Finansial'],
-    'bld-contracts': ['Industri', 'Building', 'Kontrak & Vendor'],
-    'subscriptions': ['Lisensi', 'Subscription'],
-    'company-master': ['Lisensi', 'Company Master'],
-    'my-subscription': ['Langganan', 'Langganan Saya'],
-    'sites': ['Settings', 'Sites'],
-    'country-master': ['Settings', 'Country Master'],
-    'locations': ['Settings', 'Location Master'],
-    'device-profiles': ['Settings', 'Device Profile Type'],
-    'finance-settings': ['Settings', 'Pengaturan Keuangan'],
-    'sla-contracts': ['Settings', 'Kontrak SLA'],
-    'ai-limit': ['Settings', 'Setting AI Limit'],
-    'ai-packages': ['Settings', 'Package AI Analytics'],
-    'display-settings': ['Settings', 'Display'],
-    'location-hierarchy': ['Settings', 'Hierarki Lokasi'],
-    'topo-groups': ['Settings', 'Group / Departemen'],
-    'users': ['Settings', 'Users & Roles'],
-    'alerts': ['Settings', 'Alert Rules'],
-    'integrations': ['Settings', 'Integrations'],
-    'backup': ['Settings', 'Backup & DR'],
-    'ticket-all': ['Ticketing', 'Semua Tiket'],
-    'ticket-progress': ['Ticketing', 'Sedang Dikerjakan'],
-    'ticket-mine': ['Ticketing', 'Tugas Saya'],
-    'ticket-reported': ['Ticketing', 'Laporan Saya'],
-    'ticket-group': ['Ticketing', 'Antrian Group'],
-    'lumora-dashboard': ['ESTHINK', 'BI Dashboard'],
-    'lumora-heatmap': ['ESTHINK', 'Heatmap & Footfall'],
-    'lumora-queue': ['ESTHINK', 'Queue Monitor'],
-    'lumora-flow': ['ESTHINK', 'People Flow & Journey'],
-    'esthink-overview': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Overview'],
-    'esthink-liveops': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Live Operations'],
-    'esthink-flow': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Customer Flow'],
-    'esthink-queue': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Service & Queue'],
-    'esthink-sales': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Sales & Conversion'],
-    'esthink-experience': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Experience'],
-    'esthink-benchmark': ['ESTHINK', 'Intelligence', 'Retail & F&B', 'Benchmarking'],
-    'esthink-alerts': ['ESTHINK', 'Decision & Action', 'Alert & Actions'],
-    'esthink-rules': ['ESTHINK', 'Decision & Action', 'Alert Rules'],
-    'esthink-survey': ['ESTHINK', 'Experience Setup', 'Survey Builder'],
-    'esthink-csat-form': ['ESTHINK', 'Experience Setup', 'Public Form (Preview)'],
-    'esthink-outlets': ['ESTHINK', 'Data & Administration', 'Outlets & Domain Pack'],
-    'esthink-zones': ['ESTHINK', 'Data & Administration', 'Zone & Service Point'],
-    'esthink-sources': ['ESTHINK', 'Data & Administration', 'Sumber Data & Connector'],
-    'esthink-connectors': ['ESTHINK', 'Data & Administration', 'Registry Konektor'],
-    'esthink-import': ['ESTHINK', 'Data & Administration', 'Import POS & KDS'],
-    'esthink-mapping': ['ESTHINK', 'Data & Administration', 'Pemetaan Kamera'],
-    'esthink-license': ['ESTHINK', 'Data & Administration', 'Lisensi & Kuota'],
-    'esthink-audit': ['ESTHINK', 'Data & Administration', 'Audit Log'],
-    'esthink-admin': ['ESTHINK', 'Data & Administration'],
-    'esthink-readiness': ['ESTHINK', 'Phase 2', 'Implementation Readiness'],
-    'esthink-domainpack': ['ESTHINK', 'Phase 2', 'Domain Pack Builder'],
-    'esthink-bi-question': ['ESTHINK', 'Analytics Studio', 'Question'],
-    'esthink-bi-model': ['ESTHINK', 'Analytics Studio', 'Model Data'],
-    'esthink-bi-builder': ['ESTHINK', 'Analytics Studio', 'Report Builder'],
-    'esthink-bi-dash': ['ESTHINK', 'Analytics Studio', 'Dashboard'],
-    'esthink-pinned': ['ESTHINK', 'Intelligence', 'Dashboard'],
-    'esthink-bi-metric': ['ESTHINK', 'Analytics Studio', 'Metric Builder'],
-    'esthink-bi-prep': ['ESTHINK', 'Analytics Studio', 'Data Preparation'],
-    'esthink-bi-pipeline': ['ESTHINK', 'Analytics Studio', 'Pipeline Monitor'],
-    'esthink-bi-lineage': ['ESTHINK', 'Analytics Studio', 'Lineage Explorer'],
-    'esthink-bi-explore': ['ESTHINK', 'Analytics Studio', 'Explore'],
-    'esthink-reports': ['ESTHINK', 'Analytics Studio', 'Reports & Penjadwalan'],
-    'esthink-whitelabel': ['ESTHINK', 'Phase 2', 'White-label'],
-    'esthink-savedviews': ['ESTHINK', 'Phase 2', 'Saved Views'],
-    'esthink-configurator': ['ESTHINK', 'Phase 2', 'Sales Configurator'],
-    'esthink-x-hc-queue': ['ESTHINK', 'Intelligence', 'Healthcare', 'Antrean & Okupansi Unit'],
-    'esthink-x-hc-flow': ['ESTHINK', 'Intelligence', 'Healthcare', 'Alur Pasien'],
-    'esthink-x-hc-eff': ['ESTHINK', 'Intelligence', 'Healthcare', 'Efisiensi SDM & TT'],
-    'esthink-x-mfg-live': ['ESTHINK', 'Intelligence', 'Manufacturing', 'Status Lini & K3 Live'],
-    'esthink-x-mfg-oee': ['ESTHINK', 'Intelligence', 'Manufacturing', 'OEE & Biaya Downtime'],
-    'esthink-x-bld-live': ['ESTHINK', 'Intelligence', 'Building', 'Okupansi & Utilitas Live'],
-    'esthink-x-bld-energy': ['ESTHINK', 'Intelligence', 'Building', 'Energi & Pendapatan Sewa'],
-    'esthink-x-bh-overview': ['ESTHINK', 'Intelligence', 'Business Health', 'Overview'],
-    'esthink-x-bh-fin': ['ESTHINK', 'Intelligence', 'Business Health', 'Financial Health'],
-    'esthink-x-bh-profit': ['ESTHINK', 'Intelligence', 'Business Health', 'Profitability'],
-    'esthink-x-bh-cash': ['ESTHINK', 'Intelligence', 'Business Health', 'Cash & Working Capital'],
-    'esthink-x-bh-growth': ['ESTHINK', 'Intelligence', 'Business Health', 'Growth & Efficiency'],
-    'esthink-x-bh-coa': ['ESTHINK', 'Intelligence', 'Business Health', 'COA Mapping'],
-    'esthink-x-edge-pii': ['ESTHINK', 'Edge & Compliance', 'PII Policy'],
-    'esthink-x-edge-ot': ['ESTHINK', 'Edge & Compliance', 'OT/BMS Gateway'],
-    'esthink-x-edge-admin': ['ESTHINK', 'Edge & Compliance', 'Edge Administration'],
-    'esthink-x-edge-ldap': ['ESTHINK', 'Edge & Compliance', 'Directory (LDAP/AD)'],
-  };
+  // --- breadcrumbs: sumbernya routes.js (dimuat lebih dulu), tanpa alias hub dan Admin Console ---
+  var BC = {};
+  Object.keys(global.ROUTES).forEach(function (id) {
+    if (id.indexOf('admin/') !== 0 && typeof global.ROUTES[id].hub !== 'string') BC[id] = global.ROUTES[id].bc;
+  });
   var SHOW_PHASE2 = false;
   var PHASE2_IDS = ['esthink-readiness', 'esthink-whitelabel', 'esthink-savedviews', 'esthink-configurator'];
   var HIDDEN_SEARCH = new Set(['esthink-pinned', 'locations', 'country-master', 'lumora-dashboard', 'lumora-heatmap', 'lumora-queue', 'lumora-flow', 'esthink-csat-form',
@@ -444,18 +303,6 @@ import './document-brief.js';
         if (!m) { requestStudioLib(); return false; }
         try { return !!(typeof m.can === 'function' && m.can(action)); } catch (e) { return false; }
       }
-      function currentHashTab() {
-        try {
-          var h = String(location.hash || '');
-          var i = h.indexOf('?');
-          if (i < 0) return '';
-          return new URLSearchParams(h.slice(i + 1)).get('_tab') || '';
-        } catch (e) { return ''; }
-      }
-      function studioSourcesActive() {
-        return activeNav === 'esthink-admin' && currentHashTab() === 'sources' && studioCan('source.edit');
-      }
-
       function bcFor(navId) {
         if (!navId) return [(PRODUCTS[shell] || {}).label || shell, 'Akses ditolak'];
         if (isAdminShell) {
@@ -505,9 +352,8 @@ import './document-brief.js';
 
       function navItemHtml(it) {
         var isActive = activeNav === it.navId ||
-          (it.navId === 'esthink-sources' && studioSourcesActive()) ||
+          (it.navId === 'esthink-admin' && activeNav === 'esthink-connectors') || // Registry Konektor dibuka dari sana
           (it.pinnedId != null && activeNav === 'esthink-pinned' && activeParams && activeParams.open === it.pinnedId);
-        if (isActive && it.navId === 'esthink-admin' && studioSourcesActive()) isActive = false;
         var badge = it.pinnedId != null ? null : badges[it.navId];
         var ariaLabel = badge ? it.label + ', ' + badge + ' notifikasi' : it.label;
         var scope = menuScope(it.navId);

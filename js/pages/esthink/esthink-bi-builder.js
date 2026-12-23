@@ -12,28 +12,19 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   var AL = null;
   try { AL = await App.lib('lib/esthinkAlerts.js'); } catch (e) { AL = null; }
   var SH = window.__biStudio;
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
+  var icon = SH.icon, etOk = SH.etOk;
   function canCreateDashboard() {
     try { return typeof SH.can === 'function' ? !!SH.can('dashboard.create') : false; } catch (e) { return false; }
-  }
-  function accountScope() {
-    try { return typeof SH.scopeOf === 'function' ? SH.scopeOf() : { all: false, outlets: [], names: [] }; } catch (e) { return { all: false, outlets: [], names: [] }; }
-  }
-  function currentAuthEmail() {
-    var stt = (window.App && window.App.state) || ctx.state || {};
-    var auth = stt.auth || {};
-    return String(auth.email || '').trim().toLowerCase();
   }
   function canEditDash(d) {
     if (!d) return false;
     if (typeof B.canEditDashboard === 'function') { try { return !!B.canEditDashboard(d); } catch (e) {} }
     if (d.kind === 'template' || d.owner === 'Estrada (template)') return false;
     var ow = String(d.ownerEmail || '').trim().toLowerCase();
-    if (ow) { var em = currentAuthEmail(); return !!em && ow === em; }
+    if (ow) { var em = SH.currentEmail(); return !!em && ow === em; }
     return d.status === 'Draf' || d.kind === 'custom' || !d.kind;
   }
 
-  var VIS_ICON = { kpi: 'Hash', bar: 'BarChart3', hbar: 'BarChartHorizontal', stacked: 'BarChartBig', line: 'LineChart', area: 'AreaChart', combo: 'Combine', donut: 'PieChart', scatter: 'ScatterChart', table: 'Table2', matrix: 'Grid3x3', heatmap: 'Grid2x2', gauge: 'Gauge', funnel: 'Filter', denah: 'Map', text: 'Type' };
   var WELL_LABEL = { axis: 'Sumbu / Baris', legend: 'Legenda / Kolom', values: 'Nilai' };
   var SMALL = ['kpi', 'text'];
   var clone = SH.clone;
@@ -550,7 +541,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return Object.assign({}, d, { visuals: at < 0 ? rest.concat([moving]) : rest.slice(0, at).concat([moving]).concat(rest.slice(at)) });
     });
   }
-  function etOk(d) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: d })); } catch (e) {} }
   function save(publish, pin, pinTouched) {
     if (!canCreateDashboard()) {
       ui.toast('error', 'Peran akun aktif tidak dapat membuat atau menerbitkan dashboard.');
@@ -619,12 +609,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     ctx.navigate(isPinned ? 'esthink-pinned' : 'esthink-bi-dash', { open: nextDash.id });
     return true;
   }
-  function drillTargetOf(dim, v, measureDefs, calcDefs) {
-    var next = (B.BI_DRILL || {})[dim];
-    if (!next) return null;
-    var tables = ((B.BI_DIMS || []).find(function (d) { return d.id === next; }) || {}).tables || [];
-    return v.values.length && v.values.every(function (id) { return B.tablesOfMeasure(id, measureDefs, calcDefs).every(function (t) { return tables.indexOf(t) >= 0; }); }) ? next : null;
-  }
 
   function wellHtml(st, v, w, nameOf) {
     var td = typeDef(v.type);
@@ -643,7 +627,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var isText = v.type === 'text';
     var typeGrid = (B.BI_VISUALS || []).map(function (t) {
       var on = t.id === v.type;
-      return h`<button type="button" title="${t.label}" aria-label="${t.label}" aria-pressed="${on ? 'true' : 'false'}" data-bi-type="${t.id}" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:6px;justify-content:center;${on ? 'background:rgba(99,102,241,.14);color:#4F46E5' : ''}">${icon(VIS_ICON[t.id] || 'Hash', 15)}</button>`;
+      return h`<button type="button" title="${t.label}" aria-label="${t.label}" aria-pressed="${on ? 'true' : 'false'}" data-bi-type="${t.id}" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:6px;justify-content:center;${on ? 'background:rgba(99,102,241,.14);color:#4F46E5' : ''}">${icon(SH.iconFor(t.id), 15)}</button>`;
     });
     var wells = ['axis', 'legend', 'values'].map(function (w) { return wellHtml(st, v, w, nameOf); });
     var fdim = panelFdim[v.id] || Object.keys(v.filters || {})[0] || '';
@@ -712,7 +696,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (disposed) return;
     if (rendering) { renderQueued = true; return; }
     rendering = true;
-    pendingMounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} }); pendingMounts = []; destroys.forEach(function (d) { try { d(); } catch (e) {} });
+    SH.releaseCards(pendingMounts, destroys); pendingMounts = [];
     destroys = [];
     if (typeof SH.guardPage === 'function') {
       if (!SH.guardPage(el, 'dashboard.create', B)) { rendering = false; return; }
@@ -763,7 +747,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       .concat(F.measures.map(function (m) { return Object.assign({}, m, { kind: 'number' }); }))
       .concat(F.calcs.map(function (c) { return Object.assign({}, c, { kind: 'calc' }); }));
     var shown = allFields.filter(function (f) { return f.label.toLowerCase().indexOf(q.toLowerCase()) >= 0; });
-    var dsOpts = st.datasets.map(function (d) { return h`<option value="${d.id}"${ds.id === d.id ? h` selected` : ''}>${d.domain ? d.domain + ' · ' : ''}${d.name}</option>`; });
+    var dsOpts = SH.datasetOptions(st.datasets, ds.id);
     var leftPanel = h`<aside class="card px-[10px] py-[10px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto">
       <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">Data</div>
       <select aria-label="Model data" data-bi-dataset value="${ds.id}" ${draft.visuals.length ? h`disabled` : ''} title="${draft.visuals.length ? 'Kosongkan kanvas dulu untuk mengganti model data' : 'Model data yang dipakai report ini'}" class="select" style="padding:5px 8px;margin-bottom:4px">${dsOpts}</select>
@@ -779,16 +763,13 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var widgetMetas = [];
     var cards = draft.visuals.map(function (v) {
       if (freshFailed) {
-        return h`<div class="card px-[12px] py-[12px]" data-bi-card="${v.id}" data-bi-fail style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
-          <div role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${icon('AlertTriangle', 14)} <span>Data gagal dimuat: ${freshFailText}</span></div>
-          <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-retry>${icon('RefreshCw', 12)} Coba lagi</button>
-        </div>`;
+        return SH.failedCard(v, freshFailText, h` data-bi-card="${v.id}"`);
       }
       var path = drillPath[v.id] || [];
       var baseAxis = v.axis && v.axis[0];
-      var flatType = ['kpi', 'gauge', 'text'].indexOf(v.type) >= 0;
+      var flatType = SH.isFlatType(v.type);
       var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-      var next = !flatType && curDim ? drillTargetOf(curDim, v, st.measures, st.calcs) : null;
+      var next = !flatType && curDim ? SH.drillTargetOf(B, curDim, v, st.measures, st.calcs) : null;
       var ev = v;
       if (path.length) {
         var f = Object.assign({}, v.filters || {});
@@ -804,7 +785,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         selected: v.id === sel,
         readOnly: false,
         cross: cross,
-        iconFor: function (t) { return VIS_ICON[t] || 'Hash'; },
+        iconFor: SH.iconFor,
         effectiveVisual: ev,
         path: path, curDim: curDim, next: next,
         drillOn: !!drillOnMap[v.id],
@@ -838,14 +819,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         <input aria-label="Nama report" data-bi-name value="${draft.name}" class="input" style="width:260px;font-weight:700">
         ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims })}
       </div>
-      ${cross ? h`<div style="margin-bottom:10px"><span class="tag" style="display:inline-flex;gap:6px;align-items:center">${icon('MousePointerClick', 12)} Difilter dari visual: ${dimName(cross.dim)} = ${B.dimLabel(cross.dim, cross.value)} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Hapus filter" data-bi-clear-cross>${icon('X', 11)}</button></span></div>` : ''}
+      ${cross ? SH.crossTag(B, cross, 'Difilter dari visual: ') : ''}
       <div data-bi-canvas class="bi-canvas-grid" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-height:300px;padding:6px;border-radius:10px;border:1px dashed var(--border-base)">${cards}${addCard}</div>
     </main>`;
 
     var rightPanel;
     if (!selV) {
       var gridBtns = (B.BI_VISUALS || []).map(function (t) {
-        return h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" title="Tambah ${t.label}" aria-label="Tambah ${t.label}" data-bi-add-type="${t.id}" style="justify-content:center;padding:8px">${icon(VIS_ICON[t.id] || 'Hash', 16)}</button>`;
+        return h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" title="Tambah ${t.label}" aria-label="Tambah ${t.label}" data-bi-add-type="${t.id}" style="justify-content:center;padding:8px">${icon(SH.iconFor(t.id), 16)}</button>`;
       });
       rightPanel = h`<aside class="card px-[12px] py-[12px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto"><div style="font-size:12px;color:var(--text-300);line-height:1.6"><div style="font-weight:700;color:var(--text-100);margin-bottom:6px">Visualisasi</div>Pilih visual di kanvas untuk mengatur jenis, field, filter, format, dan alert-nya. Atau tambah visual baru:<div style="margin-top:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${gridBtns}</div></div></aside>`;
     } else {
@@ -855,7 +836,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var curDash = (st.dashboards || []).find(function (d) { return d.id === draft.id; });
     var isPublished = !!(curDash && (curDash.status === 'Terbit' || curDash.kind === 'template'));
     var hasDraft = !!(curDash && curDash.draft);
-    var scope = accountScope();
+    var scope = SH.scopeOf();
     var scopeBadge = !scope.all ? h`<span class="badge badge-warn" data-bi-scope-limited title="Data dibatasi ke outlet akun aktif">${icon('Filter', 11)} Data terbatas: ${(scope.names && scope.names.length ? scope.names : (scope.outlets || [])).join(', ') || 'outlet akun'}</span>` : '';
     var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum dipublikasikan</span>` : ''}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${icon('Eye', 13)} Publikasikan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
     el.innerHTML = String(ui.esthinkPage({
@@ -882,10 +863,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       pendingTriggerFocus = null;
       if (tf) tf.focus();
     }
-    cardSpecs.forEach(function (entry) {
-      var host = el.querySelector('[data-bi-card="' + entry.vid + '"] [data-bi-chart-host]');
-      if (host) { SH.setB(B); var _pm = SH.mountChart(host, entry.spec, entry.onPick); pendingMounts.push(_pm); _pm.then(function (d) { if (disposed) { try { if (d) d(); } catch (e) {} } else if (d) destroys.push(d); }); }
-    });
+    SH.mountCards(el, B, cardSpecs, pendingMounts, function () { return disposed; }, function (d) { destroys.push(d); });
     if (calcOpen) openCalc();
     if (alertFor) openAlert(alertFor);
     if (pub) openPublish();
@@ -1042,13 +1020,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     });
   }
 
-  function closestCardId(t) {
-    var c = t.closest && t.closest('[data-bi-card]');
-    return c ? c.getAttribute('data-bi-card') : null;
-  }
   function onStep(e) {
     var b = e.target.closest && e.target.closest('[data-bi-step]');
-    if (b) { ctx.navigate(b.getAttribute('data-bi-step'), b.getAttribute('data-bi-step-tab') ? { _tab: b.getAttribute('data-bi-step-tab') } : undefined); return; }
+    if (b) { ctx.navigate(b.getAttribute('data-bi-step')); return; }
   }
   function onClick(e) {
     onStep(e); if (disposed) return;
@@ -1125,14 +1099,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       render(); return;
     }
     if (t.closest && t.closest('[data-bi-card-action="drill-up"]')) {
-      var vidUp = closestCardId(t);
+      var vidUp = SH.closestCardId(t);
       if (vidUp) { drillPath[vidUp] = (drillPath[vidUp] || []).slice(0, -1); render(); }
       return;
     }
     var cardAction = t.closest && t.closest('[data-bi-card-action]');
     if (cardAction) {
       var act = cardAction.getAttribute('data-bi-card-action');
-      var vid = closestCardId(t);
+      var vid = SH.closestCardId(t);
       if (vid) {
         if (act === 'drill') { drillOnMap[vid] = !drillOnMap[vid]; render(); return; }
         if (act === 'insight') { ins[vid] = !ins[vid]; render(); return; }
@@ -1152,16 +1126,16 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     var pickEl = t.closest && t.closest('[data-bi-pick-dim]');
     if (pickEl) {
-      var pvid = closestCardId(t);
+      var pvid = SH.closestCardId(t);
       var dim = pickEl.getAttribute('data-bi-pick-dim');
       var value = pickEl.getAttribute('data-bi-pick-value');
       var pv = (draft.visuals || []).find(function (x) { return x.id === pvid; });
       var path = drillPath[pvid] || [];
       var baseAxis = pv ? pv.axis[0] : null;
       var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-      var vis = pv && !['kpi', 'gauge', 'text'].indexOf(pv.type) >= 0 ? pv : null;
+      var vis = pv && !SH.isFlatType(pv.type) ? pv : null;
       var st2 = studio.get();
-      var next = pv && curDim ? drillTargetOf(curDim, pv, st2.measures, st2.calcs) : null;
+      var next = pv && curDim ? SH.drillTargetOf(B, curDim, pv, st2.measures, st2.calcs) : null;
       var rawVal = value;
       try { rawVal = JSON.parse(value); } catch (err) {}
       if (pvid && drillOnMap[pvid] && next && dim === curDim) drillPath[pvid] = path.concat([{ dim: dim, value: rawVal }]);
@@ -1180,7 +1154,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       }
       return;
     }
-    var card = closestCardId(t);
+    var card = SH.closestCardId(t);
     if (card && !t.closest('[data-bi-resize]')) { sel = card; render(); }
   }
   function onDblClick(e) {
@@ -1293,7 +1267,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   function onDragStart(e) {
     var handle = e.target.closest && e.target.closest('[data-bi-drag-handle]');
     if (handle && e.dataTransfer) {
-      var vid = closestCardId(handle);
+      var vid = SH.closestCardId(handle);
       if (vid) { e.dataTransfer.setData('text/bi-visual', vid); e.dataTransfer.effectAllowed = 'move'; }
       return;
     }
@@ -1381,7 +1355,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   return function () {
     flushAutosave();
     disposed = true;
-    pendingMounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} }); pendingMounts = []; destroys.forEach(function (d) { try { d(); } catch (e) {} });
+    SH.releaseCards(pendingMounts, destroys); pendingMounts = [];
     destroys = [];
     studio.dispose();
     cloneInfo = null;

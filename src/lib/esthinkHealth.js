@@ -14,7 +14,7 @@ exports.staleLimitSec = staleLimitSec;
 // ============================================================================
 // Ambang kesehatan ESTHINK — Collector, Source, Channel, dan Quality.
 //
-// Satu berkas untuk semua layar (Sumber Data, Pemetaan Kamera) supaya angka
+// Satu berkas untuk semua layar (Perangkat & Collector, Pemetaan Kamera) supaya angka
 // yang sama tidak ditulis ulang di tiap komponen lalu melenceng diam-diam.
 //
 // Acuan:

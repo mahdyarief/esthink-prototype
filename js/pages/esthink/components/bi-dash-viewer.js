@@ -3,8 +3,7 @@
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
-  var VIS_ICON = { kpi: 'Hash', bar: 'BarChart3', hbar: 'BarChartHorizontal', stacked: 'BarChartBig', line: 'LineChart', area: 'AreaChart', combo: 'Combine', donut: 'PieChart', scatter: 'ScatterChart', table: 'Table2', matrix: 'Grid3x3', heatmap: 'Grid2x2', gauge: 'Gauge', funnel: 'Filter', denah: 'Map', text: 'Type' };
+  var icon = window.__biStudio.icon;
   var ROLES = ['Organization Admin', 'Outlet Manager', 'Operations', 'Commercial', 'CX Manager', 'Executive Viewer', 'Data Analyst'];
   var INTERVALS = [[30, '30 detik'], [60, '1 menit'], [300, '5 menit']];
 
@@ -71,9 +70,6 @@
       } catch (e) {}
       return 'revoked';
     }
-    function normOutletKey(v) {
-      return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-    }
 
     function seedDashboardIds() {
       if (seedIdsCache) return seedIdsCache;
@@ -84,12 +80,7 @@
       } catch (e) {}
       return seedIdsCache;
     }
-    function etOk(detail) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); } catch (e) {} }
-    function currentAuthEmail() {
-      var stt = (window.App && window.App.state) || ctx.state || {};
-      var auth = stt.auth || {};
-      return String(auth.email || '').trim().toLowerCase();
-    }
+    var etOk = SH.etOk;
     function currentAuthName() {
       var stt = (window.App && window.App.state) || ctx.state || {};
       var auth = stt.auth || {};
@@ -98,7 +89,7 @@
     function isOwner(d) {
       if (!d || d.kind === 'template' || d.owner === 'Estrada (template)') return false;
       var ow = String(d.ownerEmail || '').trim().toLowerCase();
-      if (ow) { var em = currentAuthEmail(); return !!em && ow === em; }
+      if (ow) { var em = SH.currentEmail(); return !!em && ow === em; }
       if (seedDashboardIds()[d.id]) return false;
       return d.status === 'Draf' || d.kind === 'custom' || !d.kind;
     }
@@ -111,16 +102,6 @@
       if (!canDo('dashboard.create')) return false;
       if (d.kind === 'template') return true;
       return canEdit(d);
-    }
-    function drillTargetOf(dim, v, measureDefs, calcDefs) {
-      var next = (B.BI_DRILL || {})[dim];
-      if (!next) return null;
-      var tables = ((B.BI_DIMS || []).find(function (d) { return d.id === next; }) || {}).tables || [];
-      return v.values.length && v.values.every(function (id) { return B.tablesOfMeasure(id, measureDefs, calcDefs).every(function (t) { return tables.indexOf(t) >= 0; }); }) ? next : null;
-    }
-    function closestCardId(t) {
-      var c = t.closest && t.closest('[data-bi-card]');
-      return c ? c.getAttribute('data-bi-card') : null;
     }
 
     function outletChoices(ds) {
@@ -139,11 +120,11 @@
         return (B.BI_OUTLETS || []).map(function (o) { return o && o.outlet; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
       }
       var keys = {};
-      (sc.outlets || []).concat(sc.names || []).forEach(function (x) { var k = normOutletKey(x); if (k) keys[k] = true; });
-      var filtered = vals.filter(function (v) { return keys[normOutletKey(v)]; });
+      (sc.outlets || []).concat(sc.names || []).forEach(function (x) { var k = SH.normalizeOutletKey(x); if (k) keys[k] = true; });
+      var filtered = vals.filter(function (v) { return keys[SH.normalizeOutletKey(v)]; });
       if (!filtered.length && dim === 'outlet') {
         filtered = (sc.names || []).filter(function (n) {
-          return !vals.length || vals.some(function (v) { return normOutletKey(v) === normOutletKey(n); });
+          return !vals.length || vals.some(function (v) { return SH.normalizeOutletKey(v) === SH.normalizeOutletKey(n); });
         });
       }
       return filtered.filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -190,7 +171,7 @@
     function dashById(id) { return studio.get().dashboards.find(function (d) { return d.id === id; }); }
     function dup(d) {
       if (!d || !canDo('dashboard.create')) return null;
-      var c = clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = currentAuthName(); c.ownerEmail = currentAuthEmail(); c.updated = '25 Nov 2026';
+      var c = clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = currentAuthName(); c.ownerEmail = SH.currentEmail(); c.updated = '25 Nov 2026';
       c.status = 'Draf'; c.pinned = false; delete c.archived; delete c.draft;
       var saved = update(function (s) { return Object.assign({}, s, { dashboards: s.dashboards.concat([c]) }); });
       if (!saved) return null;
@@ -439,8 +420,8 @@
         var path = drillPath[vid] || [];
         var baseAxis = v && v.axis && v.axis[0];
         var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-        var flatType = !v || ['kpi', 'gauge', 'text'].indexOf(v.type) >= 0;
-        var next = v && !flatType && curDim ? drillTargetOf(curDim, v, st.measures, st.calcs) : null;
+        var flatType = !v || SH.isFlatType(v.type);
+        var next = v && !flatType && curDim ? SH.drillTargetOf(B, curDim, v, st.measures, st.calcs) : null;
         if (drillOnMap[vid] && next && dim === curDim) {
           drillPath[vid] = path.concat([{ dim: dim, value: value }]);
         } else {
@@ -486,18 +467,15 @@
         cards = (dash.visuals || []).map(function (v) { return revokedCardHtml(v); });
       } else if (failed) {
         cards = (dash.visuals || []).map(function (v) {
-          return h`<div class="card px-[12px] py-[12px]" data-bi-fail style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
-            <div role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${icon('AlertTriangle', 14)} <span>Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</span></div>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-retry>${icon('RefreshCw', 12)} Coba lagi</button>
-          </div>`;
+          return SH.failedCard(v, failMsg + (failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''));
         });
       } else {
         cards = (dash.visuals || []).map(function (v) {
           var path = drillPath[v.id] || [];
           var baseAxis = v.axis && v.axis[0];
-          var flatType = ['kpi', 'gauge', 'text'].indexOf(v.type) >= 0;
+          var flatType = SH.isFlatType(v.type);
           var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-          var next = !flatType && curDim ? drillTargetOf(curDim, v, st.measures, st.calcs) : null;
+          var next = !flatType && curDim ? SH.drillTargetOf(B, curDim, v, st.measures, st.calcs) : null;
           var ev = v;
           if (path.length) {
             var f = Object.assign({}, v.filters || {});
@@ -507,7 +485,7 @@
           var pickFor = function (dim, value) { currentPick(v.id, dim, value); };
           var built = SH.visualCardHtml(B, v, vctx, {
             readOnly: true, cross: cross,
-            iconFor: function (t) { return VIS_ICON[t] || 'Hash'; },
+            iconFor: SH.iconFor,
             effectiveVisual: ev, path: path, curDim: curDim, next: next,
             drillOn: !!drillOnMap[v.id],
             onPick: pickFor
@@ -517,7 +495,7 @@
         });
       }
       var grid = h`<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px">${cards}</div>`;
-      var crossTag = (!revoked && cross) ? h`<div style="margin-bottom:10px"><span class="tag" style="display:inline-flex;gap:6px;align-items:center">${icon('MousePointerClick', 12)} ${SH.dimName(B, cross.dim)} = ${B.dimLabel(cross.dim, cross.value)} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Hapus filter" data-bi-clear-cross>${icon('X', 11)}</button></span></div>` : '';
+      var crossTag = (!revoked && cross) ? SH.crossTag(B, cross) : '';
       var staleNotice = stale ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: (fresh && fresh.text) || 'Data lama.' })}</div>` : '';
       var revokedNotice = revoked ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: 'Akses ke model dicabut. Data dashboard tidak dapat ditampilkan sampai model data dibagikan lagi oleh pemiliknya.' })}</div>` : '';
       evalCtx = (!revoked && !failed && ds && dash.status !== 'Draf') ? { st: st, dash: dash, ds: ds, range: clone(dash.range || ds.range || SH.DEFAULT_RANGE) } : null;
@@ -604,7 +582,7 @@
 
       var summaryLis = failed ? [] : summary.map(function (s) { return h`<li>${s}</li>`; });
       var summaryBody = failed
-        ? h`<div role="alert" style="font-size:12px;color:var(--down);line-height:1.6">Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><a href="#/esthink-admin?_tab=sources" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-open-sources>${icon('Database', 12)} Buka Sumber Data</a></div>`
+        ? h`<div role="alert" style="font-size:12px;color:var(--down);line-height:1.6">Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><a href="#/esthink-sources" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-open-sources>${icon('Database', 12)} Buka Sumber Data</a></div>`
         : h`<ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.7;color:var(--text-200)">${summaryLis.length ? summaryLis : h`<li>Belum cukup data untuk ringkasan.</li>`}</ul>`;
       var summaryCard = h`<div class="card px-[12px] py-[12px]" style="background:rgba(139,92,246,.06)">
         <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">${icon('Sparkles', 13, { style: 'color:#8B5CF6' })} AI Insight · ringkasan halaman</div>
@@ -640,10 +618,7 @@
     }
 
     function mountCards(cardSpecs) {
-      cardSpecs.forEach(function (entry) {
-        var host = el.querySelector('[data-bi-card="' + entry.vid + '"] [data-bi-chart-host]');
-        if (host) { SH.setB(B); var _pm2 = SH.mountChart(host, entry.spec, entry.onPick); pendingMounts.push(_pm2); _pm2.then(function (d) { if (destroyed) { try { if (d) d(); } catch (e) {} } else if (d) destroys.push(d); }); }
-      });
+      SH.mountCards(el, B, cardSpecs, pendingMounts, function () { return destroyed; }, function (d) { destroys.push(d); });
     }
     function linkOriginButtons(dash) {
       if (!canDo('lineage.view')) return;
@@ -878,7 +853,7 @@
     }
     function render() {
       if (destroyed) return;
-      pendingMounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} }); pendingMounts = []; destroys.forEach(function (d) { try { d(); } catch (e) {} }); destroys = [];
+      SH.releaseCards(pendingMounts, destroys); pendingMounts = []; destroys = [];
       if (!guardAccess()) return;
       scopeNow = readScope();
       if (!scopeNow) { showScopeDenied(); return; }
@@ -921,7 +896,7 @@
     function onClick(e) {
       var t = e.target;
       var step = t.closest && t.closest('[data-bi-step]');
-      if (step) { ctx.navigate(step.getAttribute('data-bi-step'), step.getAttribute('data-bi-step-tab') ? { _tab: step.getAttribute('data-bi-step-tab') } : undefined); return; }
+      if (step) { ctx.navigate(step.getAttribute('data-bi-step')); return; }
       if (t.closest && t.closest('[data-bi-domain]')) { domain = t.closest('[data-bi-domain]').getAttribute('data-bi-domain'); render(); return; }
       if (t.closest && t.closest('[data-bi-show-archived]')) { showArchived = !showArchived; render(); return; }
       if (t.closest && t.closest('[data-bi-new-report]')) {
@@ -981,13 +956,13 @@
       if (t.closest && t.closest('[data-bi-dash-reload]')) { tick = new Date(); render(); ui.toast('info', 'Data dimuat ulang'); return; }
       if (t.closest && t.closest('[data-bi-retry]')) { tick = new Date(); render(); return; }
       if (t.closest && t.closest('[data-bi-card-action="drill-up"]')) {
-        var vidUp = closestCardId(t);
+        var vidUp = SH.closestCardId(t);
         if (vidUp && drillPath[vidUp]) { drillPath[vidUp] = drillPath[vidUp].slice(0, -1); render(); }
         return;
       }
       var drillBtn = t.closest && t.closest('[data-bi-card-action="drill"]');
       if (drillBtn) {
-        var vidD = closestCardId(t);
+        var vidD = SH.closestCardId(t);
         if (vidD) { drillOnMap[vidD] = !drillOnMap[vidD]; render(); }
         return;
       }
@@ -997,7 +972,7 @@
         var val = pickEl.getAttribute('data-bi-pick-value');
         var rv = val;
         try { rv = JSON.parse(val); } catch (err) {}
-        var pvid = closestCardId(t);
+        var pvid = SH.closestCardId(t);
         if (pvid && typeof currentPick === 'function') { currentPick(pvid, dim, rv); return; }
         var curDs = activeDashDs();
         if (curDs && curDs.siteDim && viewAs !== 'self' && dim === curDs.siteDim) return;
@@ -1046,7 +1021,7 @@
     return function () {
       destroyed = true;
       stopTvTimer();
-      pendingMounts.forEach(function (m) { try { if (m && m.destroy) m.destroy(); } catch (e) {} }); pendingMounts = []; destroys.forEach(function (d) { try { d(); } catch (e) {} }); destroys = [];
+      SH.releaseCards(pendingMounts, destroys); pendingMounts = []; destroys = [];
       studio.dispose();
       window.removeEventListener('keydown', onKeyDown);
       el.removeEventListener('click', onClick);

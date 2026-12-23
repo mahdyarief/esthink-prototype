@@ -5,7 +5,7 @@
 // Scope rule (D2): never search document.body (the demo guide lives there).
 // All reads use [data-outlet] (the page <main>), except the connector drawer
 // body and sim output, scoped to 'dialog[open] ...' (js/ui/overlay.js drawer;
-// esthink-sources.js attaches click handler on connDetailHandle.el, reads
+// esthink-connectors.js attaches click handler on connDetailHandle.el, reads
 // [data-conn-sim-out] there). Guide text lives outside both scopes.
 // Note: gap-p chapters are also registered by actions/finance.js (concurrent
 // worker). These registrations are identical in behavior; if finance.js is

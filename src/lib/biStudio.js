@@ -6,6 +6,9 @@ Object.defineProperty(exports, "__esModule", {
 });
 exports.dashDomain = exports.NO_AXIS_NEEDED = exports.BI_VISUALS = exports.BI_TODAY = exports.BI_TABLES = exports.BI_SOURCES_SEED = exports.BI_RELATIONS = exports.BI_OUTLETS = exports.BI_MEASURES_SEED = exports.BI_DRILL = exports.BI_DOMAIN_TEMPLATES = exports.BI_DOMAINS = exports.BI_DIMS = exports.BI_CONNECTORS = exports.BI_CALCS_SEED = void 0;
 exports.dimLabel = dimLabel;
+// Pilihan jadwal dan cache sumber, dipakai wizard sumber dan Model Data.
+exports.SYNC_OPTIONS = ['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'];
+exports.CACHE_OPTIONS = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
 exports.dimSort = void 0;
 exports.distinctValues = distinctValues;
 exports.fieldsOf = fieldsOf;

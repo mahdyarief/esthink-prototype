@@ -10,7 +10,6 @@
   var SMALL = '(max-width:1023px)';
   var PREVIEW_ROWS = 8;
   var SCHEDULES = ['Manual', 'Setiap jam', 'Setiap hari 03:00', 'Saat data baru masuk'];
-  var LAYER = { raw: 'Raw', ods: 'ODS', mart: 'Mart' };
   var MODES = [['ganti', 'Ganti seluruh isi'], ['tambah', 'Tambah baris baru'], ['upsert', 'Tambah atau perbarui']];
   var OPS = [['=', 'sama dengan'], ['!=', 'tidak sama dengan'], ['>', 'lebih dari'], ['<', 'kurang dari'], ['antara', 'antara'], ['berisi', 'berisi teks'], ['kosong', 'kosong'], ['terisi', 'terisi']];
   var TYPES = [['text', 'Teks'], ['number', 'Angka'], ['date', 'Tanggal']];
@@ -52,8 +51,7 @@
     document.head.appendChild(s);
   })();
 
-  var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
-  var num = function (n) { return Number(n || 0).toLocaleString('id-ID'); };
+  var clone = window.__biStudio.clone, num = window.__biStudio.num;
   var icon = function (n, s, a) { return App.icon(n, s || 12, a); };
   var contentOf = function (p) { return JSON.stringify([p.name, p.schedule, p.nodes, p.target]); };
   var firstLayer = function (schemas) { return schemas.filter(function (s) { return s !== 'raw'; })[0] || ''; };
@@ -302,9 +300,9 @@
         var T = work.target, opts = W.targetOptions(), cur = opts.find(function (o) { return o.connId === T.connId; }), off = opts.filter(function (o) { return o.disabled; });
         return [
           select('Simpan ke', '', T.connId, opts.map(function (o) { return [o.connId, o.name + (o.disabled ? ' (' + o.reason + ')' : ''), o.disabled]; }), 'data-bi-target-conn'),
-          off.length ? h`<div data-bi-target-blocked style="font-size:12px;color:var(--text-200)">${off.map(function (o) { return h`<div>${o.name}: ${o.reason}.</div>`; })}<a href="#/esthink-admin?_tab=sources" style="color:var(--cyan)">Buka Sumber Data</a></div>` : '',
+          off.length ? h`<div data-bi-target-blocked style="font-size:12px;color:var(--text-200)">${off.map(function (o) { return h`<div>${o.name}: ${o.reason}.</div>`; })}<a href="#/esthink-sources" style="color:var(--cyan)">Buka Sumber Data</a></div>` : '',
           T.connId === 'esthink' ? text('Nama dataset', '', T.table, { attr: 'data-bi-target-table' }) : [
-            select('Lapisan', '', T.layer, ((cur && cur.schemas) || [T.layer]).filter(function (s) { return s !== 'raw'; }).map(function (s) { return [s, LAYER[s] || s]; }), 'data-bi-target-layer'),
+            select('Lapisan', '', T.layer, ((cur && cur.schemas) || [T.layer]).filter(function (s) { return s !== 'raw'; }).map(function (s) { return [s, W.LAYER_LABEL[s] || s]; }), 'data-bi-target-layer'),
             text('Nama tabel', '', T.table, { attr: 'data-bi-target-table' }),
             select('Cara tulis', '', T.mode, MODES, 'data-bi-target-mode'),
             colChecks('Kolom kunci' + (T.mode === 'ganti' ? ' (opsional)' : ''), '', T.keys || [], cols, 'data-bi-target-keys')],
@@ -403,7 +401,7 @@
       var T = work.target, v = work.version, opt = W.targetOptions().find(function (o) { return o.connId === T.connId; });
       var draft = dirty() || work.status !== 'Terbit';
       return [draft ? 'Draf' : 'Terbit', v ? (draft ? 'versi terbit ' : 'versi ') + v : 'belum pernah terbit', work.schedule,
-        (opt ? opt.name : T.connId) + (T.layer ? ', ' + (LAYER[T.layer] || T.layer) : ''), MODES.find(function (m) { return m[0] === T.mode; })[1]]
+        (opt ? opt.name : T.connId) + (T.layer ? ', ' + (W.LAYER_LABEL[T.layer] || T.layer) : ''), MODES.find(function (m) { return m[0] === T.mode; })[1]]
         .concat(dirty() ? ['perubahan belum disimpan'] : []).join(' · ');
     }
     function damageHtml() {
@@ -620,7 +618,7 @@
     // ── Kejadian ──────────────────────────────────────────────────────────────
     function onClick(e) {
       var t = e.target, hit = function (sel) { return t.closest(sel); }, b;
-      if ((b = hit('[data-bi-step]'))) { var tab = b.getAttribute('data-bi-step-tab'); App.navigate(b.getAttribute('data-bi-step'), tab ? { _tab: tab } : undefined); return; }
+      if ((b = hit('[data-bi-step]'))) { App.navigate(b.getAttribute('data-bi-step')); return; }
       if ((b = hit('[data-bi-next-step]'))) { e.preventDefault(); App.navigate(b.getAttribute('data-bi-next-step')); return; }
       if (upload.onClick(e)) return;
       if ((b = hit('[data-bi-node],[data-bi-issue-node]'))) {

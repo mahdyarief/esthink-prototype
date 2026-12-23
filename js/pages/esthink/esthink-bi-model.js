@@ -9,39 +9,12 @@ App.page('esthink-bi-model', async function (el, ctx) {
   var SH = window.__biStudio;
   if (!SH.guardPage(el, 'model.edit', B)) return;
   var canEditModel = function () { return !!SH.can('model.edit'); };
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
-  var currentEmail = function () {
-    try {
-      var auth = (window.App && window.App.state && window.App.state.auth) || {};
-      return String(auth.email || '').trim().toLowerCase();
-    } catch (e) { return ''; }
-  };
+  var icon = SH.icon, currentEmail = SH.currentEmail, isCalcCreator = SH.isCreator;
   var isModelOwner = function (ds) {
     var me = currentEmail();
     if (!me || !ds) return false;
     var oe = String(ds.ownerEmail || '').trim().toLowerCase();
     return !oe || oe === me;
-  };
-  var isCalcCreator = function (c) {
-    var me = currentEmail();
-    if (!me || !c) return false;
-    var cb = String(c.createdBy || '').trim().toLowerCase();
-    var oe = String(c.ownerEmail || '').trim().toLowerCase();
-    return (cb && cb === me) || (oe && oe === me);
-  };
-  var blockingUsers = function (st, id) {
-    return B.usersOf(st, 'measure', id).filter(function (u) {
-      return u.kind === 'dashboard' || u.kind === 'question' || u.kind === 'metric';
-    });
-  };
-  var usageMessage = function (label, users) {
-    var groups = { dashboard: [], question: [], metric: [] };
-    users.forEach(function (u) { if (groups[u.kind]) groups[u.kind].push(u.name); });
-    var parts = [];
-    if (groups.dashboard.length) parts.push('Dashboard: ' + groups.dashboard.join(', '));
-    if (groups.question.length) parts.push('Question: ' + groups.question.join(', '));
-    if (groups.metric.length) parts.push('Metrik turunan: ' + groups.metric.join(', '));
-    return 'Ukuran hitung "' + label + '" tidak dapat dihapus karena masih dipakai oleh ' + parts.join('; ') + '.';
   };
 
   var studio = SH.createStudio(B, function () { render(); });
@@ -75,7 +48,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     }));
   }
   function dsOf(st) { return (st.datasets || []).find(function (d) { return d.id === dsId; }) || st.datasets[0]; }
-  function navigateTo(id, params) { if (ctx.navigate) ctx.navigate(id, params); else App.navigate(id, params); }
+  var navigateTo = ctx.navigate;
 
   function render() {
     if (disposed) return;
@@ -90,7 +63,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     dsId = ds.id;
     var measureDefs = st.measures, calcDefs = st.calcs;
     var F = B.fieldsOf(ds, measureDefs, calcDefs);
-    var rg = ds.range || { from: '2026-11-01', to: '2026-11-25' };
+    var rg = ds.range || SH.DEFAULT_RANGE;
     var rgLabel = rg.from.slice(0, 7) === rg.to.slice(0, 7) ? '1–25 Nov' : 'Jun–Nov';
     var retail = ds.id === 'ds-kinerja';
     var isQuestion = ds.origin === 'question';
@@ -148,9 +121,9 @@ App.page('esthink-bi-model', async function (el, ctx) {
       var srcConnector = source ? String(source.connector || '').toLowerCase() : '';
       var curMode = srcConnector === 'file' || ds.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
       var modeOptions = srcConnector === 'file' ? ['Terjadwal'] : ['Live', 'Terjadwal'];
-      var cacheOpts = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
+      var cacheOpts = B.CACHE_OPTIONS;
       var curCache = [60, 300, 900].indexOf(Number(ds.cacheSec)) >= 0 ? Number(ds.cacheSec) : 60;
-      var schedOpts = ['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'];
+      var schedOpts = B.SYNC_OPTIONS;
       if (ds.schedule && schedOpts.indexOf(ds.schedule) < 0) schedOpts = schedOpts.concat([ds.schedule]);
       var curSched = ds.schedule || 'Setiap hari 02:00';
       var freshKind = fresh ? fresh.kind : 'ok';
@@ -319,7 +292,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
         : h`<div style="font-size:12px;color:var(--text-300)">Belum ada dashboard yang memakai model ini.</div>`
     });
 
-    var dsOpts = st.datasets.map(function (d) { return h`<option value="${d.id}"${ds.id === d.id ? h` selected` : ''}>${d.domain ? d.domain + ' · ' : ''}${d.name}</option>`; });
+    var dsOpts = SH.datasetOptions(st.datasets, ds.id);
     var ownerSelf = isModelOwner(ds);
     var orgPill = orgData
       ? SH.pill('Data organisasi', 'neutral')
@@ -347,7 +320,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
   function onClick(e) {
     var t = e.target;
     var stepBtn = t.closest && t.closest('[data-bi-step]');
-    if (stepBtn) { ctx.navigate(stepBtn.getAttribute('data-bi-step'), stepBtn.getAttribute('data-bi-step-tab') ? { _tab: stepBtn.getAttribute('data-bi-step-tab') } : undefined); return; }
+    if (stepBtn) { ctx.navigate(stepBtn.getAttribute('data-bi-step')); return; }
     var openQ = t.closest && t.closest('[data-bi-model-open-q]');
     if (openQ) { navigateTo('esthink-bi-question', { open: openQ.getAttribute('data-bi-model-open-q') }); return; }
     if (t.closest && t.closest('[data-bi-model-use-builder]')) { if (!SH.can('dashboard.create')) { ui.toast('error', 'Akun ini tidak berhak membuka Report Builder.'); return; } navigateTo('esthink-bi-builder', { newReport: 1, dataset: dsId }); return; }
@@ -401,7 +374,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
             desc: calcDesc(F, c),
             status: 'Draft',
             version: 1,
-            history: [{ at: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), from: '—', to: 'Draft', by: 'Analyst', note: 'Ukuran hitung dibuat' }]
+            history: [{ at: SH.nowText(), from: '—', to: 'Draft', by: 'Analyst', note: 'Ukuran hitung dibuat' }]
           });
           var me = currentEmail();
           if (me) rec.createdBy = me;
@@ -426,9 +399,9 @@ App.page('esthink-bi-model', async function (el, ctx) {
         ui.toast('error', calcMsg);
         return;
       }
-      var users = blockingUsers(stDel, id);
+      var users = SH.blockingUsers(B, stDel, id);
       if (users.length) {
-        calcMsg = usageMessage(recDel.label || recDel.id, users);
+        calcMsg = SH.usageMessage('Ukuran hitung', recDel.label || recDel.id, users);
         render();
         ui.toast('error', calcMsg);
         return;
@@ -449,9 +422,9 @@ App.page('esthink-bi-model', async function (el, ctx) {
           ui.toast('error', calcMsg);
           return;
         }
-        var usersNow = blockingUsers(stNow, id);
+        var usersNow = SH.blockingUsers(B, stNow, id);
         if (usersNow.length) {
-          calcMsg = usageMessage(hit.label || hit.id, usersNow);
+          calcMsg = SH.usageMessage('Ukuran hitung', hit.label || hit.id, usersNow);
           render();
           ui.toast('error', calcMsg);
           return;
@@ -467,7 +440,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
   function calcDesc(F, c) {
     var all = F.measures.concat(F.calcs);
     var L = function (id) { var f = all.find(function (x) { return x.id === id; }); return f ? f.label : id; };
-    var sym = { '/': '÷', '-': '−', '+': '+', '*': '×' }[c.op] || c.op;
+    var sym = SH.OP_SYMBOL[c.op] || c.op;
     return L(c.a) + ' ' + sym + ' ' + L(c.b) + (+c.scale !== 1 ? ' × ' + c.scale : '');
   }
   function onChange(e) {

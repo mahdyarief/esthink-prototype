@@ -498,7 +498,7 @@ const SERVICE_POINTS = exports.SERVICE_POINTS = [{
 const servicePointsForOutlet = id => SERVICE_POINTS.filter(s => s.outletId === id);
 
 // ── Data Sources & Connectors (FR-B01–B11) ──────────────────────────────────
-// Connector yang didaftarkan di Sumber Data hanya perangkat: kamera dan sensor.
+// Connector yang didaftarkan di Perangkat & Collector hanya perangkat: kamera dan sensor.
 // POS & KDS masuk lewat Import POS & KDS, CSAT lewat Survey Builder — keduanya
 // bukan connector perangkat, jadi tidak ditawarkan sebagai tipe source di sini.
 exports.servicePointsForOutlet = servicePointsForOutlet;

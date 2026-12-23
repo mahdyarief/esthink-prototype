@@ -45,7 +45,7 @@ const SITE_PACKS = exports.SITE_PACKS = [{
     free: 3,
     addon: 2
   },
-  next: 'hubungkan SIMRS di tab Sumber Data, lalu atur poli dan ruang tunggunya di Zona & Service Point'
+  next: 'hubungkan SIMRS di tab Perangkat & Collector, lalu atur poli dan ruang tunggunya di Zona & Service Point'
 }, {
   key: 'mfg',
   name: 'Manufacturing',
@@ -62,7 +62,7 @@ const SITE_PACKS = exports.SITE_PACKS = [{
     free: 2,
     addon: 0
   },
-  next: 'hubungkan MES/SCADA lewat OT Gateway di tab Sumber Data, lalu atur lini dan zona K3-nya di Zona & Service Point'
+  next: 'hubungkan MES/SCADA lewat OT Gateway di tab Perangkat & Collector, lalu atur lini dan zona K3-nya di Zona & Service Point'
 }, {
   key: 'bld',
   name: 'Building',
@@ -79,7 +79,7 @@ const SITE_PACKS = exports.SITE_PACKS = [{
     free: 2,
     addon: 2
   },
-  next: 'hubungkan BMS dan sistem leasing di tab Sumber Data, lalu atur lantai dan zonanya di Zona & Service Point'
+  next: 'hubungkan BMS dan sistem leasing di tab Perangkat & Collector, lalu atur lantai dan zonanya di Zona & Service Point'
 }];
 const packOf = key => SITE_PACKS.find(p => p.key === key);
 /** Cohort benchmark diturunkan dari jenis site, seperti outlet yang diturunkan dari format. */

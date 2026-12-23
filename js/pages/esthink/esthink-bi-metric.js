@@ -13,7 +13,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   var SH = window.__biStudio;
   if (!SH.guardPage(el, 'metric.create', B)) return;
   var canCreate = function () { return !!SH.can('metric.create'); };
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
+  var icon = SH.icon, currentEmail = SH.currentEmail, isCreator = SH.isCreator;
 
   var studio = SH.createStudio(B, function () { render(); });
   var disposed = false;
@@ -38,25 +38,12 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   var versionOf = function (c) { return c.version || 1; };
   var findDef = function (st, id) { return (st.measures || []).concat(st.calcs || []).find(function (x) { return x.id === id; }) || null; };
   var labelOf = function (st, id) { var d = findDef(st, id); return d ? d.label : id; };
-  var nowStr = function () { try { return new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return 'sesi ini'; } };
+  var nowStr = SH.nowText;
   var esc = function (s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   };
   var logAudit = function (text) { auditLog.unshift({ at: nowStr(), text: text }); };
-  var etOk = function (d) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: d })); } catch (e) {} };
-  var currentEmail = function () {
-    try {
-      var auth = (window.App && window.App.state && window.App.state.auth) || {};
-      return String(auth.email || '').trim().toLowerCase();
-    } catch (e) { return ''; }
-  };
-  var isCreator = function (c) {
-    var me = currentEmail();
-    if (!me || !c) return false;
-    var cb = String(c.createdBy || '').trim().toLowerCase();
-    var oe = String(c.ownerEmail || '').trim().toLowerCase();
-    return (cb && cb === me) || (oe && oe === me);
-  };
+  var etOk = SH.etOk;
   var canChangeStatus = function (st, c) {
     if (!c) return false;
     if (isCreator(c)) return true;
@@ -81,20 +68,6 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       }
     } catch (e) {}
     return 'semua outlet';
-  };
-  var blockingUsers = function (st, id) {
-    return B.usersOf(st, 'measure', id).filter(function (u) {
-      return u.kind === 'dashboard' || u.kind === 'question' || u.kind === 'metric';
-    });
-  };
-  var usageMessage = function (label, users) {
-    var groups = { dashboard: [], question: [], metric: [] };
-    users.forEach(function (u) { if (groups[u.kind]) groups[u.kind].push(u.name); });
-    var parts = [];
-    if (groups.dashboard.length) parts.push('Dashboard: ' + groups.dashboard.join(', '));
-    if (groups.question.length) parts.push('Question: ' + groups.question.join(', '));
-    if (groups.metric.length) parts.push('Metrik turunan: ' + groups.metric.join(', '));
-    return 'Metrik "' + label + '" tidak dapat dihapus karena masih dipakai oleh ' + parts.join('; ') + '.';
   };
 
   var UNIT_LABEL = { idr: 'Rupiah', pct: 'Persen', int: 'Angka bulat', dec: 'Desimal/rasio', x: 'Rasio (×)', min: 'Menit', hari: 'Hari' };
@@ -427,9 +400,8 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
       var stepId = stepBtn.getAttribute('data-bi-step');
-      var stepTab = stepBtn.getAttribute('data-bi-step-tab');
-      if (ctx.navigate) ctx.navigate(stepId, stepTab ? { _tab: stepTab } : undefined);
-      else App.navigate(stepId, stepTab ? { _tab: stepTab } : undefined);
+      if (ctx.navigate) ctx.navigate(stepId);
+      else App.navigate(stepId);
       return;
     }
     if (t.closest && t.closest('[data-bi-metric-clear-filter]')) {
@@ -559,9 +531,9 @@ App.page('esthink-bi-metric', async function (el, ctx) {
         ui.toast('error', listMsg);
         return;
       }
-      var users = blockingUsers(stDel, xid);
+      var users = SH.blockingUsers(B, stDel, xid);
       if (users.length) {
-        listMsg = usageMessage(cur4.label || cur4.id, users);
+        listMsg = SH.usageMessage('Metrik', cur4.label || cur4.id, users);
         logAudit('Menolak hapus metrik "' + (cur4.label || xid) + '" — masih dipakai');
         render();
         ui.toast('error', listMsg);
@@ -583,9 +555,9 @@ App.page('esthink-bi-metric', async function (el, ctx) {
           ui.toast('error', listMsg);
           return;
         }
-        var usersNow = blockingUsers(stNow, xid);
+        var usersNow = SH.blockingUsers(B, stNow, xid);
         if (usersNow.length) {
-          listMsg = usageMessage(hit4.label || hit4.id, usersNow);
+          listMsg = SH.usageMessage('Metrik', hit4.label || hit4.id, usersNow);
           render();
           ui.toast('error', listMsg);
           return;

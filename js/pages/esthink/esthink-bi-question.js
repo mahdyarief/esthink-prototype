@@ -6,7 +6,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
   await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio;
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
+  var icon = SH.icon;
   var clone = SH.clone;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -45,7 +45,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     try { ok = studio.update(fn) !== false; } finally { suppress = false; }
     return ok;
   }
-  function navigateTo(navId, params) { if (ctx.navigate) ctx.navigate(navId, params); else App.navigate(navId, params); }
+  var navigateTo = ctx.navigate;
   function syncOpenHash(id) {
     if (!id) return;
     try {
@@ -159,9 +159,6 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (d && d.from && row[d.from] != null) return row[d.from];
     return undefined;
   }
-  function optNormKey(v) {
-    return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-  }
   function dimValuesForTable(baseT, dimId) {
     var out = [], seen = {};
     (baseT.rows || []).forEach(function (r) {
@@ -178,7 +175,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var allowed = typeof B.distinctValues === 'function' ? (B.distinctValues(dimId) || []) : [];
         var allowedKeys = allowed.map(optNormKey);
         out = out.filter(function (v) {
-          var key = optNormKey(v);
+          var key = SH.normalizeOutletKey(v);
           return key && allowedKeys.indexOf(key) >= 0;
         });
       }
@@ -979,13 +976,13 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var runBtn = t.closest && t.closest('[data-q-run]');
     if (runBtn) { if (!runBtn.disabled) runPreview(); return; }
     if (t.closest && t.closest('[data-q-retry]')) { runPreview(); return; }
-    if (t.closest && t.closest('[data-q-open-source]')) { navigateTo('esthink-admin', { _tab: 'sources' }); return; }
+    if (t.closest && t.closest('[data-q-open-source]')) { navigateTo('esthink-sources'); return; }
     if (t.closest && t.closest('[data-q-save-copy]')) { saveQuestionCopy(); render(); return; }
     if (t.closest && t.closest('[data-q-save]')) { saveQuestion(); render(); return; }
     if (t.closest && t.closest('[data-q-to-model]')) { openModelModal(); return; }
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
-      if (ctx.navigate) ctx.navigate(stepBtn.getAttribute('data-bi-step'), stepBtn.getAttribute('data-bi-step-tab') ? { _tab: stepBtn.getAttribute('data-bi-step-tab') } : undefined);
+      if (ctx.navigate) ctx.navigate(stepBtn.getAttribute('data-bi-step'));
       return;
     }
   }

@@ -1,10 +1,10 @@
-// target-connections.js — bagian "Tujuan" di Sumber Data (tab Analitik), dipakai
-// esthink-sources.js dan esthink-admin.js. Dimuat dengan App.load.
+// target-connections.js — bagian "Tujuan" di Sumber Data. Badge dan teks statusnya
+// juga dipakai admin-studio-limits.js. Dimuat dengan App.load.
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
   var STATUS = { diajukan: ['Menunggu persetujuan admin', 'badge-warn'], disetujui: ['Disetujui', 'badge-up'], dicabut: ['Izin tulis dicabut', 'badge-critical'] };
-  var SCHEMA = { raw: 'Raw', ods: 'ODS', mart: 'Mart' };
+  var SCHEMA = App.libSync('lib/biWarehouse.js').LAYER_LABEL;
   var DECIDED = { diajukan: 'Diajukan', disetujui: 'Disetujui oleh', dicabut: 'Dicabut oleh' };
 
   function statusBadge(t) {
@@ -31,9 +31,8 @@
 
   /** opts: { openWizard(), navigate(id, params) }. Mengembalikan true bila klik ditangani. */
   function onClick(e, opts) {
-    var hit = function (sel) { return e.target.closest && e.target.closest(sel); };
-    if (hit('[data-target-add]')) { opts.openWizard(); return true; }
-    if (hit('[data-target-manage]')) { opts.navigate('esthink-admin', { _tab: 'studio' }); return true; }
+    if (e.target.closest('[data-target-add]')) { opts.openWizard(); return true; }
+    if (e.target.closest('[data-target-manage]')) { opts.navigate('esthink-admin', { _tab: 'studio' }); return true; }
     return false;
   }
 

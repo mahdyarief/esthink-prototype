@@ -1,16 +1,16 @@
-// source-wizard.js — Analytics Studio data-source wizard shared by
-// esthink-sources.js (connectors route) and esthink-admin.js (sources tab).
+// source-wizard.js — wizard dan katalog sumber analitik untuk esthink-sources.js.
 // Loaded with App.load; exposes window.__sourceWizard.open(opts).
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
+  var icon = window.__biStudio.icon;
+  var B0 = App.libSync('lib/biStudio.js'), W0 = App.libSync('lib/biWarehouse.js');
 
-  var DEFAULT_PORT = { postgres: '5432', mysql: '3306', mssql: '1433' };
+  var DEFAULT_PORT = W0.DEFAULT_PORT;
   var ICON = { esthink: 'Boxes', esopt: 'Server', file: 'FileSpreadsheet' };
   var WSTEPS = ['Jenis sumber', 'Koneksi', 'Pilih tabel', 'Mode data'];
   var TARGET_WSTEPS = ['Koneksi', 'Pilih skema', 'Ringkasan'];
-  var SCHEMAS = [['raw', 'Raw', 'Salinan data asli, tanpa kolom data pribadi'], ['ods', 'ODS', 'Data gabungan yang sudah dibersihkan'], ['mart', 'Mart', 'Tabel siap pakai untuk model dan dashboard']];
+  var SCHEMAS = [['raw', W0.LAYER_LABEL.raw, 'Salinan data asli, tanpa kolom data pribadi'], ['ods', W0.LAYER_LABEL.ods, 'Data gabungan yang sudah dibersihkan'], ['mart', W0.LAYER_LABEL.mart, 'Tabel siap pakai untuk model dan dashboard']];
   var CANDIDATE_TABLES = {
     postgres: ['public.penjualan_harian', 'public.absensi_harian', 'public.master_produk', 'public.promo'],
     mysql: ['erp.sales_order', 'erp.inventory_snapshot', 'erp.master_toko'],
@@ -21,7 +21,7 @@
   var SIM_LABEL = { ok: 'Sehat', down: 'Koneksi gagal', tunnel: 'Tunnel SSH putus', timeout: 'Query timeout', stale: 'Data lama' };
   var SIM_OPTIONS = [['ok', 'Sehat'], ['down', 'Koneksi gagal'], ['tunnel', 'Tunnel SSH putus'], ['timeout', 'Query timeout'], ['stale', 'Data lama']];
   var SIM_TONE = { ok: 'ok', down: 'bad', tunnel: 'warn', timeout: 'warn', stale: 'warn' };
-  var CACHE_OPTIONS = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
+  var CACHE_OPTIONS = B0.CACHE_OPTIONS;
   var TEST_SIM = [['ok', 'Berhasil'], ['badpass', 'Kata sandi ditolak'], ['unreachable', 'Host tidak terjangkau'], ['tunnel', 'Tunnel SSH gagal'], ['timeout', 'Timeout']];
   var TEST_RESULT = {
     ok: ['ok', 'Terhubung · akses read-only terverifikasi'],
@@ -63,7 +63,7 @@
     });
   }
 
-  /** Katalog konektor di Sumber Data, dipakai esthink-sources.js dan esthink-admin.js. */
+  /** Katalog konektor di Sumber Data. */
   function catalogHtml(B, editOk) {
     var pill = window.__biStudio.pill;
     return ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div data-connector-catalog style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${catalogEntries(B).map(function (c) {
@@ -227,7 +227,7 @@
     var modeLabel = { Live: 'Live + cache', Terjadwal: 'Terjadwal', Manual: 'Manual' };
     var modeField = ui.field({ label: 'Mode data', span: 1, control: h`<select data-source-field="wiz-mode" class="select">${allowed.map(function (m) { return h`<option value="${m}"${f.mode === m ? ' selected' : ''}>${modeLabel[m]}</option>`; })}</select>` });
     var cacheField = f.mode === 'Live' ? ui.field({ label: 'Durasi cache', span: 1, control: h`<select data-source-field="wiz-cache" class="select">${CACHE_OPTIONS.map(function (x) { return h`<option value="${x[0]}"${Number(f.cacheSec) === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` }) : '';
-    var freqField = f.mode === 'Terjadwal' ? ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-source-field="wiz-freq" class="select">${['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'].map(function (x) { return h`<option value="${x}"${f.freq === x ? ' selected' : ''}>${x}</option>`; })}</select>` }) : '';
+    var freqField = f.mode === 'Terjadwal' ? ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-source-field="wiz-freq" class="select">${B0.SYNC_OPTIONS.map(function (x) { return h`<option value="${x}"${f.freq === x ? ' selected' : ''}>${x}</option>`; })}</select>` }) : '';
     var manualNote = f.mode === 'Manual' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Data dimuat manual oleh Org Admin; tidak ada sinkron otomatis.' })}</div>` : '';
     var syncNote = f.mode === 'Terjadwal' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Sinkron pertama berjalan setelah disimpan. Bila sinkron gagal 3 kali berturut-turut, Org Admin menerima notifikasi dan status sumber menjadi "Gagal".' })}</div>` : '';
     var saveErrorNote = wiz.saveError ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'down', body: h`${wiz.saveError}` })}</div>` : '';
@@ -295,7 +295,7 @@
   function open(opts) {
     opts = opts || {};
     var B = opts.libs && opts.libs.B, W = opts.libs && opts.libs.W;
-    var toast = typeof opts.toast === 'function' ? opts.toast : function (kind, msg) { if (ui.toast) ui.toast(kind, msg); };
+    var toast = typeof opts.toast === 'function' ? opts.toast : ui.toast;
     var onSave = typeof opts.onSave === 'function' ? opts.onSave : function () {};
     var targetOnly = opts.role === 'target';
     var connector = opts.connector === 'database' || targetOnly && !isDbType(opts.connector) ? 'postgres' : opts.connector || null;
@@ -369,7 +369,7 @@
         return;
       }
       if (B && typeof B.can === 'function' && !B.can('source.edit')) {
-        wiz.saveError = 'Peran akun aktif tidak memiliki akses ' + (isTarget(wiz) ? 'mengajukan tujuan.' : 'menambah atau mengubah sumber data.');
+        wiz.saveError = window.__biStudio.sourceDenied(isTarget(wiz) ? 'target' : 'source');
         renderBody(); renderFooter();
         return;
       }
