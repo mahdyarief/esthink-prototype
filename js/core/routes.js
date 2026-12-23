@@ -113,6 +113,7 @@ window.ROUTES = {
   "esthink-admin": {"file": "js/pages/esthink/esthink-admin.js", "bc": ["ESTHINK", "Data & Administration"], "screen": "esthink-admin", "hub": true},
   "esthink-readiness": {"file": "js/pages/esthink/esthink-readiness.js", "bc": ["ESTHINK", "Phase 2", "Implementation Readiness"], "screen": "esthink-readiness"},
   "esthink-domainpack": {"file": "js/pages/esthink/esthink-domainpack.js", "bc": ["ESTHINK", "Phase 2", "Domain Pack Builder"], "screen": "esthink-domainpack"},
+  "esthink-bi-question": {"file": "js/pages/esthink/esthink-bi-question.js", "bc": ["ESTHINK", "Analytics Studio", "Question"], "screen": "esthink-bi-question"},
   "esthink-bi-model": {"file": "js/pages/esthink/esthink-bi-model.js", "bc": ["ESTHINK", "Analytics Studio", "Model Data"], "screen": "esthink-bi-model"},
   "esthink-bi-builder": {"file": "js/pages/esthink/esthink-bi-builder.js", "bc": ["ESTHINK", "Analytics Studio", "Report Builder"], "screen": "esthink-bi-builder"},
   "esthink-bi-dash": {"file": "js/pages/esthink/esthink-bi-dash.js", "bc": ["ESTHINK", "Analytics Studio", "Dashboard"], "screen": "esthink-bi-dash"},

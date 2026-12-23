@@ -496,8 +496,19 @@
         var ann = buildAnnotations(o);
         if (ann) options.annotations = ann;
         if (o.horizontal && type === 'bar' && !mixed) {
-          options.xaxis = Object.assign({}, options.xaxis, { categories: o.categories || undefined });
-          options.yaxis = { labels: { style: { fontSize: '9px', colors: 'var(--text-300)' }, formatter: o.yFormatter || undefined } };
+          options.xaxis = Object.assign({}, options.xaxis, {
+            categories: o.categories || undefined,
+            labels: Object.assign({}, options.xaxis && options.xaxis.labels, { formatter: o.yFormatter || undefined })
+          });
+          options.yaxis = {
+            labels: {
+              style: { fontSize: '9px', colors: 'var(--text-300)' },
+              formatter: function (val) {
+                var s = val == null ? '' : String(val);
+                return s.length > 22 ? s.slice(0, 21) + '…' : s;
+              }
+            }
+          };
         }
       }
       // Strip undefined keys ApexCharts dislikes in some builds.

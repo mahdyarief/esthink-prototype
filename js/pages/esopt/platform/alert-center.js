@@ -4,12 +4,13 @@
 // lib/alertMetrics.js (metricDef). The a11y focus trap is provided by App.ui.modal.
 App.page('alert-center', async function (el, ctx) {
   var h = App.h;
-  var API = null, TKTN = null, PER = null, AM = null;
+  var API = null, TKTN = null, PER = null, AM = null, AL = null;
   try {
     API = await App.lib('lib/api.js');
     TKTN = await App.lib('lib/ticketing.js');
     PER = await App.lib('lib/periode.js');
     AM = await App.lib('lib/alertMetrics.js');
+    AL = await App.lib('lib/esthinkAlerts.js');
   } catch (e) {
     el.innerHTML = String(h`<div style="padding:32px;color:var(--text-300);font-size:12px">${e.message}</div>`);
     return function () {};
@@ -127,7 +128,12 @@ App.page('alert-center', async function (el, ctx) {
   function loadTickets() {
     if (!tenantId || st.disposed) return;
     API.Tickets.list(tenantId)
-      .then(function (d) { if (!st.disposed) { st.tickets = d || []; maybeAutoTicket(); render(); } })
+      .then(function (d) {
+        var rows = (d || []).filter(function (t) {
+          return !AL || typeof AL.ticketVisible !== 'function' || AL.ticketVisible(t);
+        });
+        if (!st.disposed) { st.tickets = rows; maybeAutoTicket(); render(); }
+      })
       .catch(function () { if (!st.disposed) { st.tickets = []; render(); } });
   }
 
@@ -283,15 +289,7 @@ App.page('alert-center', async function (el, ctx) {
           var tCode = ticketByAlertMap()[sel.id];
           closeDetail();
           if (tCode) { ctx.navigate('ticket-all', { ticketCode: tCode }); return; }
-          var abn = assetByNameMap()[sel.device] || {};
-          ctx.navigate('ticket-all', {
-            createFromAlert: {
-              code: sel.id, sev: sel.sev, device: sel.device, vendor: sel.vendor, site: sel.site,
-              asset: sel.asset || sel.device, assetType: abn.type || null,
-              metricLabel: sel.row ? sel.metricLabel + ' · ' + sel.row : sel.metricLabel,
-              value: sel.value, threshold: sel.threshold, rule: ruleLabel(sel.rule), started: sel.started,
-            },
-          });
+          ctx.navigate('ticket-all', { createFromAlert: sel.id });
         } else if (act === 'ack') { ack(st.sel); }
         else if (act === 'resolve') { res(st.sel); }
       },

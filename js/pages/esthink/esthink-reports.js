@@ -3,37 +3,52 @@
 // Tidak ada pengiriman, tautan publik, akun nyata, atau API.
 App.page('esthink-reports', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  var D = null, XL = null;
+  var D = null, XL = null, B = null, SH = null;
   try {
     D = await App.lib('lib/esthinkData.js');
     XL = await App.lib('lib/xlsx.js');
+    B = await App.lib('lib/biStudio.js');
+    await App.load('js/pages/esthink/shared/bi-studio.js');
+    SH = window.__biStudio || null;
+    if (SH && typeof SH.setB === 'function') SH.setB(B);
   } catch (e) {
     el.innerHTML = String(ui.errorState({ message: e.message }));
     return function () {};
   }
+  if (!B || !SH || typeof SH.guardPage !== 'function') {
+    el.innerHTML = String(ui.errorState({ message: 'Modul Analytics Studio belum siap.' }));
+    return function () {};
+  }
+  if (!SH.guardPage(el, 'lineage.view', B)) return function () {};
   var disposed = false;
   var M = D.METHODOLOGY || {};
   var activeOutlets = (D.OUTLETS || []).filter(function (o) { return o.status === 'active'; });
 
-  // Scope outlet_mgr (src/lib/auth.js: esthinkRole + outlets, mis. ['OUT-04']).
-  // esthinkRole didahulukan atas auth.role generik (company_user). Manager
-  // hanya melihat outlet tugasnya: baris, KPI, kutipan, penerima jadwal,
-  // cetak (DOM tercakup), dan ekspor spreadsheet/CSV semuanya tersaring.
-  var authState = (ctx && ctx.state) || {};
-  var auth = authState.auth || {};
-  var rawRole = auth.esthinkRole || auth.role || authState.role || (authState.user && authState.user.role) || '';
-  var isOutletMgr = String(rawRole).trim().toLowerCase() === 'outlet_mgr';
-  var mgrOutletIds = isOutletMgr && Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v); }) : [];
-  var mgrOutletNames = {};
-  (D.OUTLETS || []).forEach(function (o) {
-    if (o && (mgrOutletIds.indexOf(String(o.id)) >= 0 || mgrOutletIds.indexOf(String(o.code)) >= 0 || mgrOutletIds.indexOf(String(o.name)) >= 0)) mgrOutletNames[o.name] = true;
-  });
+  // Lingkup akun dari kontrak gelombang 2 (B.scopeOf): akun satu outlet hanya
+  // melihat baris, KPI, kutipan, penerima jadwal, cetak, dan ekspornya sendiri.
+  var scope = { all: false, outlets: [], names: [] };
+  try { scope = B.scopeOf ? B.scopeOf() : { all: false, outlets: [], names: [] }; } catch (e) { scope = { all: false, outlets: [], names: [] }; }
+  var isScoped = !!(scope && scope.all === false);
+  function normOutlet(v) { return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+  var scopedOutletKeys = {};
+  (function () {
+    if (!isScoped) return;
+    function addKey(v) { var k2 = normOutlet(v); if (k2) scopedOutletKeys[k2] = true; }
+    (scope.outlets || []).forEach(addKey);
+    (scope.names || []).forEach(addKey);
+    (D.OUTLETS || []).forEach(function (o) {
+      if (!o) return;
+      if (scopedOutletKeys[normOutlet(o.id)] || scopedOutletKeys[normOutlet(o.code)] || scopedOutletKeys[normOutlet(o.name)]) {
+        addKey(o.id); addKey(o.code); addKey(o.name);
+      }
+    });
+  })();
   function scopedRowsFor(rep) {
-    if (!isOutletMgr) return rep.rows;
-    return rep.rows.filter(function (r) { return mgrOutletNames[r[0]] || mgrOutletIds.indexOf(String(r[0])) >= 0; });
+    if (!isScoped) return rep.rows;
+    return rep.rows.filter(function (r) { return !!scopedOutletKeys[normOutlet(r[0])]; });
   }
   function scopedCitationFor(rep) {
-    if (!isOutletMgr) {
+    if (!isScoped) {
       if (rep.id === 'daily') return 'Sumber: Vision + POS · Outlet dalam laporan: ' + rep.rows.length + ' · contoh fiksi, bukan data produksi';
       return rep.citation;
     }
@@ -50,7 +65,7 @@ App.page('esthink-reports', async function (el, ctx) {
     var conv = visitors ? rows.reduce(function (a, r) { return a + Number(r[1] || 0) * Number(r[2] || 0); }, 0) / visitors : 0;
     var rpv = visitors ? rows.reduce(function (a, r) { return a + Number(r[1] || 0) * Number(r[3] || 0); }, 0) / visitors : 0;
     var best = rows.slice().sort(function (a, b) { return Number(b[2] || 0) - Number(a[2] || 0); })[0];
-    if (isOutletMgr) {
+    if (isScoped) {
       var scopeSub = 'Outlet Anda saja · contoh fiksi';
       var qGood = rows.every(function (r) { return r[4] === 'good'; });
       return [
@@ -222,6 +237,52 @@ App.page('esthink-reports', async function (el, ctx) {
     return s.freq + ' · ' + s.time + ' ' + s.tz;
   }
 
+  // ---- Jadwal dashboard (kontrak B.allSchedules / B.setSchedule) ----------
+  var dashNotice = '';
+  var studio = SH.createStudio(B, function () { if (!disposed) render(); });
+  function canDashAction() {
+    try { return typeof SH.can === 'function' ? !!SH.can('dashboard.create') : !!B.can('dashboard.create'); }
+    catch (e) { return false; }
+  }
+  function dashOf(id) {
+    try {
+      var st = studio.get() || {};
+      var list = st.dashboards || [];
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    } catch (e) {}
+    return null;
+  }
+  function canManageDash(dash) {
+    if (!dash || !canDashAction()) return false;
+    if (dash.kind === 'template') return true;
+    try { return typeof B.canEditDashboard === 'function' ? !!B.canEditDashboard(dash) : false; }
+    catch (e) { return false; }
+  }
+  function currentSchedule(id) {
+    try {
+      var list = typeof B.allSchedules === 'function' ? (B.allSchedules() || []) : [];
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].dashboardId === id) return list[i];
+    } catch (e) {}
+    return null;
+  }
+  function dashSchedLine(s) {
+    if (!s) return '—';
+    var parts = [s.freq || 'Mingguan'];
+    if (s.day) parts.push(s.day);
+    if (s.time) parts.push(s.time);
+    return parts.join(' · ');
+  }
+  function dashLastSent(entry) {
+    var hist = Array.isArray(entry && entry.history) ? entry.history : [];
+    if (!hist.length) return h`<span style="color:var(--text-300)">Belum ada · (simulasi)</span>`;
+    var last = hist[0] || {};
+    return h`<div>${last.at || '—'}</div><div style="font-size:11px;font-weight:400;color:var(--text-300);margin-top:2px">${last.status || 'Terkirim'} · (simulasi)</div>`;
+  }
+  function showDashMessage(msg) {
+    dashNotice = msg || '';
+    if (!disposed) render();
+  }
+
   function render() {
     if (disposed) return;
     var rep = reportById(state.selected);
@@ -235,24 +296,84 @@ App.page('esthink-reports', async function (el, ctx) {
     var tableRows = scopedRowsFor(rep).map(function (r) {
       return h`<tr><td style="font-weight:500;color:var(--text-100)">${r[0]}</td><td style="font-family:var(--font-mono)">${Number(r[1]).toLocaleString('id-ID')}</td><td style="font-family:var(--font-mono)">${String(r[2]).replace('.', ',')}%</td><td style="font-family:var(--font-mono)">Rp ${r[3]}rb</td><td>${ui.qualityBadge(r[4], true)}</td></tr>`;
     });
-    var visibleSchedules = isOutletMgr ? state.schedules.filter(function (s) { return s.role === 'Outlet Manager'; }) : state.schedules;
-    var visibleRoles = isOutletMgr ? ['Outlet Manager'] : ROLES;
+    var visibleSchedules = isScoped ? state.schedules.filter(function (s) { return s.role === 'Outlet Manager'; }) : state.schedules;
+    var visibleRoles = isScoped ? ['Outlet Manager'] : ROLES;
     var scheduleRows = visibleSchedules.map(function (s) {
       var rr = reportById(s.reportId);
       var paused = s.status === 'Jeda';
-      return h`<tr data-testid="rp-schedule-row" data-id="${s.id}"><td style="font-weight:500;color:var(--text-100)">${rr.name}</td><td>${jadwalLabel(s)}</td><td>${s.role}</td><td>${ui.badge(s.status, paused ? 'warn' : 'up')}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap">${paused
+      return h`<tr data-testid="rp-schedule-row" data-id="${s.id}"><td style="font-weight:500;color:var(--text-100)"><div>${rr.name}</div><div style="font-size:11px;font-weight:400;color:var(--text-300);margin-top:2px">${s.role}</div></td><td><div>${s.freq} · ${s.time}</div><div style="font-size:11px;color:var(--text-300);margin-top:2px">${s.tz}</div></td><td>${ui.badge(s.status, paused ? 'warn' : 'up')}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap">${paused
         ? h`<button type="button" class="btn-sm-outline" data-action="rp-resume" data-id="${s.id}" aria-label="Lanjutkan jadwal ${rr.name}">${App.icon('Play', 12)} Lanjutkan</button>`
         : h`<button type="button" class="btn-sm-outline" data-action="rp-pause" data-id="${s.id}" aria-label="Jeda jadwal ${rr.name}">${App.icon('PauseCircle', 12)} Jeda</button>`}<button type="button" class="btn-sm-outline" data-action="rp-delete" data-id="${s.id}" aria-label="Hapus jadwal ${rr.name}">${App.icon('Trash2', 12)} Hapus</button></div></td></tr>`;
     });
     var scheduleBody = visibleSchedules.length
-      ? h`<div style="overflow-x:auto"><table class="table"><thead><tr><th>Laporan</th><th>Jadwal</th><th>Peran penerima</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${scheduleRows}</tbody></table></div>`
+      ? h`<div style="overflow-x:auto"><table class="table rp-sched-table"><thead><tr><th>Laporan</th><th>Jadwal</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${scheduleRows}</tbody></table></div>`
       : ui.emptyState({ title: 'Belum ada jadwal lokal', hint: 'Tambahkan jadwal dari formulir di bawah. Jadwal hanya tersimpan selama halaman ini terbuka.' });
+
+    var dashEntries = [];
+    try { dashEntries = typeof B.allSchedules === 'function' ? (B.allSchedules() || []) : []; } catch (e) { dashEntries = []; }
+    var dashSchedRows = dashEntries.map(function (en) {
+      var dash = dashOf(en.dashboardId);
+      var manage = canManageDash(dash);
+      var status = en.status || (en.schedule && en.schedule.status) || 'Aktif';
+      var paused = status === 'Jeda';
+      var recips = Array.isArray(en.recipients) ? en.recipients : [];
+      var name = en.dashboardName || en.dashboardId || '';
+      return h`<tr data-testid="rp-dash-row" data-id="${en.dashboardId}">
+        <td style="font-weight:500;color:var(--text-100)"><div>${name}</div><div style="font-size:11px;font-weight:400;color:var(--text-300);margin-top:2px">Pemilik: ${en.dashboardOwner || '—'}</div></td>
+        <td><div>${dashSchedLine(en.schedule)}</div></td>
+        <td>${recips.length ? recips.map(function (r2) { return h`<div>${r2}</div>`; }) : h`<span style="color:var(--text-300)">—</span>`}</td>
+        <td>${ui.badge(status, paused ? 'warn' : 'up')}</td>
+        <td>${dashLastSent(en)}</td>
+        <td><div style="display:flex;gap:6px;flex-wrap:wrap">
+          <a class="btn-sm-outline" data-variant="outline" data-size="sm" href="#/esthink-bi-dash?open=${en.dashboardId}" data-action="rp-dash-open" data-id="${en.dashboardId}" aria-label="Buka dashboard ${name}">${App.icon('ExternalLink', 12)} Buka dashboard</a>
+          ${manage ? (paused
+            ? h`<button type="button" class="btn-sm-outline" data-action="rp-dash-resume" data-id="${en.dashboardId}" aria-label="Lanjutkan jadwal ${name}">${App.icon('Play', 12)} Lanjutkan</button>`
+            : h`<button type="button" class="btn-sm-outline" data-action="rp-dash-pause" data-id="${en.dashboardId}" aria-label="Jeda jadwal ${name}">${App.icon('PauseCircle', 12)} Jeda</button>`) : ''}
+          ${manage ? h`<button type="button" class="btn-sm-outline" data-action="rp-dash-delete" data-id="${en.dashboardId}" aria-label="Hapus jadwal ${name}">${App.icon('Trash2', 12)} Hapus</button>` : ''}
+        </div></td>
+      </tr>`;
+    });
+    var dashSchedBody = dashEntries.length
+      ? h`<div style="overflow-x:auto"><table class="table rp-dsched-table"><thead><tr><th>Dashboard</th><th>Jadwal</th><th>Penerima</th><th>Status</th><th>Kirim terakhir (simulasi)</th><th>Aksi</th></tr></thead><tbody>${dashSchedRows}</tbody></table></div>`
+      : ui.emptyState({ title: 'Belum ada jadwal dashboard', hint: 'Jadwalkan sebuah dashboard dari halaman Dashboard untuk melihatnya di sini.' });
 
     el.innerHTML = String(ui.esthinkPage({
       title: 'Reports & Penjadwalan',
+      domain: 'Analytics Studio',
       subtitle: 'Laporan ESTHINK contoh (fiksi) · cetak & ekspor lokal saja · tidak ada pengiriman atau tautan publik',
       actions: h`${App.icon('FileText', 18, { style: 'color:var(--text-300)' })}`,
       body: h`
+        <style>
+          .rp-sched-table th, .rp-sched-table td { padding-inline: 10px; }
+          .rp-dsched-table th, .rp-dsched-table td { padding-inline: 10px; }
+          @media (max-width: 600px) {
+            .esthink-theme .card > header { flex-wrap: wrap; }
+            .esthink-theme .card > header > div:first-child { min-width: 0; }
+            .esthink-theme .card > header > .card-action { flex-wrap: wrap; }
+            .rp-sched-table thead, .rp-dsched-table thead { display: none; }
+            .rp-sched-table, .rp-sched-table tbody, .rp-sched-table tr, .rp-sched-table td,
+            .rp-dsched-table, .rp-dsched-table tbody, .rp-dsched-table tr, .rp-dsched-table td { display: block; width: 100%; }
+            .rp-sched-table tr, .rp-dsched-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-dim); }
+            .rp-sched-table tr:last-child, .rp-dsched-table tr:last-child { border-bottom: none; }
+            .rp-sched-table td, .rp-dsched-table td { white-space: normal; padding: 4px 10px; border-bottom: none; }
+            .rp-sched-table td:nth-child(1)::before { content: "Laporan: "; font-size: 11px; color: var(--text-300); }
+            .rp-sched-table td:nth-child(2)::before { content: "Jadwal: "; font-size: 11px; color: var(--text-300); }
+            .rp-sched-table td:nth-child(3)::before { content: "Status: "; font-size: 11px; color: var(--text-300); }
+            .rp-sched-table td:nth-child(4)::before { content: "Aksi: "; font-size: 11px; color: var(--text-300); }
+            .rp-dsched-table td:nth-child(1)::before { content: "Dashboard: "; font-size: 11px; color: var(--text-300); }
+            .rp-dsched-table td:nth-child(2)::before { content: "Jadwal: "; font-size: 11px; color: var(--text-300); }
+            .rp-dsched-table td:nth-child(3)::before { content: "Penerima: "; font-size: 11px; color: var(--text-300); }
+            .rp-dsched-table td:nth-child(4)::before { content: "Status: "; font-size: 11px; color: var(--text-300); }
+            .rp-dsched-table td:nth-child(5)::before { content: "Kirim terakhir: "; font-size: 11px; color: var(--text-300); }
+            .rp-dsched-table td:nth-child(6)::before { content: "Aksi: "; font-size: 11px; color: var(--text-300); }
+          }
+        </style>
+        <div style="margin-bottom:16px">${ui.sectionCard({
+          title: 'Jadwal dashboard',
+          sub: 'Dari Analytics Studio · pengiriman simulasi · Jeda/Lanjutkan/Hapus berlaku juga di dashboard',
+          body: h`<div data-testid="rp-dash-schedules">${dashSchedBody}<div role="status" aria-live="polite" data-testid="rp-dash-status" style="margin-top:10px;font-size:12px;color:var(--text-300)">${dashNotice}</div></div>`
+        })}</div>
+        <div style="font-weight:700;font-size:13px;margin:4px 0 12px">Laporan resmi</div>
         <div style="margin-bottom:12px">${chooser}</div>
         <div style="margin-bottom:16px">${ui.inlineNotice({ tone: 'warn', icon: 'AlertTriangle', body: h`<b>${rep.name}</b> · ${rep.period} · ${ui.badge(rep.status, 'warn')} · <span data-testid="rp-citation">${scopedCitationFor(rep)}</span>` })}</div>
         ${kpis}
@@ -290,7 +411,7 @@ App.page('esthink-reports', async function (el, ctx) {
             body: h`<form data-testid="rp-schedule-form" aria-label="Formulir jadwal laporan">
               ${ui.field({ label: 'Laporan', span: 1, id: 'rp-f-report', control: h`<select id="rp-f-report" aria-label="Laporan untuk jadwal" class="select" name="reportId" data-testid="rp-f-report">${REPORTS.map(function (r) { return h`<option value="${r.id}"${r.id === state.selected ? ' selected' : ''}>${r.name}</option>`; })}</select>` })}
               ${ui.field({ label: 'Frekuensi', span: 1, id: 'rp-f-freq', control: h`<select id="rp-f-freq" aria-label="Frekuensi jadwal laporan" class="select" name="freq" data-testid="rp-f-freq">${['Harian', 'Mingguan', 'Bulanan'].map(function (f) { return h`<option value="${f}">${f}</option>`; })}</select>` })}
-              ${ui.field({ label: 'Waktu', span: 1, id: 'rp-f-time', control: h`<input id="rp-f-time" aria-label="Waktu kirim jadwal laporan" class="input" type="time" name="time" value="06:00" data-testid="rp-f-time" required>` })}
+              ${ui.field({ label: 'Waktu', span: 1, id: 'rp-f-time', control: h`<input id="rp-f-time" aria-label="Waktu kirim jadwal laporan" class="input" type="text" inputmode="numeric" name="time" value="06:00" placeholder="HH:MM" maxlength="5" autocomplete="off" data-testid="rp-f-time" required>`, hint: 'Format 24 jam (HH:MM).' })}
               ${ui.field({ label: 'Zona waktu', span: 1, id: 'rp-f-tz', control: h`<select id="rp-f-tz" aria-label="Zona waktu jadwal laporan" class="select" name="tz" data-testid="rp-f-tz">${['WIB (UTC+7)', 'WITA (UTC+8)', 'WIT (UTC+9)'].map(function (z) { return h`<option value="${z}">${z}</option>`; })}</select>` })}
               ${ui.field({ label: 'Peran penerima', span: 2, id: 'rp-f-role', control: h`<select id="rp-f-role" aria-label="Peran penerima jadwal laporan" class="select" name="role" data-testid="rp-f-role">${visibleRoles.map(function (r) { return h`<option value="${r}">${r}</option>`; })}</select>`, hint: 'Penerima dibatasi pada peran terpilih; tidak ada pengiriman nyata di mock ini.' })}
               <button type="submit" class="btn" data-variant="default">${App.icon('CalendarClock', 14)} Simpan jadwal lokal</button>
@@ -378,13 +499,21 @@ App.page('esthink-reports', async function (el, ctx) {
     if (!form) return;
     e.preventDefault();
     var fd = new FormData(form);
+    var timeVal = String(fd.get('time') || '').trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(timeVal)) {
+      var bad = el.querySelector('[data-testid="rp-schedule-status"]');
+      if (bad) bad.textContent = 'Waktu harus memakai format 24 jam HH:MM, mis. 09:45.';
+      var timeInput = el.querySelector('[data-testid="rp-f-time"]');
+      if (timeInput) timeInput.focus();
+      return;
+    }
     var entry = {
       id: 'local-' + (state.seq++),
       reportId: String(fd.get('reportId') || state.selected),
       freq: String(fd.get('freq') || 'Harian'),
-      time: String(fd.get('time') || '06:00'),
+      time: timeVal,
       tz: String(fd.get('tz') || 'WIB (UTC+7)'),
-      role: isOutletMgr ? 'Outlet Manager' : String(fd.get('role') || ROLES[0]),
+      role: isScoped ? 'Outlet Manager' : String(fd.get('role') || ROLES[0]),
       status: 'Aktif'
     };
     state.schedules.push(entry);
@@ -403,17 +532,87 @@ App.page('esthink-reports', async function (el, ctx) {
     if (a === 'rp-print') { window.print(); return; }
     if (a === 'rp-xlsx') { exportExcel(reportById(state.selected)); etOk('reports-export-xlsx'); return; }
     if (a === 'rp-csv') { exportCSV(reportById(state.selected)); etOk('reports-export-csv'); return; }
-    if (a === 'rp-pause' || a === 'rp-resume' || a === 'rp-delete') {
+    if (a === 'rp-dash-open') {
+      e.preventDefault();
+      try { window.location.hash = '#/esthink-bi-dash?open=' + encodeURIComponent(id || ''); } catch (err) {}
+      return;
+    }
+    if (a === 'rp-dash-pause' || a === 'rp-dash-resume') {
+      var sEntry = currentSchedule(id);
+      if (!sEntry) { showDashMessage('Jadwal dashboard tidak ditemukan.'); return; }
+      if (!canManageDash(dashOf(id))) { showDashMessage('Anda tidak berhak mengubah jadwal dashboard ini.'); return; }
+      var nextStatus = a === 'rp-dash-pause' ? 'Jeda' : 'Aktif';
+      var payload = Object.assign({}, sEntry.schedule || {}, { status: nextStatus });
+      delete payload.history;
+      var res = null;
+      try { res = B.setSchedule(id, payload); } catch (err2) { res = { ok: false, reason: err2 && err2.message ? err2.message : String(err2) }; }
+      if (!res || res.ok !== true) {
+        var why = (res && res.reason) || 'Gagal menyimpan jadwal.';
+        dashNotice = 'Gagal menyimpan jadwal: ' + why;
+        try { ui.toast('error', dashNotice); } catch (err3) {}
+        render();
+        return;
+      }
+      dashNotice = '';
+      render();
+      try { ui.toast('success', 'Jadwal ' + sEntry.dashboardName + (nextStatus === 'Jeda' ? ' dijeda.' : ' dilanjutkan.')); } catch (err4) {}
+      return;
+    }
+    if (a === 'rp-dash-delete') {
+      var dEntry = currentSchedule(id);
+      if (!dEntry) { showDashMessage('Jadwal dashboard tidak ditemukan.'); return; }
+      if (!canManageDash(dashOf(id))) { showDashMessage('Anda tidak berhak menghapus jadwal dashboard ini.'); return; }
+      ui.confirm({
+        title: 'Hapus jadwal dashboard?',
+        body: h`<div>Jadwal <b>${dEntry.dashboardName}</b> (${dashSchedLine(dEntry.schedule)}) untuk ${(dEntry.recipients || []).join(', ') || 'tanpa penerima'} akan dihapus dari dashboard dan dari halaman ini.</div>`,
+        danger: true,
+        confirmLabel: 'Hapus'
+      }).then(function (ok) {
+        if (!ok || disposed) return;
+        var live = currentSchedule(id);
+        if (!live) { showDashMessage('Jadwal dashboard tidak ditemukan.'); return; }
+        if (!canManageDash(dashOf(id))) { showDashMessage('Anda tidak berhak menghapus jadwal dashboard ini.'); return; }
+        var res2 = null;
+        try { res2 = B.setSchedule(id, null); } catch (err5) { res2 = { ok: false, reason: err5 && err5.message ? err5.message : String(err5) }; }
+        if (!res2 || res2.ok !== true) {
+          dashNotice = 'Gagal menghapus jadwal: ' + ((res2 && res2.reason) || 'Penyimpanan gagal.');
+          try { ui.toast('error', dashNotice); } catch (err6) {}
+          render();
+          return;
+        }
+        dashNotice = '';
+        render();
+        try { ui.toast('success', 'Jadwal ' + live.dashboardName + ' dihapus.'); } catch (err7) {}
+      });
+      return;
+    }
+    if (a === 'rp-delete') {
+      var target = state.schedules.filter(function (s) { return s.id === id; })[0];
+      if (!target) return;
+      var targetReport = reportById(target.reportId);
+      ui.confirm({
+        title: 'Hapus jadwal?',
+        body: h`<div>Jadwal <b>${targetReport.name}</b> (${jadwalLabel(target)}) untuk ${target.role} akan dihapus dari halaman ini.</div>`,
+        danger: true,
+        confirmLabel: 'Hapus'
+      }).then(function (ok) {
+        if (!ok || disposed) return;
+        state.schedules = state.schedules.filter(function (s) { return s.id !== id; });
+        render();
+        ui.toast('success', 'Jadwal ' + targetReport.name + ' dihapus.');
+        etOk('reports-schedule-deleted');
+      });
+      return;
+    }
+    if (a === 'rp-pause' || a === 'rp-resume') {
       state.schedules = state.schedules.map(function (s) {
         if (s.id !== id) return s;
-        if (a === 'rp-delete') return null;
         s.status = a === 'rp-pause' ? 'Jeda' : 'Aktif';
         return s;
-      }).filter(Boolean);
+      });
       render();
       if (id === 'local-1' && a === 'rp-pause') etOk('reports-schedule-paused');
       if (id === 'local-1' && a === 'rp-resume') etOk('reports-schedule-resumed');
-      if (a === 'rp-delete') etOk('reports-schedule-deleted');
     }
   }
 
@@ -422,6 +621,7 @@ App.page('esthink-reports', async function (el, ctx) {
   render();
   return function () {
     disposed = true;
+    try { if (studio && typeof studio.dispose === 'function') studio.dispose(); } catch (e) {}
     el.removeEventListener('click', onClick);
     el.removeEventListener('submit', onSubmit);
   };

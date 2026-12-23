@@ -30,8 +30,21 @@
     if (el && !!el.checked !== want) await a.click(sel);
   };
   var step = function (expect, act, read) { return { expect: expect, act: act, read: read }; };
-  var metricStatus = function () {
-    var el = document.querySelector('[data-bi-metric-status="m_pendapatan-per-pengunjung-uji"]');
+  var metricCardByLabel = function (label) {
+    var cards = document.querySelectorAll('.bi-metric-card-grid .card');
+    for (var i = 0; i < cards.length; i++) {
+      var b = cards[i].querySelector('b');
+      if (b && (b.textContent || '').trim() === label) return cards[i];
+    }
+    return null;
+  };
+  var metricStatusByLabel = function (label) {
+    var card = metricCardByLabel(label);
+    var el = card && card.querySelector('[data-bi-metric-status]');
+    return el ? el.getAttribute('data-status') || '' : '';
+  };
+  var metricStatusById = function (id) {
+    var el = document.querySelector('[data-bi-metric-status="' + id + '"]');
     return el ? el.getAttribute('data-status') || '' : '';
   };
 
@@ -72,13 +85,43 @@
           await a.fill('[data-bi-metric-field="label"]', 'Pendapatan per Pengunjung Uji');
           await a.click('[data-bi-metric-save]');
         },
-        function () { return metricStatus() === 'Draft' ? 'Metrik tersimpan: status Draft.' : ''; }),
-      step('Metrik berubah menjadi Reviewed',
-        async function (a) { await a.click('[data-bi-metric-review="m_pendapatan-per-pengunjung-uji"]'); },
-        function () { return metricStatus() === 'Reviewed' ? 'Metrik berubah: status Reviewed.' : ''; }),
-      step('Metrik berubah menjadi Certified',
-        async function (a) { await a.click('[data-bi-metric-certify="m_pendapatan-per-pengunjung-uji"]'); },
-        function () { return metricStatus() === 'Certified' ? 'Metrik berubah: status Certified.' : ''; }),
+        function () {
+          return metricStatusByLabel('Pendapatan per Pengunjung Uji') === 'Draft' ? 'Metrik tersimpan: status Draft.' : '';
+        }),
+      step('Metrik berubah menjadi Reviewed; pembuat tidak melihat tombol Sertifikasi',
+        async function (a) {
+          await a.click('[data-bi-metric-review^="m-"]');
+        },
+        function () {
+          var card = metricCardByLabel('Pendapatan per Pengunjung Uji');
+          var badge = card && card.querySelector('[data-bi-metric-status]');
+          var note = card && card.querySelector('[data-bi-metric-owner-note]');
+          if (!badge || badge.getAttribute('data-status') !== 'Reviewed') return '';
+          if (card.querySelector('[data-bi-metric-certify]')) return '';
+          if (!note) return '';
+          return 'Metrik berubah: status Reviewed; Sertifikasi tidak tampil (' + (note.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) + ').';
+        }),
+      step('Metrik contoh Konversi dikembalikan ke Draft lalu ditandai Reviewed',
+        async function (a) {
+          await a.click('[data-bi-metric-todraft="konversi"]');
+          await a.click('[data-va3-confirm-ok]');
+          await a.click('[data-bi-metric-review="konversi"]');
+        },
+        function () {
+          return metricStatusById('konversi') === 'Reviewed' ? 'Metrik contoh Konversi berstatus Reviewed.' : '';
+        }),
+      step('Metrik contoh Konversi disertifikasi oleh akun yang berhak',
+        async function (a) {
+          await a.click('[data-bi-metric-certify="konversi"]');
+        },
+        function () {
+          var card = document.querySelector('[data-bi-metric-status="konversi"]');
+          var box = card && card.closest('.card');
+          var t = box ? (box.textContent || '').replace(/\s+/g, ' ') : '';
+          return metricStatusById('konversi') === 'Certified' && t.indexOf('Dapat dipakai di rule/alert') >= 0
+            ? 'Metrik contoh Konversi: status Certified.'
+            : '';
+        }),
     ],
 
     // ---- J3: studio-pipeline-lineage ----
@@ -115,18 +158,25 @@
       step('Pengaturan berbagi diterapkan ke draf lokal',
         async function (a) { await a.click('[data-bi-share-apply]'); },
         function () { return ok('[data-bi-share-msg]', ['diterapkan']); }),
-      step('Jadwal lokal mingguan Senin 08:00 tersimpan di halaman ini',
+      null,
+      step('Jadwal dashboard mingguan Senin 08:00 tersimpan untuk satu penerima',
         async function (a) {
-          await a.select('[data-bi-schedule-freq]', 'weekly');
-          await a.select('[data-bi-schedule-day]', 'Senin');
-          await a.fill('[data-bi-schedule-time]', '08:00');
-          await ensureChecked(a, '[data-bi-schedule-on]', true);
-          await a.click('[data-bi-schedule-save]');
+          await a.click('[data-bi-open-dash="dash-kinerja"]');
+          await a.click('[data-bi-sched-open]');
+          await a.select('[data-bi-sched-field="freq"]', 'Mingguan');
+          await a.select('[data-bi-sched-field="day"]', 'Senin');
+          await a.fill('[data-bi-sched-field="time"]', '08:00');
+          await a.fill('[data-bi-sched-email]', 'ops@kri.test');
+          await a.click('[data-bi-sched-add]');
+          await a.click('[data-bi-sched-save]');
         },
         function () {
-          var t = txt('[data-bi-sched-msg]');
-          return /mingguan/i.test(t) && t.indexOf('Senin') >= 0 && t.indexOf('08:00') >= 0 ? t.slice(0, 220) : '';
+          var t = (document.body.innerText || '').replace(/\s+/g, ' ');
+          return t.indexOf('Dijadwalkan mingguan 08:00 ke 1 penerima') >= 0
+            ? 'Jadwal dashboard tersimpan: mingguan Senin 08:00 untuk 1 penerima.'
+            : '';
         }),
+      null,
       step('Salinan dashboard dibuat dan menjadi draf yang sedang diedit',
         async function (a) { await a.click('[data-bi-clone-dash]'); },
         function () {

@@ -60,7 +60,7 @@
     if (t.source === 'maintenance') return 'Maintenance';
     return 'Manual';
   }
-  function escAttr(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); }
+  function escAttr(v) { return String(v == null ? '' : v); }
 
   function mount(el, ctx, view) {
     var navParams = ctx.params || {};
@@ -72,7 +72,7 @@
     var ACTOR = myUser;
     var createMode = view === 'group' ? 'group' : 'user';
 
-    var API = null, TKT = null, FMT = null, EST = null;
+    var API = null, TKT = null, FMT = null, EST = null, AM = null, DATA = null;
     var fmtHM = function () { return ''; };
 
     var st = {
@@ -88,6 +88,7 @@
       page: 1, perPage: 10,
       comment: '',
       teamOptions: [], dbSites: [], dbAssignees: [],
+      deviceAlerts: null, deviceRules: [], deviceAssets: [],
       disposed: false,
       autoOpened: false,
       submitTimer: null,
@@ -284,11 +285,55 @@
       </tr>`;
     }
 
+    function restrictedOutlets() {
+      return auth && Array.isArray(auth.outlets) && auth.outlets.length ? auth.outlets.map(String) : null;
+    }
+    function allowedOutletNames() {
+      var ids = restrictedOutlets();
+      if (!ids || !DATA) return null;
+      var names = [];
+      (DATA.OUTLETS || []).forEach(function (o) {
+        if (!o) return;
+        if (ids.indexOf(String(o.id)) >= 0 || ids.indexOf(String(o.name)) >= 0) names.push(String(o.name).toLowerCase());
+      });
+      ids.forEach(function (x) { if (names.indexOf(String(x).toLowerCase()) < 0) names.push(String(x).toLowerCase()); });
+      return names;
+    }
+    function ticketAllowedByOutlet(t) {
+      var ids = restrictedOutlets();
+      if (!ids || !t) return true;
+      var names = allowedOutletNames() || [];
+      if (t.site && (ids.indexOf(String(t.site)) >= 0 || names.indexOf(String(t.site).toLowerCase()) >= 0)) return true;
+      var code = alertCodeOf(t);
+      var al = code && EST && typeof EST.findAlert === 'function' ? EST.findAlert(code) : null;
+      if (al) {
+        if (al.outletId != null && ids.indexOf(String(al.outletId)) >= 0) return true;
+        if (al.outlet && names.indexOf(String(al.outlet).toLowerCase()) >= 0) return true;
+      }
+      return false;
+    }
+    function deviceAlertToFromAlert(da) {
+      var ar = (st.deviceRules || []).find(function (r) { return r && (r.code === da.rule_code || r.id === da.rule_code); });
+      var md = null;
+      try { md = AM && AM.metricDef ? AM.metricDef(da.metric) : null; } catch (e) { md = null; }
+      var asset = da.asset_code ? (st.deviceAssets || []).find(function (x) { return x && (x.code === da.asset_code || x.id === da.asset_code); }) : null;
+      return {
+        module: 'IT', code: da.code, sev: da.severity, device: da.device, vendor: da.vendor, site: da.site,
+        asset: da.asset_code || da.device, assetType: asset ? asset.type : null,
+        metricLabel: md ? (md.label + (da.metric_row ? ' · ' + da.metric_row : '')) : da.metric, metric: da.metric, value: da.value, threshold: da.threshold,
+        rule: da.rule_code ? (da.rule_code + (ar && ar.name ? ' · ' + ar.name : '')) : '—',
+        started: da.started_at
+      };
+    }
     function load() {
       if (!tenantId || !API) return;
+      try { if (EST && EST.syncDashboardTickets) EST.syncDashboardTickets(); } catch (e) {}
       API.Tickets.list(tenantId).then(function (d) {
         if (st.disposed) return;
-        st.tickets = (d || []).map(fromDB);
+        st.tickets = (d || []).map(fromDB).filter(function (t) {
+          var access = !EST || typeof EST.ticketVisible !== 'function' || EST.ticketVisible(t);
+          return access && ticketAllowedByOutlet(t);
+        });
         st.err = null;
         try { window.dispatchEvent(new Event('atlasone:tickets-changed')); } catch (e) {}
         render();
@@ -298,14 +343,37 @@
         st.err = e && e.message ? e.message : String(e);
         if (st.tickets === null) render();
       });
+      Promise.all([
+        API.DeviceAlerts.list(tenantId).catch(function () { return []; }),
+        API.AlertRules.list(tenantId).catch(function () { return []; }),
+        API.Assets.list(tenantId).catch(function () { return []; })
+      ]).then(function (r) {
+        if (st.disposed) return;
+        st.deviceAlerts = r[0] || [];
+        st.deviceRules = r[1] || [];
+        st.deviceAssets = r[2] || [];
+        handleNavParams();
+      });
       API.Sites.list(tenantId).then(function (d) {
         if (st.disposed) return;
         st.dbSites = (d || []).map(function (s) { return s.name; }).filter(Boolean);
+        refreshCreateOption('site');
       }).catch(function () {});
       API.Users.list(tenantId).then(function (d) {
         if (st.disposed) return;
         st.dbAssignees = (d || []).map(function (u) { return u.name; }).filter(Boolean);
+        refreshCreateOption('assignee');
       }).catch(function () {});
+    }
+    function refreshCreateOption(which) {
+      if (!createHandle || !createHandle.el) return;
+      var sel = createHandle.el.querySelector('[data-ticket-create-field="' + which + '"]');
+      if (!sel) return;
+      if (which === 'assignee') {
+        sel.innerHTML = String(h`${assigneeOptions().map(function (a) { return h`<option value="${a}"${st.form.assignee === a ? ' selected' : ''}>${a}</option>`; })}`);
+      } else if (which === 'site') {
+        sel.innerHTML = String(h`<option value="">— Pilih lokasi —</option>${siteOptions().map(function (s) { return h`<option value="${s}"${st.form.site === s ? ' selected' : ''}>${s}</option>`; })}`);
+      }
     }
 
     function handleNavParams() {
@@ -317,6 +385,30 @@
       }
       if (navParams.createFromAlert) {
         var a = navParams.createFromAlert;
+        if (typeof a === 'string') {
+          var found = EST && typeof EST.findAlert === 'function' ? EST.findAlert(a) : null;
+          if (!found) {
+            if (st.deviceAlerts === null) return;
+            var da = (st.deviceAlerts || []).find(function (x) { return x && (x.code === a || x.id === a); });
+            if (!da) {
+              st.autoOpened = true;
+              st.err = 'Alert ' + a + ' tidak ditemukan atau di luar akses Anda.';
+              render();
+              return;
+            }
+            a = deviceAlertToFromAlert(da);
+          } else {
+            var z = [];
+            [found.zone, found.sp].forEach(function (x) { if (x && x !== '—' && z.indexOf(x) === -1) z.push(x); });
+            a = {
+              module: 'ESTHINK', code: found.id, sev: found.severity, device: found.outlet,
+              site: found.outlet, metricLabel: found.rule, metric: found.metric,
+              value: found.current, threshold: found.threshold,
+              rule: found.rule + ' · ' + found.ruleVersion, zone: z.join(' · '),
+              started: found.createdAt, recommendation: found.recommendation
+            };
+          }
+        }
         st.autoOpened = true;
         var ada = st.tickets.find(function (x) { return (x.title || '').indexOf('[ALERT ' + a.code + ']') === 0; });
         if (ada) { openDetail(ada); return; }
@@ -606,7 +698,7 @@
         ${st.fromAlert ? h`<div style="margin-bottom:14px;padding:9px 12px;border-radius:6px;background:var(--warn-dim);border:1px solid var(--warn);font-size:11.5px;color:var(--text-200);line-height:1.5">Dibuat dari ${st.fromAlert.module === 'ESTHINK' ? 'alert' : 'eskalasi alert'} <b>${st.fromAlert.code}</b> (${st.fromAlert.sev.charAt(0).toUpperCase() + st.fromAlert.sev.slice(1)} · ${st.fromAlert.device}). Isian di bawah diambil dari alert dan masih bisa diubah, kecuali Sumber.</div>` : ''}
         ${fieldHtml('Judul Tiket', true,
           h`<input class="input" data-ticket-create-field="title" maxlength="120" style="border-color:${st.triedSubmit && !tv ? 'var(--down)' : 'var(--border-base)'}" placeholder="Deskripsikan pekerjaan secara singkat..." value="${escAttr(f.title)}">`,
-          h`<div style="display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px"><span style="color:${st.triedSubmit && !tv ? 'var(--down)' : 'var(--text-300)'}">${st.triedSubmit && !tv ? 'Judul minimal 5 karakter.' : 'Minimal 5, maksimal 120 karakter.'}</span><span style="color:var(--text-300);font-family:var(--font-mono)">${f.title.trim().length}/120</span></div>`)}
+          h`<div style="display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px"><span data-ticket-title-hint style="color:${st.triedSubmit && !tv ? 'var(--down)' : 'var(--text-300)'}">${st.triedSubmit && !tv ? 'Judul minimal 5 karakter.' : 'Minimal 5, maksimal 120 karakter.'}</span><span data-ticket-title-count style="color:var(--text-300);font-family:var(--font-mono)">${f.title.trim().length}/120</span></div>`)}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
           ${fieldHtml('Jenis Kegiatan', true, h`<select class="select w-full" data-ticket-create-field="wo_type" style="cursor:pointer">${WO_TYPES.map(function (w) { return h`<option value="${w}"${f.wo_type === w ? ' selected' : ''}>${WO_TYPE_LABEL[w]}</option>`; })}</select>`)}
           ${fieldHtml('Prioritas', true, h`<select class="select w-full" data-ticket-create-field="priority" style="cursor:pointer">${[['P0', 'P0 — Critical'], ['P1', 'P1 — High'], ['P2', 'P2 — Medium'], ['P3', 'P3 — Low']].map(function (p) { return h`<option value="${p[0]}"${f.priority === p[0] ? ' selected' : ''}>${p[1]}</option>`; })}</select>`)}
@@ -630,7 +722,7 @@
         </div>
         ${fieldHtml('Deskripsi / Checklist', false,
           h`<textarea class="textarea" data-ticket-create-field="desc" maxlength="2000" style="min-height:80px;resize:vertical;font-family:inherit;line-height:1.6" placeholder="Detail pekerjaan, langkah, dampak...">${f.desc}</textarea>`,
-          h`<div style="text-align:right;font-size:10.5px;color:var(--text-300);font-family:var(--font-mono);margin-top:4px">${f.desc.length}/2.000</div>`)}
+          h`<div data-ticket-desc-count style="text-align:right;font-size:10.5px;color:var(--text-300);font-family:var(--font-mono);margin-top:4px">${f.desc.length}/2.000</div>`)}
         <div style="padding:10px 14px;border-radius:6px;margin-top:4px;background:${pm.bg};border:1px solid ${pm.color}44;display:flex;align-items:center;gap:10px">
           <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:${pm.color}">${f.priority}</span>
           <span style="font-size:11.5px;color:var(--text-300)">${priorityNote}</span>
@@ -906,17 +998,19 @@
       var cf = e.target.getAttribute ? e.target.getAttribute('data-ticket-create-field') : null;
       if (cf) {
         st.form[cf] = e.target.value;
-        if (createHandle && ['title', 'desc'].indexOf(cf) !== -1) {
-          // Update counters/validation without losing caret: patch in place.
-          var titleEl = createHandle.el.querySelector('[data-ticket-create-field="title"]');
-          void titleEl;
-          // Re-render body only for counters; restore focus/caret.
-          var ae = document.activeElement;
-          var pos = null;
-          try { pos = ae && ae.selectionStart; } catch (err) {}
-          createHandle.setBody(createBody());
-          var nf = createHandle.el.querySelector('[data-ticket-create-field="' + cf + '"]');
-          if (nf) { nf.focus(); if (pos != null && nf.setSelectionRange) { try { nf.setSelectionRange(pos, pos); } catch (err2) {} } }
+        if (createHandle && cf === 'title') {
+          var ok = titleValid();
+          e.target.style.borderColor = st.triedSubmit && !ok ? 'var(--down)' : 'var(--border-base)';
+          var cnt = createHandle.el.querySelector('[data-ticket-title-count]');
+          if (cnt) cnt.textContent = st.form.title.trim().length + '/120';
+          var hint = createHandle.el.querySelector('[data-ticket-title-hint]');
+          if (hint) {
+            hint.textContent = st.triedSubmit && !ok ? 'Judul minimal 5 karakter.' : 'Minimal 5, maksimal 120 karakter.';
+            hint.style.color = st.triedSubmit && !ok ? 'var(--down)' : 'var(--text-300)';
+          }
+        } else if (createHandle && cf === 'desc') {
+          var dcnt = createHandle.el.querySelector('[data-ticket-desc-count]');
+          if (dcnt) dcnt.textContent = st.form.desc.length + '/2.000';
         }
         return;
       }
@@ -981,9 +1075,9 @@
 
     return App.lib('lib/api.js').then(function (api) { API = api; return App.lib('lib/ticketing.js'); })
       .then(function (tkt) { TKT = tkt; fmtHM = (function () { try { return App.libSync('lib/format.js').fmtHM; } catch (e) { return fmtHM; } })(); return App.lib('lib/format.js'); })
-      .then(function (f) { FMT = f; fmtHM = f.fmtHM; return App.lib('lib/esthinkAlerts.js'); })
-      .then(function (est) {
-        EST = est;
+      .then(function (f) { FMT = f; fmtHM = f.fmtHM; return Promise.all([App.lib('lib/alertMetrics.js'), App.lib('lib/esthinkData.js'), App.lib('lib/esthinkAlerts.js')]); })
+      .then(function (libs) {
+        AM = libs[0]; DATA = libs[1]; EST = libs[2];
         if (!TKT) throw new Error('lib/ticketing.js tidak termuat');
         myScope = TKT.myGroupScope(tenantId, myGroup);
         try { st.teamOptions = TKT.groupOptions(tenantId); } catch (e) { st.teamOptions = []; }

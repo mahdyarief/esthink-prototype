@@ -48,6 +48,21 @@ const ACCOUNTS = exports.ACCOUNTS = [{
   group: null,
   tenant: 'KRI Indonesia'
 }, {
+  email: 'admin2@kri.test',
+  password: 'demo-user',
+  role: 'company_user',
+  name: 'Rina Kusuma',
+  group: null,
+  tenant: 'KRI Indonesia'
+}, {
+  email: 'analyst@kri.test',
+  password: 'demo-user',
+  role: 'company_user',
+  name: 'Anisa Rahma',
+  group: null,
+  tenant: 'KRI Indonesia',
+  esthinkRole: 'analyst'
+}, {
   email: 'manager@kri.test',
   password: 'demo-user',
   role: 'company_user',

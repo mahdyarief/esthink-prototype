@@ -9,7 +9,7 @@
     "id": "studio-data-to-report",
     "title": "Dari data ke laporan resmi",
     "goal": "Unggah dataset, bentuk metrik terverifikasi, telusuri lineage, jelajahi data, lalu bagikan, jadwalkan, dan tanyakan AI atas laporan resmi.",
-    "outcome": "Dataset tercatat di registri lokal, metrik melewati Draft sampai Certified, lineage menyorot jalur Pendapatan, dan laporan terjadwal lokal tanpa tautan publik.",
+    "outcome": "Dataset tercatat di registri lokal, metrik baru menunggu pengesahan akun lain dan metrik contoh kembali Certified, lineage menyorot jalur Pendapatan, dan laporan terjadwal lokal tanpa tautan publik.",
     "actor": "Pengguna perusahaan KRI (store@kri.test)",
     "prerequisites": "Masuk sebagai store@kri.test. Berkas contoh studio-prep berisi dua baris valid. Urutan bab mengikuti alur kerja Analytics Studio dari data ke laporan.",
     "chapters": [

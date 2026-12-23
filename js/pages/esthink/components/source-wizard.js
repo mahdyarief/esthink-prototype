@@ -1,0 +1,386 @@
+// source-wizard.js — Analytics Studio data-source wizard shared by
+// esthink-sources.js (connectors route) and esthink-admin.js (sources tab).
+// Loaded with App.load; exposes window.__sourceWizard.open(opts).
+(function () {
+  'use strict';
+  var App = window.App, h = App.h, ui = App.ui;
+  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
+
+  var DEFAULT_PORT = { postgres: '5432', mysql: '3306', mssql: '1433' };
+  var WSTEPS = ['Jenis sumber', 'Koneksi', 'Pilih tabel', 'Mode data'];
+  var CANDIDATE_TABLES = {
+    postgres: ['public.penjualan_harian', 'public.absensi_harian', 'public.master_produk', 'public.promo'],
+    mysql: ['erp.sales_order', 'erp.inventory_snapshot', 'erp.master_toko'],
+    mssql: ['dbo.FactSales', 'dbo.DimStore', 'dbo.DimDate'],
+    file: ['Sheet1', 'Sheet2'],
+    esopt: ['Building · energy_meter_daily', 'Building · iaq_zone_hourly', 'IT · device_availability_daily', 'Fleet · trip_daily']
+  };
+  var SIM_LABEL = { ok: 'Sehat', down: 'Koneksi gagal', tunnel: 'Tunnel SSH putus', timeout: 'Query timeout', stale: 'Data lama' };
+  var SIM_OPTIONS = [['ok', 'Sehat'], ['down', 'Koneksi gagal'], ['tunnel', 'Tunnel SSH putus'], ['timeout', 'Query timeout'], ['stale', 'Data lama']];
+  var SIM_TONE = { ok: 'ok', down: 'bad', tunnel: 'warn', timeout: 'warn', stale: 'warn' };
+  var CACHE_OPTIONS = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
+  var TEST_SIM = [['ok', 'Berhasil'], ['badpass', 'Kata sandi ditolak'], ['unreachable', 'Host tidak terjangkau'], ['tunnel', 'Tunnel SSH gagal'], ['timeout', 'Timeout']];
+  var TEST_RESULT = {
+    ok: ['ok', 'Terhubung · akses read-only terverifikasi'],
+    badpass: ['fail', 'Kata sandi ditolak oleh server database.'],
+    unreachable: ['fail', 'Host tidak terjangkau — tidak ada respons dari server database.'],
+    tunnel: ['fail', 'Tunnel SSH gagal — periksa host bastion, pengguna, dan rahasia SSH.'],
+    timeout: ['fail', 'Tes koneksi timeout setelah 30 detik.']
+  };
+  var CONN_KEYS = ['host', 'port', 'db', 'user', 'pass', 'file', 'sshHost', 'sshPort', 'sshUser', 'sshSecret'];
+
+  function simOf(source) { return (source && source.sim) || 'ok'; }
+  function simMeta(source) {
+    var k = simOf(source);
+    if (!Object.prototype.hasOwnProperty.call(SIM_LABEL, k)) k = 'ok';
+    if (k === 'ok' && source && source.status === 'warn') return { key: 'ok', label: 'Data > 14 hari', tone: 'warn' };
+    return { key: k, label: SIM_LABEL[k], tone: SIM_TONE[k] };
+  }
+  function cacheLabel(sec) {
+    var n = Number(sec) || 60;
+    for (var i = 0; i < CACHE_OPTIONS.length; i++) if (CACHE_OPTIONS[i][0] === n) return CACHE_OPTIONS[i][1];
+    return n >= 60 ? Math.round(n / 60) + ' menit' : n + ' detik';
+  }
+  function isDbConnector(key) { return !!key && key !== 'esopt' && key !== 'file'; }
+
+  function hostKind(host) {
+    var v = String(host == null ? '' : host).trim().toLowerCase();
+    if (!v) return 'empty';
+    if (v.charAt(0) === '[' && v.charAt(v.length - 1) === ']') v = v.slice(1, -1);
+    if (v === 'localhost' || v === '::1' || v === '0.0.0.0' || /^127\./.test(v) || /^169\.254\./.test(v)) return 'always';
+    if (/^10\./.test(v) || /^192\.168\./.test(v)) return 'private';
+    var m = /^172\.(\d+)\./.exec(v);
+    if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return 'private';
+    return 'public';
+  }
+
+  function validateConnection(f) {
+    var host = String(f.host || '').trim();
+    if (!host) return 'Host wajib diisi.';
+    var hk = hostKind(host);
+    if (hk === 'always') return 'Host ' + host + ' tidak diizinkan: alamat loopback/link-local tidak boleh dipakai sebagai sumber.';
+    if (hk === 'private' && !f.ssh) return 'Host ' + host + ' berada di rentang alamat privat. Aktifkan SSH tunnel untuk mengaksesnya.';
+    if (f.ssh) {
+      var bh = String(f.sshHost || '').trim();
+      if (!bh) return 'Host bastion wajib diisi saat SSH tunnel aktif.';
+      var bk = hostKind(bh);
+      if (bk === 'always') return 'Host bastion ' + bh + ' tidak diizinkan: alamat loopback/link-local dilarang.';
+      if (bk === 'private') return 'Host bastion ' + bh + ' memakai rentang alamat privat, yang ditolak untuk bastion.';
+      if (!String(f.sshUser || '').trim()) return 'Pengguna SSH wajib diisi.';
+      if (!String(f.sshPort == null ? '' : f.sshPort).trim()) return 'Port SSH wajib diisi.';
+      if (!String(f.sshSecret || '').trim()) return (f.sshAuth === 'password' ? 'Kata sandi SSH' : 'Kunci privat') + ' wajib diisi.';
+    }
+    if (!String(f.db || '').trim()) return 'Nama database wajib diisi.';
+    if (!String(f.user || '').trim()) return 'Pengguna database wajib diisi.';
+    if (!String(f.pass || '')) return 'Kata sandi database wajib diisi.';
+    return '';
+  }
+
+  function wizardCanNext(wiz) {
+    if (!wiz) return false;
+    if (wiz.step === 1) return !!wiz.connector;
+    var isEsopt = wiz.connector === 'esopt', isFile = wiz.connector === 'file';
+    if (wiz.step === 2) {
+      if (!String(wiz.form.name || '').trim()) return false;
+      if (isEsopt) return true;
+      if (isFile) return !!String(wiz.form.file || '').trim();
+      return wiz.test === 'ok';
+    }
+    if (wiz.step === 3) return wiz.form.tables.length > 0;
+    return true;
+  }
+
+  function wizardFooter(wiz) {
+    var nextLabel = wiz.step === 4 ? (wiz.form.mode === 'Terjadwal' ? 'Hubungkan & sinkron' : 'Hubungkan') : 'Lanjut';
+    return h`${wiz.step > 1 ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-act="wiz-back">Kembali</button>` : ''}<button type="button" class="btn-sm" data-source-act="wiz-next"${wizardCanNext(wiz) ? '' : ' disabled'}>${nextLabel}</button>`;
+  }
+
+  function stepsBar(step) {
+    return h`<div style="display:flex;gap:6px;margin-bottom:14px">${WSTEPS.map(function (s, i) { return h`<div style="flex:1;height:4px;border-radius:2px;background:${i < step ? 'var(--cyan)' : 'var(--bg-overlay)'}" title="${s}"></div>`; })}</div>`;
+  }
+
+  function testResultHtml(wiz) {
+    if (wiz.test === 'run') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--text-200);display:flex;align-items:center;gap:6px">${icon('Loader2', 12)} Menguji koneksi…</div>`;
+    if (wiz.test === 'ok') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--up);display:flex;align-items:center;gap:6px">${icon('CheckCircle2', 12)} ${wiz.testMsg || 'Terhubung'}</div>`;
+    if (wiz.test === 'fail') return h`<div role="alert" data-wiz-test-out style="font-size:12px;color:var(--down);display:flex;align-items:flex-start;gap:6px;line-height:1.45">${icon('AlertTriangle', 12)} <span>${wiz.testMsg || 'Gagal terhubung.'}</span></div>`;
+    return h`<div role="status" aria-live="polite" data-wiz-test-out></div>`;
+  }
+
+  function wizardBody(wiz, B) {
+    var f = wiz.form;
+    var c = (B && B.BI_CONNECTORS || []).filter(function (x) { return x.key === wiz.connector; })[0] || null;
+    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isDb = isDbConnector(wiz.connector);
+    var bar = stepsBar(wiz.step);
+
+    if (wiz.step === 1) {
+      var cards = (B && B.BI_CONNECTORS || []).filter(function (x) { return !x.builtin; }).map(function (x) {
+        var soon = x.status === 'soon';
+        return h`<button type="button" data-source-act="wiz-connector" data-connector="${x.key}"${soon ? ' disabled' : ''} class="card px-[10px] py-[10px]" style="text-align:left;cursor:${soon ? 'not-allowed' : 'pointer'};opacity:${soon ? .5 : 1};outline:${wiz.connector === x.key ? '2px solid var(--cyan)' : 'none'}"><b style="font-size:12.5px">${x.name}</b><div style="font-size:11px;color:var(--text-300)">${soon ? 'Menyusul' : x.group}</div></button>`;
+      });
+      return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">${cards}</div>`;
+    }
+
+    if (wiz.step === 2) {
+      var sshBits = '';
+      if (isDb) {
+        sshBits = h`
+          ${ui.field({ label: 'Hubungkan lewat SSH tunnel', span: 1, control: h`<div style="display:flex;align-items:center;gap:8px;min-height:36px"><input type="checkbox" data-source-field="wiz-ssh"${f.ssh ? ' checked' : ''} style="width:auto;flex:none"><span style="font-size:12px;color:var(--text-200)">Pakai bastion / SSH tunnel</span></div>` })}
+          ${f.ssh ? h`
+            ${ui.field({ label: 'Host bastion', required: true, span: 1, control: h`<input data-source-field="wiz-sshHost" value="${f.sshHost || ''}" placeholder="bastion.perusahaan.co.id" class="input" autocomplete="off">` })}
+            ${ui.field({ label: 'Port SSH', required: true, span: 1, control: h`<input data-source-field="wiz-sshPort" value="${f.sshPort || '22'}" placeholder="22" class="input" inputmode="numeric">` })}
+            ${ui.field({ label: 'Pengguna SSH', required: true, span: 1, control: h`<input data-source-field="wiz-sshUser" value="${f.sshUser || ''}" placeholder="svc_tunnel" class="input" autocomplete="off">` })}
+            ${ui.field({ label: 'Metode SSH', span: 1, control: h`<select data-source-field="wiz-sshAuth" class="select"><option value="key"${f.sshAuth === 'key' ? ' selected' : ''}>Kunci privat</option><option value="password"${f.sshAuth === 'password' ? ' selected' : ''}>Kata sandi</option></select>` })}
+            ${ui.field({ label: f.sshAuth === 'password' ? 'Kata sandi SSH' : 'Kunci privat', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak masuk objek sumber.', control: h`<input type="password" data-source-field="wiz-sshSecret" value="${f.sshSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+          ` : ''}`;
+      }
+      var testBits = isDb ? h`
+        <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:8px">
+          ${ui.field({ label: 'Simulasikan hasil tes', span: 1, control: h`<select data-source-field="wiz-sim" class="select">${TEST_SIM.map(function (x) { return h`<option value="${x[0]}"${f.sim === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-act="wiz-test"${wiz.test === 'run' ? ' disabled' : ''}>${wiz.test === 'run' ? h`${icon('Loader2', 12)} Menguji…` : h`${icon('Lock', 12)} Tes koneksi`}</button>
+            ${testResultHtml(wiz)}
+          </div>
+        </div>` : '';
+      return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+        ${ui.field({ label: 'Nama sumber', required: true, span: 1, control: h`<input data-source-field="wiz-name" value="${f.name || ''}" placeholder="${c ? c.name : ''} · mis. ERP Penjualan" class="input">` })}
+        ${isEsopt ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Modul ESOPT berada di platform yang sama, jadi tidak perlu kredensial. Hak akses mengikuti lisensi modul tenant.' })}</div>` : ''}
+        ${isFile ? ui.field({ label: 'Berkas', required: true, span: 1, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom.', control: h`<input data-source-field="wiz-file" value="${f.file || ''}" placeholder="mis. Target_Penjualan_2027.xlsx" class="input">` }) : ''}
+        ${isDb ? h`
+          ${ui.field({ label: 'Host', required: true, span: 1, control: h`<input data-source-field="wiz-host" value="${f.host || ''}" placeholder="db.perusahaan.co.id" class="input" autocomplete="off">` })}
+          ${ui.field({ label: 'Port', required: true, span: 1, control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || '5432'}" class="input" inputmode="numeric">` })}
+          ${ui.field({ label: 'Nama database', required: true, span: 1, control: h`<input data-source-field="wiz-db" value="${f.db || ''}" placeholder="nama_db" class="input" autocomplete="off">` })}
+          ${ui.field({ label: 'Pengguna (read-only)', required: true, span: 1, control: h`<input data-source-field="wiz-user" value="${f.user || ''}" placeholder="svc_readonly" class="input" autocomplete="off">` })}
+          ${ui.field({ label: 'Kata sandi', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak pernah ditampilkan lagi.', control: h`<input type="password" data-source-field="wiz-pass" value="${f.pass || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+          ${sshBits}
+          ${testBits}
+        ` : ''}
+      </div>`;
+    }
+
+    if (wiz.step === 3) {
+      var rows = (CANDIDATE_TABLES[wiz.connector] || []).map(function (t) {
+        var on = f.tables.indexOf(t) >= 0;
+        return h`<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--border-dim);font-size:12.5px"><input type="checkbox" data-source-table="${t}"${on ? ' checked' : ''} class="input" style="width:auto;flex:none"><span style="font-family:var(--font-mono)">${t}</span></label>`;
+      });
+      return h`${bar}<div><div style="font-size:12px;color:var(--text-300);margin-bottom:8px">Pilih tabel atau sheet yang akan dipakai. Kolom dan tipe data terbaca otomatis.</div>${rows}</div>`;
+    }
+
+    var allowed = isDb ? ['Live', 'Terjadwal', 'Manual'] : ['Terjadwal', 'Manual'];
+    var modeLabel = { Live: 'Live + cache', Terjadwal: 'Terjadwal', Manual: 'Manual' };
+    var modeField = ui.field({ label: 'Mode data', span: 1, control: h`<select data-source-field="wiz-mode" class="select">${allowed.map(function (m) { return h`<option value="${m}"${f.mode === m ? ' selected' : ''}>${modeLabel[m]}</option>`; })}</select>` });
+    var cacheField = f.mode === 'Live' ? ui.field({ label: 'Durasi cache', span: 1, control: h`<select data-source-field="wiz-cache" class="select">${CACHE_OPTIONS.map(function (x) { return h`<option value="${x[0]}"${Number(f.cacheSec) === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` }) : '';
+    var freqField = f.mode === 'Terjadwal' ? ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-source-field="wiz-freq" class="select">${['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'].map(function (x) { return h`<option value="${x}"${f.freq === x ? ' selected' : ''}>${x}</option>`; })}</select>` }) : '';
+    var manualNote = f.mode === 'Manual' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Data dimuat manual oleh Org Admin; tidak ada sinkron otomatis.' })}</div>` : '';
+    var syncNote = f.mode === 'Terjadwal' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Sinkron pertama berjalan setelah disimpan. Bila sinkron gagal 3 kali berturut-turut, Org Admin menerima notifikasi dan status sumber menjadi "Gagal".' })}</div>` : '';
+    var saveErrorNote = wiz.saveError ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'down', body: h`${wiz.saveError}` })}</div>` : '';
+    return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+      ${saveErrorNote}
+      ${modeField}
+      ${cacheField}
+      ${freqField}
+      ${manualNote}
+      <div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Mode Live + cache dan Terjadwal tersedia untuk sumber database. Editor SQL di Question hanya untuk peran Data Analyst dengan akses seluruh outlet.' })}</div>
+      ${syncNote}
+    </div>`;
+  }
+
+  function refreshWizHeader(handle, wiz) {
+    if (!handle || !handle.el) return;
+    var txt = 'Langkah ' + wiz.step + ' dari 4 · ' + WSTEPS[wiz.step - 1];
+    handle.el.setAttribute('aria-label', 'Tambah sumber data — ' + txt);
+    var header = handle.el.querySelector('header');
+    if (!header) return;
+    var divs = header.querySelectorAll('div');
+    for (var i = 0; i < divs.length; i++) {
+      if (/^Langkah \d+ dari 4/.test(divs[i].textContent || '')) { divs[i].textContent = txt; return; }
+    }
+  }
+
+  function buildSource(wiz, B) {
+    var f = wiz.form;
+    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isDb = isDbConnector(wiz.connector);
+    var src = {
+      id: B && B.uid ? B.uid('src') : ('src-' + Date.now()),
+      connector: wiz.connector,
+      name: String(f.name || '').trim(),
+      detail: isFile ? String(f.file || '').trim()
+        : isEsopt ? 'Modul ESOPT tenant ini'
+          : (String(f.host || '').trim() + ':' + String(f.port || '').trim() + ' / ' + String(f.db || '').trim() + (f.ssh ? ' · SSH tunnel' : '') + ' (read-only)'),
+      tables: f.tables.slice(),
+      mode: f.mode,
+      schedule: f.mode === 'Manual' ? 'Unggah ulang bila berubah' : f.mode === 'Live' ? 'Cache ' + cacheLabel(f.cacheSec) : f.freq,
+      lastSync: '25 Nov 2026 14:36',
+      status: 'ok',
+      owner: 'Org Admin',
+      ssh: isDb && f.ssh ? {
+        host: String(f.sshHost || '').trim(),
+        port: parseInt(f.sshPort, 10) || 22,
+        user: String(f.sshUser || '').trim(),
+        auth: f.sshAuth === 'password' ? 'password' : 'key'
+      } : null,
+      sim: 'ok'
+    };
+    if (f.mode === 'Live') src.cacheSec = Number(f.cacheSec) || 60;
+    return src;
+  }
+
+  function open(opts) {
+    opts = opts || {};
+    var B = opts.libs && opts.libs.B;
+    var toast = typeof opts.toast === 'function' ? opts.toast : function (kind, msg) { if (ui.toast) ui.toast(kind, msg); };
+    var onSave = typeof opts.onSave === 'function' ? opts.onSave : function () {};
+    var connector = opts.connector || null;
+    var initiallyDb = isDbConnector(connector);
+    var form = {
+      name: '', host: '', port: DEFAULT_PORT[connector] || '5432', db: '', user: '', pass: '',
+      file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
+      ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sim: 'ok'
+    };
+    var wiz = { step: opts.step || 1, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };
+    var handle = null, timer = null, closed = false;
+
+    function clearTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+    function renderBody() { if (handle) handle.setBody(wizardBody(wiz, B)); }
+    function renderFooter() { if (handle) handle.setFooter(wizardFooter(wiz)); }
+
+    function cancelTest() {
+      clearTimer();
+      if (wiz.test !== 'idle' || wiz.testMsg) {
+        wiz.test = 'idle'; wiz.testMsg = '';
+        var out = handle && handle.el ? handle.el.querySelector('[data-wiz-test-out]') : null;
+        if (out) out.innerHTML = '';
+        renderFooter();
+      }
+    }
+
+    function runWizTest() {
+      clearTimer();
+      wiz.test = 'run'; wiz.testMsg = '';
+      renderBody(); renderFooter();
+      timer = setTimeout(function () {
+        timer = null;
+        if (closed || !handle) return;
+        var err = validateConnection(form);
+        if (err) { wiz.test = 'fail'; wiz.testMsg = err; }
+        else { var r = TEST_RESULT[form.sim] || TEST_RESULT.ok; wiz.test = r[0]; wiz.testMsg = r[1]; }
+        renderBody(); renderFooter();
+      }, 700);
+    }
+
+    function wizardNext() {
+      if (!wizardCanNext(wiz)) return;
+      if (wiz.step < 4) {
+        clearTimer();
+        wiz.saveError = '';
+        wiz.step += 1;
+        renderBody(); renderFooter(); refreshWizHeader(handle, wiz);
+        return;
+      }
+      if (B && typeof B.can === 'function' && !B.can('source.edit')) {
+        wiz.saveError = 'Peran akun aktif tidak memiliki akses menambah atau mengubah sumber data.';
+        renderBody(); renderFooter();
+        return;
+      }
+      var src = buildSource(wiz, B);
+      wiz.saveError = '';
+      clearTimer();
+      var ret;
+      try { ret = onSave(src); } catch (e) { ret = false; }
+      var ok = ret !== false;
+      if (ok && typeof ret !== 'boolean' && B && typeof B.loadStudio === 'function') {
+        try {
+          var savedState = B.loadStudio();
+          ok = !!(savedState && (savedState.sources || []).some(function (x) { return x && x.id === src.id; }));
+        } catch (e) { ok = false; }
+      }
+      if (!ok) {
+        wiz.saveError = 'Sumber tidak tersimpan — penyimpanan penuh atau tidak tersedia. Coba lagi setelah ruang penyimpanan cukup.';
+        renderBody(); renderFooter();
+        return;
+      }
+      form.pass = ''; form.sshSecret = '';
+      toast('success', src.name + ' terhubung · lanjutkan ke Question untuk membuat pertanyaan');
+      if (handle) handle.close();
+    }
+
+    handle = ui.modal.open({
+      title: 'Tambah sumber data',
+      sub: 'Langkah ' + wiz.step + ' dari 4 · ' + WSTEPS[wiz.step - 1],
+      width: 640,
+      body: wizardBody(wiz, B),
+      footer: wizardFooter(wiz),
+      onClose: function () {
+        closed = true;
+        clearTimer();
+        form.pass = ''; form.sshSecret = '';
+        handle = null;
+        if (typeof opts.onClose === 'function') opts.onClose();
+      }
+    });
+
+    handle.el.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-source-act]') : null;
+      if (!b || closed) return;
+      var act = b.getAttribute('data-source-act');
+      if (act === 'wiz-connector') {
+        var nextConnector = b.getAttribute('data-connector');
+        if (nextConnector !== wiz.connector) {
+          wiz.connector = nextConnector;
+          form.tables = [];
+          form.port = DEFAULT_PORT[nextConnector] || '5432';
+          form.mode = isDbConnector(nextConnector) ? 'Live' : 'Terjadwal';
+          wiz.saveError = '';
+          cancelTest();
+        }
+        renderBody(); renderFooter(); refreshWizHeader(handle, wiz);
+      } else if (act === 'wiz-next') wizardNext();
+      else if (act === 'wiz-back') { clearTimer(); wiz.saveError = ''; wiz.step -= 1; renderBody(); renderFooter(); refreshWizHeader(handle, wiz); }
+      else if (act === 'wiz-test') runWizTest();
+    });
+
+    handle.el.addEventListener('input', function (e) {
+      var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
+      if (!t || closed) return;
+      var k = t.getAttribute('data-source-field');
+      if (k.indexOf('wiz-') !== 0) return;
+      var key = k.slice(4);
+      if (key === 'ssh' || key === 'sshAuth' || key === 'sim' || key === 'mode' || key === 'cache' || key === 'freq') return;
+      form[key] = t.value;
+      if (CONN_KEYS.indexOf(key) >= 0) cancelTest();
+      renderFooter();
+    });
+
+    handle.el.addEventListener('change', function (e) {
+      var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
+      if (t && !closed) {
+        var k = t.getAttribute('data-source-field');
+        if (k.indexOf('wiz-') === 0) {
+          var key = k.slice(4);
+          if (key === 'ssh') { form.ssh = !!t.checked; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'sshAuth') { form.sshAuth = t.value === 'password' ? 'password' : 'key'; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'mode') { form.mode = t.value; renderBody(); renderFooter(); }
+          else if (key === 'cache') { form.cacheSec = Number(t.value) || 60; }
+          else if (key === 'freq') { form.freq = t.value; }
+          else if (key === 'sim') { form.sim = t.value; cancelTest(); renderBody(); renderFooter(); }
+          return;
+        }
+      }
+      var cb = e.target.closest ? e.target.closest('[data-source-table]') : null;
+      if (cb && !closed) {
+        var v = cb.getAttribute('data-source-table');
+        form.tables = cb.checked ? form.tables.concat([v]) : form.tables.filter(function (x) { return x !== v; });
+        renderFooter();
+      }
+    });
+
+    return handle;
+  }
+
+  window.__sourceWizard = {
+    open: open,
+    simOf: simOf,
+    simMeta: simMeta,
+    cacheLabel: cacheLabel,
+    SIM_OPTIONS: SIM_OPTIONS
+  };
+})();

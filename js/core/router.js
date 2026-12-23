@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var App = window.App;
-  var rootEl = null, outletCleanup = null, layoutHandle = null, booted = false;
+  var rootEl = null, outletCleanup = null, layoutHandle = null, booted = false, renderSeq = 0;
   var libs = {}; // cached lib exports
   var TENANTS_FALLBACK = ["PT Lintas Tol Tbk", "PJR Polda Metro Jaya", "Mandiri Taspen Finance", "Jamkrindo", "KRI Indonesia"];
 
@@ -133,8 +133,9 @@
     cleanupOutlet();
     if (layoutHandle && layoutHandle.update) { try { layoutHandle.update(null, { denied: true }); } catch (e) {} }
     outlet.innerHTML = "";
+    var pageEl = createPageHost(outlet);
     var first = firstAllowedNavId(st);
-    outletCleanup = App.gates.accessDenied(outlet, {
+    outletCleanup = App.gates.accessDenied(pageEl, {
       appId: st.shell, label: loginAppLabel(st.shell),
       firstNavId: first,
       onOpenFirst: function () { if (first) navigateTo(first, null); },
@@ -226,7 +227,7 @@
       "esthink-x-mfg-live", "esthink-x-mfg-oee",
       "esthink-x-bld-live", "esthink-x-bld-energy",
       "esthink-x-bh-overview", "esthink-x-bh-fin", "esthink-x-bh-profit", "esthink-x-bh-cash", "esthink-x-bh-growth", "esthink-x-bh-coa",
-      "esthink-alerts", "esthink-admin", "esthink-connectors", "esthink-bi-dash", "esthink-bi-prep", "esthink-bi-pipeline", "esthink-bi-model", "esthink-bi-metric", "esthink-bi-builder", "esthink-bi-explore", "esthink-bi-lineage", "esthink-reports", "chat",
+      "esthink-alerts", "esthink-admin", "esthink-connectors", "esthink-bi-dash", "esthink-bi-prep", "esthink-bi-pipeline", "esthink-bi-question", "esthink-bi-model", "esthink-bi-metric", "esthink-bi-builder", "esthink-bi-explore", "esthink-bi-lineage", "esthink-reports", "chat",
       "esthink-x-edge-pii", "esthink-x-edge-ot", "esthink-x-edge-admin", "esthink-x-edge-ldap",
       "ticket-all", "ticket-progress", "ticket-mine", "ticket-reported", "ticket-group",
       "location-hierarchy", "topo-groups", "users", "integrations",
@@ -267,7 +268,7 @@
     "esthink-x-bh-fin": ["retail"], "esthink-x-bh-profit": ["retail"], "esthink-x-bh-cash": ["retail"],
     "esthink-x-bh-growth": ["retail"], "esthink-x-bh-coa": ["retail"], "esthink-alerts": ["retail", "alerts"],
     "esthink-admin": ["retail"], "esthink-connectors": ["retail"], "esthink-domainpack": ["retail"], "esthink-bi-dash": ["retail"], "esthink-bi-prep": ["retail"],
-    "esthink-bi-pipeline": ["retail"], "esthink-bi-model": ["retail"], "esthink-bi-metric": ["retail"],
+    "esthink-bi-pipeline": ["retail"], "esthink-bi-question": ["retail"], "esthink-bi-model": ["retail"], "esthink-bi-metric": ["retail"],
     "esthink-bi-builder": ["retail"], "esthink-bi-explore": ["retail"], "esthink-bi-lineage": ["retail"],
     "esthink-reports": ["retail", "reports"],
     "esthink-x-edge-pii": ["retail"], "esthink-x-edge-ot": ["retail"], "esthink-x-edge-admin": ["retail"],
@@ -355,6 +356,7 @@
     return false;
   }
   function showCatalogNow() {
+    renderSeq += 1;
     cleanupOutlet();
     if (layoutHandle && layoutHandle.destroy) { try { layoutHandle.destroy(); } catch (e) {} }
     layoutHandle = null;
@@ -364,6 +366,18 @@
   function cleanupOutlet() {
     if (typeof outletCleanup === "function") { try { outletCleanup(); } catch (e) {} }
     outletCleanup = null;
+  }
+
+  function createPageHost(outlet) {
+    var host = document.createElement("div");
+    host.style.display = "contents";
+    outlet.appendChild(host);
+    return host;
+  }
+
+  function releaseStaleRender(cleanup, host) {
+    if (typeof cleanup === "function") { try { cleanup(); } catch (e) {} }
+    if (host && host.parentNode) { try { host.parentNode.removeChild(host); } catch (e) {} }
   }
 
   // Minimal fallback layout (until js/core/layout.js provides App.layout).
@@ -454,6 +468,7 @@
       var isFallbackBack = id === (st0 && st0.fallbackProduct);
       if (!isSupportEntry && !isFallbackBack) return false;
     }
+    renderSeq += 1;
     if (libs.shell && libs.shell.gotoShell) {
       // shell.js gotoShell dispatches esp:shellchange synchronously;
       // onShellChange re-inits, so no second init here.
@@ -470,6 +485,7 @@
     // exits to Free Use (full reload ?app=esthink, real storage). No
     // clearAuth, no hash edits, no login gate in this document.
     if (window.ETDemo && window.ETDemo.active) { scenarioExit(); return; }
+    renderSeq += 1;
     if (libs.shell && libs.shell.endSupportSession) libs.shell.endSupportSession("logout");
     if (libs.auth && libs.auth.clearAuth) libs.auth.clearAuth();
     clearReturnTo();
@@ -558,6 +574,7 @@
   }
 
   async function renderRoute(navId, params, query) {
+    var token = ++renderSeq;
     var st = App.state; if (!st || !rootEl) return;
     var ROUTES = window.ROUTES || {};
     // L3: resolve landing / denied / hub before anything renders.
@@ -569,6 +586,7 @@
         if (!layoutHandle) mountLayout(st.shell);
         var ao = layoutHandle && layoutHandle.outlet ? layoutHandle.outlet : rootEl.querySelector("[data-v2-outlet]");
         if (!ao) { rootEl.innerHTML = '<div data-v2-outlet></div>'; ao = rootEl.querySelector("[data-v2-outlet]"); }
+        if (token !== renderSeq) return;
         renderDenied(ao, st);
         return;
       }
@@ -577,6 +595,7 @@
       if (!layoutHandle) mountLayout(st.shell);
       var po = layoutHandle && layoutHandle.outlet ? layoutHandle.outlet : rootEl.querySelector("[data-v2-outlet]");
       if (!po) { rootEl.innerHTML = '<div data-v2-outlet></div>'; po = rootEl.querySelector("[data-v2-outlet]"); }
+      if (token !== renderSeq) return;
       renderDenied(po, st);
       return;
     } else {
@@ -591,11 +610,13 @@
     if (!route) { navId = homeForShell(st.shell); route = ROUTES[navId]; }
     // Ensure layout mounted for this shell
     if (!layoutHandle) mountLayout(st.shell);
+    if (token !== renderSeq) return;
     var outlet = layoutHandle && layoutHandle.outlet ? layoutHandle.outlet : rootEl.querySelector("[data-v2-outlet]");
     if (!outlet) { rootEl.innerHTML = '<div data-v2-outlet></div>'; outlet = rootEl.querySelector("[data-v2-outlet]"); }
     cleanupOutlet();
     if (layoutHandle && layoutHandle.update) { try { layoutHandle.update(navId); } catch (e) {} }
     outlet.innerHTML = "";
+    var pageEl = createPageHost(outlet);
     var ctx = {
       navId: navId, params: params || {}, query: query || parseHash().query,
       navigate: navigateTo, state: App.state,
@@ -610,6 +631,7 @@
       // Lazy-load the page file once; if it registers, use it, else error card.
       try {
         await App.load(route.file);
+        if (token !== renderSeq) { releaseStaleRender(null, pageEl); return; }
         renderFn = App._pages[navId] || App._pages[route.screen];
         // Page files may register by screen id or navId; also check any new registration.
         if (!renderFn) {
@@ -618,16 +640,21 @@
         }
         if (!renderFn) loadError = new Error("Page file " + route.file + " loaded but did not register a page for " + navId);
       } catch (e) { loadError = e; renderFn = null; }
+      if (token !== renderSeq) { releaseStaleRender(null, pageEl); return; }
     }
     if (loadError) {
       console.error(loadError);
-      outletCleanup = errorCard(outlet, navId, loadError);
+      outletCleanup = errorCard(pageEl, navId, loadError);
       window.scrollTo(0, 0);
       return;
     }
     try {
-      var c = renderFn(outlet, ctx);
-      if (c && typeof c.then === "function") c = await c;
+      var c = renderFn(pageEl, ctx);
+      if (c && typeof c.then === "function") {
+        c = await c;
+        if (token !== renderSeq) { releaseStaleRender(c, pageEl); return; }
+      }
+      if (token !== renderSeq) { releaseStaleRender(c, pageEl); return; }
       outletCleanup = typeof c === "function" ? c : null;
       // Scenario route steps complete ONLY here: a permitted page actually
       // mounted (not denied, not landing fallback, not an error card).
@@ -636,13 +663,16 @@
         try { window.ETDemo._onRouteMounted(navId); } catch (e) {}
       }
     } catch (e) {
+      if (token !== renderSeq) { releaseStaleRender(null, pageEl); return; }
       console.error(e);
-      outletCleanup = errorCard(outlet, navId, e);
+      outletCleanup = errorCard(pageEl, navId, e);
     }
+    if (token !== renderSeq) return;
     window.scrollTo(0, 0);
   }
 
   async function init(force) {
+    var initToken = ++renderSeq;
     if (!rootEl) { rootEl = document.getElementById("root") || document.body; }
     // Guard: a shell switch (or any re-init) while a scenario is active
     // must not leave a stale guide able to complete steps. Runtime.js
@@ -656,6 +686,7 @@
       }
     }
     await ensureLibs();
+    if (initToken !== renderSeq) return;
     if (isCatalogHash()) { showCatalogNow(); return; }
     var auth = libs.auth ? libs.auth.loadAuth() : null;
     // Scenario: sign in with the chapter account via the existing demo auth
@@ -674,6 +705,7 @@
     // Load tenants (best-effort, like App.jsx useEffect) for tenant id resolution.
     var tenants = [];
     try { tenants = await libs.api.listTenants(); } catch (e) { tenants = []; }
+    if (initToken !== renderSeq) return;
     var st = computeState(auth);
     // Resolve tenant id: company id preferred, else tenants list by name.
     if (auth && !st.isAdmin && tenants && tenants.length) {
@@ -787,7 +819,7 @@
     if (isCatalogHash()) { showCatalogNow(); return; }
     if (!App.state) { rememberReturnTo(); return; }
     var ph = parseHash();
-    renderRoute(ph.navId || landingNavId(App.state) || homeForShell(App.state.shell), {}, ph.query).catch(function () {});
+    renderRoute(ph.navId || landingNavId(App.state) || homeForShell(App.state.shell), ph.query, ph.query).catch(function () {});
   }
   function onShellChange() { init(true).catch(function () {}); }
 

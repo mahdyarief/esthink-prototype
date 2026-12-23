@@ -538,41 +538,1387 @@ const BI_RELATIONS = exports.BI_RELATIONS = [{
 // window.App.state (state router: tenant, auth, support). Tanpa satu pun unsur
 // wajib itu, kembali ke memori saja (load null, save no-op) — jangan menulis ke
 // kunci bersama lama (esthink_bi_studio_v1) dan jangan mengimpor datanya.
-const KEY = 'esthink_bi_studio_v1'; // kunci lama tanpa scope: dibiarkan utuh, tak pernah dibaca/ditulis lagi
-function studioScopeKey() {
+ const KEY = 'esthink_bi_studio_v1'; // kunci lama tanpa scope: dibiarkan utuh, tak pernah dibaca/ditulis lagi
+const UNKNOWN_ROLE_LABEL = 'Peran lain';
+const KNOWN_ROLE_LABELS = {
+  'Organization Admin': true, 'Outlet Manager': true, 'Operations': true, 'Commercial': true,
+  'CX Manager': true, 'Executive Viewer': true, 'IT Viewer': true, 'Data Analyst': true,
+  'Metric Owner': true, 'Implementer': true, 'Auditor/DPO': true
+};
+function isKnownRoleLabel(label) {
+  return !!KNOWN_ROLE_LABELS[String(label || '')];
+}
+function esthinkRoleLabel(role) {
+  const r = String(role || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (r === 'company_user' || r === 'company user' || r === 'org_admin' || r === 'org admin' || r === 'organization_admin' || r === 'organization admin' || r === 'super_admin' || r === 'super admin') return 'Organization Admin';
+  if (r === 'outlet_mgr' || r === 'outlet_manager' || r === 'outlet manager' || r === 'site_mgr' || r === 'site_manager' || r === 'site manager') return 'Outlet Manager';
+  if (r === 'executive' || r === 'executive_viewer' || r === 'executive viewer') return 'Executive Viewer';
+  if (r === 'ops' || r === 'operations' || r === 'domain_ops' || r === 'domain ops') return 'Operations';
+  if (r === 'commercial') return 'Commercial';
+  if (r === 'cx' || r === 'cx_manager' || r === 'cx manager') return 'CX Manager';
+  if (r === 'it_viewer' || r === 'it viewer') return 'IT Viewer';
+  if (r === 'analyst' || r === 'analis' || r === 'data_analyst' || r === 'data analyst' || r === 'business_analyst' || r === 'business analyst') return 'Data Analyst';
+  if (r === 'metric_owner' || r === 'metric owner') return 'Metric Owner';
+  if (r === 'implementer' || r === 'internal_implementer' || r === 'internal implementer') return 'Implementer';
+  if (r === 'auditor' || r === 'dpo' || r === 'auditor/dpo' || r === 'auditor / dpo' || r === 'auditor_dpo' || r === 'auditor dpo') return 'Auditor/DPO';
+  return UNKNOWN_ROLE_LABEL;
+}
+exports.esthinkRoleLabel = esthinkRoleLabel;
+function currentAccountInfo() {
   try {
     const st = (typeof window !== 'undefined' && window.App && window.App.state) || null;
     if (!st) return null;
     const auth = st.auth || {};
     const email = String(auth.email || '').trim().toLowerCase();
-    const role = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
+    const roleRaw = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
     const support = st.support || null;
     const tenant = st.tenant || null;
     const tenantPart = String((support && (support.tenantId ?? support.tenantName)) || (tenant && (tenant.id ?? tenant.name)) || st.tenantName || (auth && auth.tenant) || '').trim();
     const outlets = Array.isArray(auth.outlets) ? auth.outlets.map(v => String(v).trim()).filter(Boolean).sort() : [];
-    if (!email || !role || !tenantPart) return null;
-    const enc = v => encodeURIComponent(String(v)).replace(/%/g, '-');
-    return KEY + ':' + enc(tenantPart) + ':' + enc(email) + ':' + enc(role) + ':' + enc(outlets.join(','));
+    if (!email || !roleRaw || !tenantPart) return null;
+    const roleLabel = esthinkRoleLabel(auth.esthinkRole || roleRaw || '');
+    return { email, roleRaw, roleLabel, tenantPart, outlets };
   } catch { return null; }
 }
-function loadStudio() {
-  const k = studioScopeKey();
-  if (!k) return null;
+exports.currentAccountInfo = currentAccountInfo;
+// ── Lingkup akun & batas outlet (gelombang 2) ───────────────────────────────
+const APP_OUTLET_FALLBACK = [
+  { id: 'OUT-01', code: 'KG-FLG', name: 'Kelapa Gading Flagship' },
+  { id: 'OUT-02', code: 'PS-STR', name: 'Plaza Senayan Store' },
+  { id: 'OUT-03', code: 'GI-SPM', name: 'Grand Indonesia Supermarket' },
+  { id: 'OUT-04', code: 'KL-KMG', name: 'Kopi Lumbung — Kemang' },
+  { id: 'OUT-05', code: 'QB-BTR', name: 'QSR Bintaro Drive-Thru' },
+  { id: 'OUT-06', code: 'BS-SNP', name: 'Bistro Senopati' },
+  { id: 'OUT-07', code: 'BD-PVJ', name: 'Bandung Paris van Java' },
+  { id: 'OUT-08', code: 'SB-TJG', name: 'Surabaya Tunjungan Café' }
+];
+function normOutletKey(v) {
+  return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+function outletMasterList() {
   try {
-    const s = JSON.parse(localStorage.getItem(k) || 'null');
-    if (s) return s;
+    if (typeof window !== 'undefined' && window.App && typeof window.App.libSync === 'function') {
+      const D = window.App.libSync('lib/esthinkData.js');
+      if (D && Array.isArray(D.OUTLETS) && D.OUTLETS.length) return D.OUTLETS;
+    }
+  } catch (e) { /* belum dimuat */ }
+  return APP_OUTLET_FALLBACK;
+}
+function buildOutletScope(rawOutlets) {
+  const outlets = [];
+  rawOutlets.forEach(v => { if (v && outlets.indexOf(v) < 0) outlets.push(v); });
+  const names = [];
+  const addName = n => { if (n && names.indexOf(n) < 0) names.push(n); };
+  const master = outletMasterList();
+  outlets.forEach(raw => {
+    const rk = normOutletKey(raw);
+    const low = String(raw).trim().toLowerCase();
+    const m = master.find(o => o && (normOutletKey(o.id) === rk || normOutletKey(o.code) === rk || normOutletKey(o.name) === rk || String(o.id || '').trim().toLowerCase() === low || String(o.name || '').trim().toLowerCase() === low)) || null;
+    const bi = BI_OUTLETS.find(o => {
+      if (!o) return false;
+      const nk = normOutletKey(o.outlet);
+      const ik = normOutletKey(o.outlet_id);
+      if (ik === rk || nk === rk) return true;
+      if (!m) return false;
+      return nk === normOutletKey(m.name) || nk === normOutletKey(m.id) || nk === normOutletKey(m.code);
+    }) || null;
+    if (bi) addName(bi.outlet);
+    else if (m) addName(m.name);
+  });
+  return { all: false, outlets, names };
+}
+function userAuthSource(user) {
+  if (user && user.auth && typeof user.auth === 'object') return user.auth;
+  if (user && typeof user === 'object') return user;
+  const info = currentAccountInfo();
+  if (!info) return null;
+  return Object.assign({ outlets: info.outlets }, typeof window !== 'undefined' && window.App && window.App.state && window.App.state.auth ? window.App.state.auth : {});
+}
+function scopeOf(user) {
+  if (user != null) {
+    const src = userAuthSource(user);
+    if (!src) return { all: false, outlets: [], names: [] };
+    const raw = String(src.esthinkRole || src.role || '').trim().toLowerCase();
+    const roleLabel = src.roleLabel ? String(src.roleLabel) : esthinkRoleLabel(src.esthinkRole || src.role || '');
+    if (!isKnownRoleLabel(roleLabel)) return { all: false, outlets: [], names: [] };
+    const outs = Array.isArray(src.outlets) ? src.outlets.map(v => String(v).trim()).filter(Boolean) : [];
+    const limited = raw === 'outlet_mgr' || raw === 'outlet_manager' || raw === 'outlet manager' || roleLabel === 'Outlet Manager' || outs.length > 0;
+    return limited ? buildOutletScope(outs) : { all: true };
+  }
+  const info = currentAccountInfo();
+  if (!info) return { all: false, outlets: [], names: [] };
+  if (!isKnownRoleLabel(info.roleLabel)) return { all: false, outlets: [], names: [] };
+  const limited = info.roleRaw === 'outlet_mgr' || info.roleRaw === 'outlet_manager' || info.roleRaw === 'outlet manager' || info.roleLabel === 'Outlet Manager' || info.outlets.length > 0;
+  return limited ? buildOutletScope(info.outlets.slice()) : { all: true };
+}
+exports.scopeOf = scopeOf;
+function outletKeySetOfScope(scope) {
+  const keys = new Set();
+  const add = v => { const k = normOutletKey(v); if (k) keys.add(k); };
+  const rawAll = (scope.outlets || []).concat(scope.names || []);
+  const master = outletMasterList();
+  rawAll.forEach(v => add(v));
+  rawAll.forEach(raw => {
+    const rk = normOutletKey(raw);
+    const low = String(raw).trim().toLowerCase();
+    master.forEach(o => {
+      if (!o) return;
+      if (normOutletKey(o.id) === rk || normOutletKey(o.code) === rk || normOutletKey(o.name) === rk || String(o.id || '').trim().toLowerCase() === low || String(o.name || '').trim().toLowerCase() === low) {
+        add(o.id); add(o.code); add(o.name);
+      }
+    });
+    BI_OUTLETS.forEach(o => {
+      if (!o) return;
+      if (normOutletKey(o.outlet) === rk || normOutletKey(o.outlet_id) === rk || String(o.outlet || '').trim().toLowerCase() === low) {
+        add(o.outlet_id); add(o.outlet);
+      }
+    });
+    if (!master.length) return;
+  });
+  // Cocokkan nama master (mis. Kopi Lumbung — Kemang) ke nama BI (Kopi Lumbung Kemang).
+  keys.forEach(k => {
+    BI_OUTLETS.forEach(o => {
+      if (o && normOutletKey(o.outlet) === k) add(o.outlet_id);
+    });
+  });
+  return keys;
+}
+function builtinTableSiteDim(tid) {
+  if (!builtinTableSiteDim._cache) {
+    const cache = {};
+    try {
+      const addDs = ds => {
+        if (!ds || !Array.isArray(ds.tables)) return;
+        (ds.tables || []).forEach(t => { if (t && !(t in cache)) cache[t] = ds.siteDim || null; });
+      };
+      (seedStudio().datasets || []).forEach(addDs);
+    } catch (e) {}
+    builtinTableSiteDim._cache = cache;
+  }
+  return builtinTableSiteDim._cache[tid] || null;
+}
+function tableSiteInfo(t) {
+  if (!t || typeof t !== 'object') return { mapped: false, orgData: false, siteDim: null, siteColumn: null };
+  const orgData = orgDataOf(t);
+  let siteDim = t.siteDim || null;
+  let siteColumn = t.siteColumn || null;
+  let mapped = t.siteMapped;
+  if (!siteDim && !siteColumn) {
+    siteDim = t.id ? builtinTableSiteDim(t.id) : null;
+    if (!siteDim && Array.isArray(t.columns)) {
+      const names = t.columns.map(c => String(c && c.name || '').trim().toLowerCase());
+      if (names.indexOf('outlet_id') >= 0 || names.indexOf('outlet') >= 0) siteDim = 'outlet';
+      else if (names.indexOf('rs') >= 0) siteDim = 'rs';
+      else if (names.indexOf('plant') >= 0) siteDim = 'plant';
+      else if (names.indexOf('gedung') >= 0) siteDim = 'gedung';
+      else if (names.indexOf('unit_bisnis') >= 0) siteDim = 'unit_bisnis';
+    }
+  }
+  if (mapped === undefined) mapped = true;
+  if (!siteDim && !siteColumn && Array.isArray(t.columns)) {
+    const names = t.columns.map(c => String(c && c.name || '').trim().toLowerCase());
+    if (names.indexOf('outlet_id') >= 0 || names.indexOf('outlet') >= 0) siteDim = 'outlet';
+  }
+  const hasSite = !!(siteDim || siteColumn);
+  return { mapped: !!mapped && hasSite, orgData, siteDim, siteColumn };
+}
+function rowScopeValues(info, row) {
+  const vals = [];
+  const push = v => { if (v != null && String(v).trim() !== '') vals.push(v); };
+  if (info.siteColumn) push(row[info.siteColumn]);
+  if (info.siteDim) {
+    if (info.siteDim === 'outlet') {
+      try { push(dimValue('outlet', row)); } catch (e) {}
+      push(row.outlet_id);
+      push(row.outlet);
+    } else {
+      const dd = DIM_BY_ID[info.siteDim] || BI_DIMS.find(x => x && x.id === info.siteDim);
+      if (dd && dd.from) push(row[dd.from]);
+      push(row[info.siteDim]);
+    }
+  }
+  if (!info.siteDim && !info.siteColumn) { push(row.outlet_id); push(row.outlet); }
+  return vals;
+}
+function rowAllowedByScope(info, row, keys) {
+  if (info.orgData) return true;
+  if (!info.mapped) return false;
+  const vals = rowScopeValues(info, row);
+  for (let i = 0; i < vals.length; i++) if (keys.has(normOutletKey(vals[i]))) return true;
+  // bila nilai outlet_id berupa kode aplikasi (OUT-04), atau baris punya outlet_id BI (O-KMG)
+  const oid = row && row.outlet_id != null ? OUTLET_BY_ID[row.outlet_id] : null;
+  if (oid && keys.has(normOutletKey(oid.outlet))) return true;
+  return false;
+}
+function orgDataOf(ds) {
+  return !!(ds && (ds.orgData === true || String(ds.orgData).toLowerCase() === 'true'));
+}
+exports.orgDataOf = orgDataOf;
+function encScope(v) { return encodeURIComponent(String(v)).replace(/%/g, '-'); }
+function studioScopeKey() {
+  const info = currentAccountInfo();
+  if (!info) return null;
+  return KEY + ':' + encScope(info.tenantPart) + ':' + encScope(info.email) + ':' + encScope(info.roleRaw) + ':' + encScope(info.outlets.join(','));
+}
+function sharedScopeKey() {
+  const info = currentAccountInfo();
+  if (!info) return null;
+  return KEY + ':shared:' + encScope(info.tenantPart);
+}
+function stripDashboardDraft(dash) {
+  if (!dash || typeof dash !== 'object') return dash;
+  const out = Object.assign({}, dash);
+  delete out.draft;
+  return out;
+}
+function dashboardIsPublished(dash) {
+  if (!dash) return false;
+  if (dash.status === 'Draf') return false;
+  if (dash.status === 'Terbit') return true;
+  if (dash.kind === 'template') return true;
+  return false;
+}
+function sharedRoleAllows(dash, info) {
+  const roles = dash && dash.share && Array.isArray(dash.share.roles) ? dash.share.roles : [];
+  if (!roles.length) return false;
+  const mine = String(info.roleLabel || '').trim().toLowerCase();
+  return roles.some(r => String(r || '').trim().toLowerCase() === mine);
+}
+function sharedDashboardVisible(dash, info) {
+  if (!dash || !info) return false;
+  const owner = String(dash.ownerEmail || '').trim().toLowerCase();
+  if (owner && owner === info.email) return true;
+  return sharedRoleAllows(dash, info);
+}
+exports.sharedDashboardVisible = sharedDashboardVisible;
+function dashboardVisibleTo(dash, info) {
+  if (!info || !dash) return true;
+  const owner = String(dash.ownerEmail || '').trim().toLowerCase();
+  if (owner) return sharedDashboardVisible(dash, info);
+  // Template dan dashboard bawaan/legacy tanpa pemilik tetap terlihat seperti sebelumnya.
+  return true;
+}
+const SHARED_DEF_CATS = ['datasets', 'questions', 'measures', 'calcs'];
+let _seedDefIdSets = null;
+function seedDefinitionSets() {
+  if (!_seedDefIdSets) {
+    _seedDefIdSets = {
+      datasets: new Set(['ds-kinerja', ...(((_biDomainData && _biDomainData.DOMAIN_DATASETS) || []).map(d => d && d.id).filter(Boolean))]),
+      questions: new Set(['q-kehadiran-staf']),
+      measures: new Set([...BI_MEASURES_SEED, ...((_biDomainData && _biDomainData.DOMAIN_MEASURES) || [])].map(m => m && m.id).filter(Boolean)),
+      calcs: new Set([...BI_CALCS_SEED, ...((_biDomainData && _biDomainData.DOMAIN_CALCS) || [])].map(c => c && c.id).filter(Boolean))
+    };
+  }
+  return _seedDefIdSets;
+}
+function normalizeSharedStore(raw) {
+  if (Array.isArray(raw)) return { dashboards: raw.slice(), datasets: [], questions: [], measures: [], calcs: [] };
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const out = { dashboards: Array.isArray(o.dashboards) ? o.dashboards.slice() : [] };
+  SHARED_DEF_CATS.forEach(cat => { out[cat] = Array.isArray(o[cat]) ? o[cat].slice() : []; });
+  return out;
+}
+function readSharedStoreData() {
+  const k = sharedScopeKey();
+  if (!k) return normalizeSharedStore({});
+  try { return normalizeSharedStore(JSON.parse(localStorage.getItem(k) || 'null')); } catch {/* abaikan */}
+  return normalizeSharedStore({});
+}
+function writeSharedStoreData(store) {
+  const k = sharedScopeKey();
+  if (!k) return false;
+  try {
+    const j = JSON.stringify(normalizeSharedStore(store));
+    const old = localStorage.getItem(k);
+    if (old === j) return true;
+    localStorage.setItem(k, j);
+    return true;
+  } catch (e) { return false; }
+}
+function readSharedDashboards() { return readSharedStoreData().dashboards; }
+function writeSharedDashboards(list) {
+  const s = readSharedStoreData();
+  s.dashboards = Array.isArray(list) ? list : [];
+  return writeSharedStoreData(s);
+}
+function defsMapFromItems(items) {
+  const m = new Map();
+  (items || []).forEach(it => { if (it && it.id != null) m.set(it.id, it); });
+  return m;
+}
+function isOwnDef(item, mine) {
+  const ow = String((item && item.ownerEmail) || '').trim().toLowerCase();
+  return !ow || ow === mine;
+}
+function mergeSharedDef(item, sd) {
+  const merged = Object.assign({}, item);
+  if (!sd) return merged;
+  const iv = Number(item && item.version) || 1;
+  const sv = Number(sd.version) || 1;
+  if (sv >= iv) {
+    ['status', 'version', 'history', 'reviewedBy', 'certifiedBy'].forEach(k => { if (sd[k] !== undefined) merged[k] = sd[k]; });
+  }
+  if (sv > iv) {
+    ['label', 'methodNote', 'a', 'op', 'b', 'scale', 'fmt', 'desc', 'createdBy'].forEach(k => { if (sd[k] !== undefined) merged[k] = sd[k]; });
+  }
+  return merged;
+}
+function sharedRecordRemainsShared(sd) {
+  if (!sd) return false;
+  const st = String(sd.status || '');
+  if (st === 'Reviewed') return true;
+  if (st === 'Certified') {
+    const hist = Array.isArray(sd.history) ? sd.history : [];
+    return hist.some(e => e && (e.to === 'Reviewed' || e.to === 'Certified'));
+  }
+  return false;
+}
+function makeDefRemaps(state, sharedStore, mine) {
+  const renames = { datasets: {}, questions: {}, measures: {}, calcs: {} };
+  const taken = new Set();
+  SHARED_DEF_CATS.forEach(cat => {
+    ((sharedStore && sharedStore[cat]) || []).forEach(it => { if (it && it.id != null) taken.add(String(it.id)); });
+    if (state && Array.isArray(state[cat])) state[cat].forEach(it => { if (it && it.id != null) taken.add(String(it.id)); });
+    const seeds = seedDefinitionSets()[cat];
+    if (seeds) seeds.forEach(id => taken.add(String(id)));
+  });
+  let any = false;
+  SHARED_DEF_CATS.forEach(cat => {
+    const sharedMap = defsMapFromItems(sharedStore && sharedStore[cat]);
+    const arr = state && Array.isArray(state[cat]) ? state[cat] : [];
+    arr.forEach(item => {
+      if (!item || item.id == null) return;
+      const sd = sharedMap.get(item.id);
+      if (!sd) return;
+      const sOwner = String(sd.ownerEmail || '').trim().toLowerCase();
+      if (!sOwner || sOwner === mine) return;
+      if (!isOwnDef(item, mine)) return;
+      let nid;
+      do { nid = String(item.id) + '-' + uid('r'); } while (taken.has(nid));
+      taken.add(nid);
+      renames[cat][item.id] = nid;
+      any = true;
+    });
+  });
+  return any ? renames : null;
+}
+function applyDefRenames(state, renames) {
+  if (!state || !renames || typeof state !== 'object') return state;
+  const metricMap = Object.assign({}, renames.measures || {}, renames.calcs || {});
+  const dsRen = renames.datasets || {};
+  const qRen = renames.questions || {};
+  const has = (o, k) => k != null && Object.prototype.hasOwnProperty.call(o, k);
+  const tableRen = {};
+  Object.keys(dsRen).forEach(old => { tableRen['mdl_' + old] = 'mdl_' + dsRen[old]; });
+  const dimRen = {};
+  if (Array.isArray(state.datasets)) {
+    state.datasets.forEach(d => {
+      if (!d || !d.id || !has(dsRen, d.id)) return;
+      const newId = dsRen[d.id];
+      const oldPrefix = 'df_' + _slugModelCol(d.id) + '_';
+      const newPrefix = 'df_' + _slugModelCol(newId) + '_';
+      (Array.isArray(d.modelColumns) ? d.modelColumns : []).forEach(c => {
+        if (!c || !c.dimId) return;
+        const did = String(c.dimId);
+        if (did.indexOf(oldPrefix) === 0) dimRen[did] = newPrefix + did.slice(oldPrefix.length);
+      });
+    });
+  }
+  const mapDim = id => has(dimRen, id) ? dimRen[id] : id;
+  const mapMetric = id => has(metricMap, id) ? metricMap[id] : id;
+  const mapTable = t => has(tableRen, t) ? tableRen[t] : t;
+  const mapFilters = f => {
+    if (!f || typeof f !== 'object' || Array.isArray(f)) return f;
+    let changed = false;
+    const nf = {};
+    Object.keys(f).forEach(k => {
+      const nk = mapDim(k);
+      if (nk !== k) changed = true;
+      nf[nk] = f[k];
+    });
+    return changed ? nf : f;
+  };
+  const out = Object.assign({}, state);
+  if (Array.isArray(state.measures)) {
+    out.measures = state.measures.map(m => {
+      if (!m || typeof m !== 'object') return m;
+      const nid = has(renames.measures, m.id) ? renames.measures[m.id] : null;
+      const nt = has(tableRen, m.table) ? tableRen[m.table] : null;
+      if (!nid && !nt) return m;
+      const cp = Object.assign({}, m);
+      if (nid) cp.id = nid;
+      if (nt) cp.table = nt;
+      return cp;
+    });
+  }
+  if (Array.isArray(state.calcs)) {
+    out.calcs = state.calcs.map(c => {
+      if (!c || typeof c !== 'object') return c;
+      const nid = has(renames.calcs, c.id) ? renames.calcs[c.id] : null;
+      const na = has(metricMap, c.a) ? metricMap[c.a] : null;
+      const nb = has(metricMap, c.b) ? metricMap[c.b] : null;
+      if (!nid && !na && !nb) return c;
+      const cp = Object.assign({}, c);
+      if (nid) cp.id = nid;
+      if (na) cp.a = na;
+      if (nb) cp.b = nb;
+      return cp;
+    });
+  }
+  if (Array.isArray(state.questions)) {
+    out.questions = state.questions.map(q => {
+      if (!q || typeof q !== 'object') return q;
+      let cp = null;
+      if (has(qRen, q.id)) cp = Object.assign({}, cp || q, { id: qRen[q.id] });
+      if (Array.isArray(q.measures) && q.measures.some(id => has(metricMap, id))) cp = Object.assign({}, cp || q, { measures: q.measures.map(mapMetric) });
+      if (q.filters && typeof q.filters === 'object') {
+        const nf = mapFilters(q.filters);
+        if (nf !== q.filters) cp = Object.assign({}, cp || q, { filters: nf });
+      }
+      return cp || q;
+    });
+  }
+  if (Array.isArray(state.datasets)) {
+    out.datasets = state.datasets.map(d => {
+      if (!d || typeof d !== 'object') return d;
+      let cp = null;
+      if (has(dsRen, d.id)) cp = Object.assign({}, cp || d, { id: dsRen[d.id] });
+      if (Array.isArray(d.tables) && d.tables.some(t => has(tableRen, t))) cp = Object.assign({}, cp || d, { tables: d.tables.map(mapTable) });
+      if (has(qRen, d.questionId)) cp = Object.assign({}, cp || d, { questionId: qRen[d.questionId] });
+      if (Array.isArray(d.modelColumns)) {
+        let ch = false;
+        const cols = d.modelColumns.map(c => {
+          if (!c || typeof c !== 'object') return c;
+          const nid = c.measureId != null && has(metricMap, c.measureId) ? metricMap[c.measureId] : null;
+          const nd = c.dimId != null && has(dimRen, c.dimId) ? dimRen[c.dimId] : null;
+          if (!nid && !nd) return c;
+          ch = true;
+          const cc = Object.assign({}, c);
+          if (nid) cc.measureId = nid;
+          if (nd) cc.dimId = nd;
+          return cc;
+        });
+        if (ch) cp = Object.assign({}, cp || d, { modelColumns: cols });
+      }
+      if (d.siteDim != null && has(dimRen, d.siteDim)) cp = Object.assign({}, cp || d, { siteDim: dimRen[d.siteDim] });
+      if (Array.isArray(d.columns) && d.columns.some(c => c && c.id != null && has(dimRen, c.id))) {
+        cp = Object.assign({}, cp || d, { columns: d.columns.map(c => (c && c.id != null && has(dimRen, c.id)) ? Object.assign({}, c, { id: dimRen[c.id] }) : c) });
+      }
+      return cp || d;
+    });
+  }
+  if (Array.isArray(state.dashboards)) {
+    const mapVisual = v => {
+      if (!v || typeof v !== 'object') return v;
+      let cp = null;
+      if (Array.isArray(v.axis) && v.axis.some(d => has(dimRen, d))) cp = Object.assign({}, cp || v, { axis: v.axis.map(mapDim) });
+      if (Array.isArray(v.legend) && v.legend.some(d => has(dimRen, d))) cp = Object.assign({}, cp || v, { legend: v.legend.map(mapDim) });
+      if (v.filters && typeof v.filters === 'object') {
+        const nf = mapFilters(v.filters);
+        if (nf !== v.filters) cp = Object.assign({}, cp || v, { filters: nf });
+      }
+      if (Array.isArray(v.values) && v.values.some(id => has(metricMap, id))) cp = Object.assign({}, cp || v, { values: v.values.map(mapMetric) });
+      return cp || v;
+    };
+    const mapDash = obj => {
+      if (!obj || typeof obj !== 'object') return obj;
+      let cp = null;
+      if (has(dsRen, obj.dataset)) cp = Object.assign({}, cp || obj, { dataset: dsRen[obj.dataset] });
+      if (Array.isArray(obj.visuals)) {
+        let ch = false;
+        const nv = obj.visuals.map(v => { const nv2 = mapVisual(v); if (nv2 !== v) ch = true; return nv2; });
+        if (ch) cp = Object.assign({}, cp || obj, { visuals: nv });
+      }
+      if (Array.isArray(obj.slicers) && obj.slicers.some(d => has(dimRen, d))) cp = Object.assign({}, cp || obj, { slicers: obj.slicers.map(mapDim) });
+      if (obj.filters && typeof obj.filters === 'object') {
+        const nf = mapFilters(obj.filters);
+        if (nf !== obj.filters) cp = Object.assign({}, cp || obj, { filters: nf });
+      }
+      return cp || obj;
+    };
+    out.dashboards = state.dashboards.map(d => {
+      if (!d || typeof d !== 'object') return d;
+      let cp = mapDash(d);
+      if (d.draft && typeof d.draft === 'object') {
+        const nd = mapDash(d.draft);
+        if (nd !== d.draft) cp = Object.assign({}, cp || d, { draft: nd });
+      }
+      return cp || d;
+    });
+  }
+  if (Array.isArray(state.pipelineRuns)) {
+    out.pipelineRuns = state.pipelineRuns.map(r => (r && has(dsRen, r.datasetId)) ? Object.assign({}, r, { datasetId: dsRen[r.datasetId] }) : r);
+  }
+  return out;
+}
+function collectSharedDefinitionRefs(dashboards, maps) {
+  const need = { datasets: new Set(), questions: new Set(), measures: new Set(), calcs: new Set() };
+  const addVal = (id, seen) => {
+    if (id == null || id === '') return;
+    const key = String(id);
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (maps.calcs.has(key)) {
+      need.calcs.add(key);
+      const c = maps.calcs.get(key) || {};
+      addVal(c.a, seen);
+      addVal(c.b, seen);
+      return;
+    }
+    if (maps.measures.has(key)) need.measures.add(key);
+  };
+  (dashboards || []).forEach(d => {
+    if (!d) return;
+    const dsId = d.dataset;
+    if (dsId != null && maps.datasets.has(dsId)) {
+      need.datasets.add(dsId);
+      const ds = maps.datasets.get(dsId) || {};
+      const tables = Array.isArray(ds.tables) ? ds.tables : [];
+      if (ds.origin === 'question' && ds.questionId != null && maps.questions.has(ds.questionId)) {
+        need.questions.add(ds.questionId);
+        const q = maps.questions.get(ds.questionId);
+        let qms = [];
+        try { qms = effectiveQuestionFields(q).measures || []; } catch (e) { qms = Array.isArray(q && q.measures) ? q.measures : []; }
+        qms.forEach(id => addVal(id, new Set()));
+      }
+      maps.measures.forEach((m, mid) => { if (m && tables.indexOf(m.table) >= 0) addVal(mid, new Set()); });
+    }
+    (Array.isArray(d.visuals) ? d.visuals : []).forEach(v => {
+      (v && Array.isArray(v.values) ? v.values : []).forEach(id => addVal(id, new Set()));
+    });
+  });
+  return need;
+}
+function computeRevokedModels(state) {
+  const st = state && typeof state === 'object' ? state : {};
+  const visible = new Set();
+  (Array.isArray(st.datasets) ? st.datasets : []).forEach(d => { if (d && d.id != null) visible.add(String(d.id)); });
+  let seedDs = null;
+  try { seedDs = seedDefinitionSets().datasets; } catch (e) { seedDs = null; }
+  const revoked = [];
+  const add = id => {
+    if (id == null || id === '') return;
+    const s = String(id);
+    if (visible.has(s) || (seedDs && seedDs.has(s))) return;
+    if (revoked.indexOf(s) < 0) revoked.push(s);
+  };
+  (Array.isArray(st.dashboards) ? st.dashboards : []).forEach(d => {
+    if (!d || typeof d !== 'object') return;
+    add(d.dataset);
+    if (d.draft && typeof d.draft === 'object') add(d.draft.dataset);
+  });
+  return revoked;
+}
+function modelAccess(state, dsId) {
+  if (!state || typeof state !== 'object' || dsId == null || dsId === '') return 'missing';
+  const id = String(dsId);
+  const ds = Array.isArray(state.datasets) ? state.datasets.find(d => d && String(d.id) === id) : null;
+  if (ds) {
+    if (ds.revoked === true || String(ds.revoked).toLowerCase() === 'true' || ds.access === 'revoked') return 'revoked';
+    return 'ok';
+  }
+  const rv = state.revokedModels;
+  if (Array.isArray(rv) && rv.some(x => String(x) === id)) return 'revoked';
+  if (rv && typeof rv === 'object' && Object.prototype.hasOwnProperty.call(rv, id)) return 'revoked';
+  const referenced = Array.isArray(state.dashboards) && state.dashboards.some(d => d && typeof d === 'object' && (String(d.dataset) === id || (d.draft && typeof d.draft === 'object' && String(d.draft.dataset) === id)));
+  if (referenced) return 'revoked';
+  return 'missing';
+}
+exports.modelAccess = modelAccess;
+function loadStudio() {
+  const info = currentAccountInfo();
+  const k = studioScopeKey();
+  if (!k || !info) return null;
+  let personal = null;
+  try {
+    personal = JSON.parse(localStorage.getItem(k) || 'null');
   } catch {/* abaikan */}
-  return null;
+  const sharedStore = readSharedStoreData();
+  const mine = info.email;
+  const sharedAll = sharedStore.dashboards.map(stripDashboardDraft).filter(d => d && d.id);
+  const sharedVisible = sharedAll.filter(d => sharedDashboardVisible(d, info));
+  const sharedDefMaps = {};
+  SHARED_DEF_CATS.forEach(cat => { sharedDefMaps[cat] = defsMapFromItems(sharedStore[cat]); });
+  const extraReviewed = { datasets: new Set(), questions: new Set(), measures: new Set(), calcs: new Set() };
+  let extraAny = false;
+  ['measures', 'calcs'].forEach(cat => {
+    (sharedStore[cat] || []).forEach(it => {
+      if (it && it.id != null && maySeeReviewedDef(it, info)) {
+        extraReviewed[cat].add(it.id);
+        extraAny = true;
+      }
+    });
+  });
+  if (!personal && !sharedVisible.length && !extraAny) return null;
+  let renames = null;
+  if (personal) {
+    try { renames = makeDefRemaps(personal, sharedStore, mine); } catch (e) { renames = null; }
+  }
+  let personalBase = personal;
+  if (personal && renames) {
+    try { personalBase = applyDefRenames(personal, renames); } catch (e) { personalBase = personal; renames = null; }
+  }
+  const base = personalBase ? Object.assign({}, personalBase) : {};
+  const personalOut = personalBase ? Object.assign({}, personalBase) : null;
+  let personalDirty = !!(personal && renames);
+  const sharedById = new Map(sharedVisible.map(d => [d.id, d]));
+  const personalDashes = Array.isArray(base.dashboards) ? base.dashboards : [];
+  const out = [];
+  const seen = new Set();
+  personalDashes.forEach(pd => {
+    if (!pd || !pd.id) return;
+    const owner = String(pd.ownerEmail || '').trim().toLowerCase();
+    const sd = sharedById.get(pd.id);
+    if (owner && owner !== mine && sd) return;
+    if (sd) {
+      const merged = Object.assign({}, stripDashboardDraft(pd), sd);
+      if (owner === mine || !owner) {
+        if (pd.draft && typeof pd.draft === 'object') merged.draft = pd.draft;
+      } else {
+        delete merged.draft;
+      }
+      out.push(merged);
+    } else {
+      const cp = stripDashboardDraft(pd);
+      if (pd.draft && (owner === mine || !owner)) cp.draft = pd.draft;
+      out.push(cp);
+    }
+    seen.add(pd.id);
+  });
+  sharedVisible.forEach(sd => { if (!seen.has(sd.id)) out.push(stripDashboardDraft(sd)); });
+  base.dashboards = out.filter(d => dashboardVisibleTo(d, info));
+  const visibleRefs = collectSharedDefinitionRefs(sharedVisible, sharedDefMaps);
+  // BR-GL-01: hak objek (salinan/terbit akun lain) tidak boleh melampaui hak data.
+  // Dataset milik akun lain hanya digabung bila dashboard terbit pemilik dataset
+  // itu sendiri yang terlihat oleh peran akun aktif.
+  const allowedVisibleDatasets = new Set();
+  sharedVisible.forEach(d => {
+    if (!d) return;
+    const dOwner = String(d.ownerEmail || '').trim().toLowerCase();
+    collectSharedDefinitionRefs([d], sharedDefMaps).datasets.forEach(id => {
+      const dsDef = sharedDefMaps.datasets.get(id);
+      const dsOwner = String(dsDef && dsDef.ownerEmail || '').trim().toLowerCase();
+      if (!dOwner || !dsOwner || dOwner === dsOwner) allowedVisibleDatasets.add(id);
+    });
+  });
+  visibleRefs.datasets.forEach(id => { if (!allowedVisibleDatasets.has(id)) visibleRefs.datasets.delete(id); });
+  SHARED_DEF_CATS.forEach(cat => {
+    extraReviewed[cat].forEach(id => visibleRefs[cat].add(id));
+  });
+  SHARED_DEF_CATS.forEach(cat => {
+    const personalArr = Array.isArray(base[cat]) ? base[cat] : [];
+    const outDefs = [];
+    const seenIds = new Set();
+    personalArr.forEach(item => {
+      if (!item || item.id == null) { outDefs.push(item); return; }
+      const id = item.id;
+      const sd = sharedDefMaps[cat].get(id) || null;
+      const owner = String(item.ownerEmail || '').trim().toLowerCase();
+      if (owner && owner !== mine) return;
+      if (sd) {
+        const sdOwner = String(sd.ownerEmail || '').trim().toLowerCase();
+        if (sdOwner && sdOwner !== mine) return;
+        const merged = cat === 'datasets' ? Object.assign({}, item, sd) : mergeSharedDef(item, sd);
+        outDefs.push(merged);
+        if (personalOut && Array.isArray(personalOut[cat]) && (merged.status !== item.status || merged.version !== item.version || JSON.stringify(merged.history || []) !== JSON.stringify(item.history || []))) {
+          personalOut[cat] = personalOut[cat].map(x => x && x.id === id ? mergeSharedDef(x, sd) : x);
+          personalDirty = true;
+        }
+      } else {
+        outDefs.push(Object.assign({}, item));
+      }
+      seenIds.add(id);
+    });
+    visibleRefs[cat].forEach(id => {
+      if (seenIds.has(id)) return;
+      const sd = sharedDefMaps[cat].get(id);
+      if (!sd) return;
+      outDefs.push(Object.assign({}, sd));
+      seenIds.add(id);
+    });
+    base[cat] = outDefs;
+  });
+  if (personalDirty && personalOut) {
+    try { localStorage.setItem(k, JSON.stringify(personalOut)); } catch (e) {}
+  }
+  base.revokedModels = computeRevokedModels(base);
+  return markModelMeasuresDraft(base);
 }
 function saveStudio(state) {
+  const info = currentAccountInfo();
   const k = studioScopeKey();
-  if (!k) return;
+  if (!k || !info) return false;
+  const sharedKey = sharedScopeKey();
+  const sharedStore = readSharedStoreData();
+  const mine = info.email;
+  let srcState = state && typeof state === 'object' ? state : {};
+  if (Object.prototype.hasOwnProperty.call(srcState, 'ok')) {
+    if (srcState.ok === false) return false;
+    srcState = Object.assign({}, srcState);
+    delete srcState.ok;
+  }
   try {
-    const clean = Object.assign({}, state);
-    if (Array.isArray(clean.datasets)) clean.datasets = clean.datasets.map(d => { if (d && typeof d === 'object' && 'sourceFile' in d) { const c = Object.assign({}, d); delete c.sourceFile; return c; } return d; });
-    localStorage.setItem(k, JSON.stringify(clean));
-  } catch {/* abaikan */}
+    const ren = makeDefRemaps(srcState, sharedStore, mine);
+    if (ren) srcState = applyDefRenames(srcState, ren);
+  } catch (e) {}
+  const sharedMap = new Map((sharedStore.dashboards || []).filter(d => d && d.id).map(d => [d.id, stripDashboardDraft(d)]));
+  const sharedIdsBefore = new Set(sharedMap.keys());
+  const personalDashes = [];
+  const ownPublishedIds = new Set();
+  const stateDashes = Array.isArray(srcState.dashboards) ? srcState.dashboards : [];
+  stateDashes.forEach(d => {
+    if (!d || !d.id) return;
+    const owner = String(d.ownerEmail || '').trim().toLowerCase();
+    if (owner && owner !== mine) {
+      if (sharedIdsBefore.has(d.id)) return; // dashboard bersama akun lain: jangan disimpan di state pribadi ini
+      return;
+    }
+    const copy = Object.assign({}, d);
+    const published = dashboardIsPublished(copy);
+    if (published && !copy.ownerEmail && copy.status === 'Terbit') copy.ownerEmail = mine;
+    if (published && String(copy.ownerEmail || '').trim().toLowerCase() === mine) {
+      ownPublishedIds.add(copy.id);
+      const rec = stripDashboardDraft(copy);
+      rec.ownerEmail = mine;
+      sharedMap.set(copy.id, rec);
+    }
+    personalDashes.push(copy);
+  });
+  for (const [id, rec] of Array.from(sharedMap.entries())) {
+    if (String(rec.ownerEmail || '').trim().toLowerCase() === mine && !ownPublishedIds.has(id)) sharedMap.delete(id);
+  }
+  const seedSets = seedDefinitionSets();
+  const existingDefMaps = {};
+  const otherOwnedSets = {};
+  SHARED_DEF_CATS.forEach(cat => {
+    const map = new Map();
+    const other = new Set();
+    (sharedStore[cat] || []).forEach(it => {
+      if (!it || it.id == null) return;
+      map.set(it.id, Object.assign({}, it));
+      const ow = String(it.ownerEmail || '').trim().toLowerCase();
+      if (ow && ow !== mine) other.add(it.id);
+    });
+    existingDefMaps[cat] = map;
+    otherOwnedSets[cat] = other;
+  });
+  const personalDefs = {};
+  const candidateMaps = {};
+  SHARED_DEF_CATS.forEach(cat => {
+    const arr = Array.isArray(srcState[cat]) ? srcState[cat] : [];
+    const pArr = [];
+    const cand = new Map();
+    existingDefMaps[cat].forEach((it, id) => cand.set(id, it));
+    arr.forEach(item => {
+      if (!item || item.id == null) { pArr.push(item); return; }
+      const id = item.id;
+      const ow = String(item.ownerEmail || '').trim().toLowerCase();
+      if (otherOwnedSets[cat].has(id) || (ow && ow !== mine)) return;
+      const cp = Object.assign({}, item);
+      pArr.push(cp);
+      cand.set(id, cp);
+    });
+    personalDefs[cat] = pArr;
+    candidateMaps[cat] = cand;
+  });
+  const allSharedDashes = Array.from(sharedMap.values());
+  const required = collectSharedDefinitionRefs(allSharedDashes, candidateMaps);
+  ['measures', 'calcs'].forEach(cat => {
+    (personalDefs[cat] || []).forEach(it => {
+      if (it && it.id != null && String(it.status || '') === 'Reviewed') required[cat].add(it.id);
+    });
+  });
+  SHARED_DEF_CATS.forEach(cat => {
+    const personalIds = new Set((personalDefs[cat] || []).map(it => it && it.id).filter(id => id != null));
+    existingDefMaps[cat].forEach((it, id) => {
+      const ow = String(it.ownerEmail || '').trim().toLowerCase();
+      if (ow && ow !== mine) required[cat].add(id);
+      else if (sharedRecordRemainsShared(it) && personalIds.has(id)) required[cat].add(id);
+    });
+  });
+  const nextSharedDefs = {};
+  SHARED_DEF_CATS.forEach(cat => {
+    const out = [];
+    required[cat].forEach(id => {
+      if (id == null || (seedSets[cat] && seedSets[cat].has(id))) return;
+      const existing = existingDefMaps[cat].get(id) || null;
+      const existingOwner = existing ? String(existing.ownerEmail || '').trim().toLowerCase() : '';
+      const fromCand = candidateMaps[cat].get(id);
+      let rec = null;
+      if (existingOwner && existingOwner !== mine) {
+        rec = Object.assign({}, existing);
+      } else if (fromCand) {
+        const mergedCand = mergeSharedDef(fromCand, existing);
+        if (cat === 'datasets' && existing && !Array.isArray(mergedCand.modelRows) && Array.isArray(existing.modelRows)) mergedCand.modelRows = existing.modelRows;
+        rec = Object.assign({}, mergedCand);
+        rec.ownerEmail = mine;
+        const pArr = personalDefs[cat];
+        for (let i = 0; i < pArr.length; i++) {
+          if (pArr[i] && pArr[i].id === id) pArr[i] = Object.assign({}, mergedCand, { ownerEmail: mine });
+        }
+      } else if (existing) {
+        rec = Object.assign({}, existing);
+      }
+      if (rec) out.push(rec);
+    });
+    nextSharedDefs[cat] = out;
+  });
+  const sharedDatasetIds = new Set((nextSharedDefs.datasets || []).map(d => d && d.id).filter(id => id != null));
+  if (Array.isArray(personalDefs.datasets)) {
+    personalDefs.datasets = personalDefs.datasets.map(d => {
+      if (d && d.id != null && sharedDatasetIds.has(d.id) && Array.isArray(d.modelRows)) {
+        const c = Object.assign({}, d);
+        delete c.modelRows;
+        return c;
+      }
+      return d;
+    });
+  }
+  const cleanPersonal = Object.assign({}, srcState, { dashboards: personalDashes });
+  SHARED_DEF_CATS.forEach(cat => { cleanPersonal[cat] = personalDefs[cat]; });
+  if (Array.isArray(cleanPersonal.datasets)) cleanPersonal.datasets = cleanPersonal.datasets.map(d => { if (d && typeof d === 'object' && 'sourceFile' in d) { const c = Object.assign({}, d); delete c.sourceFile; return c; } return d; });
+  const nextStore = {
+    dashboards: Array.from(sharedMap.values()),
+    datasets: nextSharedDefs.datasets,
+    questions: nextSharedDefs.questions,
+    measures: nextSharedDefs.measures,
+    calcs: nextSharedDefs.calcs
+  };
+  let ok = true;
+  let prevPersonal = null;
+  let didWritePersonal = false;
+  try {
+    prevPersonal = localStorage.getItem(k);
+    const jp = JSON.stringify(cleanPersonal);
+    if (prevPersonal !== jp) { localStorage.setItem(k, jp); didWritePersonal = true; }
+  } catch (e) { ok = false; }
+  if (ok && sharedKey) {
+    try {
+      const j = JSON.stringify(nextStore);
+      const old = localStorage.getItem(sharedKey);
+      const hasContent = nextStore.dashboards.length || nextStore.datasets.length || nextStore.questions.length || nextStore.measures.length || nextStore.calcs.length;
+      if ((hasContent || old != null) && old !== j) {
+        if (writeSharedStoreData(nextStore) === false) ok = false;
+      }
+    } catch (e) { ok = false; }
+  }
+  if (!ok && didWritePersonal) {
+    try {
+      if (prevPersonal == null) localStorage.removeItem(k);
+      else localStorage.setItem(k, prevPersonal);
+    } catch (e) {}
+  }
+  return ok;
 }
+
+// ── Kontrak bersama Studio (pemakai, status, draf, lineage) ──────────────────
+function dashContent(dash) {
+  if (!dash || typeof dash !== 'object') return {};
+  const out = Object.assign({}, dash);
+  delete out.draft;
+  return out;
+}
+function clonePlain(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
+function editable(dash) {
+  if (!dash || typeof dash !== 'object') return {};
+  const base = dash.draft && typeof dash.draft === 'object' ? dash.draft : dashContent(dash);
+  return clonePlain(base);
+}
+function saveDraft(dash, isi) {
+  const next = Object.assign({}, dash || {});
+  const content = isi && typeof isi === 'object' ? clonePlain(isi) : {};
+  if (dashboardIsPublished(dash)) {
+    delete content.draft;
+    next.draft = content;
+    return next;
+  }
+  const merged = Object.assign({}, next, content);
+  delete merged.draft;
+  merged.status = 'Draf';
+  if (dash && dash.id) merged.id = dash.id;
+  return merged;
+}
+function publishDraft(dash, isi) {
+  const content = isi && typeof isi === 'object' ? clonePlain(isi) : {};
+  const next = Object.assign({}, dashContent(dash), content);
+  delete next.draft;
+  if (dash && dash.id) next.id = dash.id;
+  if (!next.ownerEmail && dash && dash.ownerEmail) next.ownerEmail = dash.ownerEmail;
+  next.status = 'Terbit';
+  if (content.pinned === undefined && dash && dash.pinned !== undefined) next.pinned = dash.pinned;
+  return next;
+}
+exports.editable = editable;
+exports.saveDraft = saveDraft;
+exports.publishDraft = publishDraft;
+
+function measureDefById(state, id) {
+  const st = state || {};
+  const m = (st.measures || []).find(x => x && x.id === id) || null;
+  if (m) return { def: m, kind: 'measure' };
+  const c = (st.calcs || []).find(x => x && x.id === id) || null;
+  if (c) return { def: c, kind: 'metric' };
+  return null;
+}
+function measureStatus(state, measureId) {
+  const hit = measureDefById(state, measureId);
+  if (!hit) return 'missing';
+  return hit.def.status || 'Certified';
+}
+exports.measureStatus = measureStatus;
+
+function calcDependents(state, id) {
+  const calcs = (state && state.calcs) || [];
+  const out = new Set();
+  const visit = target => {
+    calcs.forEach(c => {
+      if (!c || !c.id || c.id === id) return;
+      if ((c.a === target || c.b === target) && !out.has(c.id)) {
+        out.add(c.id);
+        visit(c.id);
+      }
+    });
+  };
+  visit(id);
+  return out;
+}
+function usersOf(state, kind, id) {
+  const st = state || {};
+  const out = [];
+  const seen = new Set();
+  const add = (k, uid, name) => {
+    if (uid == null) return;
+    const key = k + ':' + String(uid);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ kind: k, id: uid, name: String(name == null || name === '' ? uid : name) });
+  };
+  const k = String(kind || '').trim().toLowerCase();
+  if (k === 'measure' || k === 'metric' || k === 'calc') {
+    const closure = new Set([id]);
+    const deps = calcDependents(st, id);
+    deps.forEach(cid => closure.add(cid));
+    deps.forEach(cid => {
+      const c = (st.calcs || []).find(x => x && x.id === cid);
+      if (c) add('metric', c.id, c.label || c.id);
+    });
+    (st.dashboards || []).forEach(d => {
+      if (!d) return;
+      const visuals = [].concat(d.visuals || [], (d.draft && d.draft.visuals) || []);
+      const uses = visuals.some(v => v && Array.isArray(v.values) && v.values.some(vid => closure.has(vid)));
+      if (uses) add('dashboard', d.id, d.name || d.id);
+    });
+    (st.questions || []).forEach(q => {
+      if (!q) return;
+      try {
+        const fields = effectiveQuestionFields(q);
+        if ((fields.measures || []).some(mid => closure.has(mid))) add('question', q.id, q.name || q.id);
+      } catch (e) {}
+    });
+    const baseHit = measureDefById(st, id);
+    const baseMeasure = baseHit && baseHit.kind === 'measure' ? baseHit.def : null;
+    (st.datasets || []).forEach(ds => {
+      if (!ds || !Array.isArray(ds.tables)) return;
+      let uses = false;
+      if (baseMeasure && baseMeasure.table && ds.tables.indexOf(baseMeasure.table) >= 0) uses = true;
+      if (uses) add('model', ds.id, ds.name || ds.id);
+    });
+  } else if (k === 'model') {
+    (st.dashboards || []).forEach(d => {
+      if (!d) return;
+      const uses = d.dataset === id || (d.draft && d.draft.dataset === id);
+      if (uses) add('dashboard', d.id, d.name || d.id);
+    });
+  } else if (k === 'question') {
+    (st.datasets || []).forEach(ds => {
+      if (ds && (ds.questionId === id || (ds.origin === 'question' && ds.questionId === id))) add('model', ds.id, ds.name || ds.id);
+    });
+  }
+  return out;
+}
+exports.usersOf = usersOf;
+
+function draftMeasuresOf(state, dash) {
+  const st = state || {};
+  const out = [];
+  const outSeen = new Set();
+  const visited = new Set();
+  const defOf = id => {
+    const m = (st.measures || []).find(x => x && x.id === id);
+    if (m) return { def: m, isCalc: false };
+    const c = (st.calcs || []).find(x => x && x.id === id);
+    if (c) return { def: c, isCalc: true };
+    return null;
+  };
+  const collect = id => {
+    if (id == null || visited.has(id)) return;
+    visited.add(id);
+    const hit = defOf(id);
+    if (!hit) return;
+    if (String(hit.def.status || 'Certified') === 'Draft' && !outSeen.has(id)) {
+      outSeen.add(id);
+      out.push({ id: hit.def.id, name: hit.def.label || hit.def.id });
+    }
+    if (hit.isCalc && (hit.def.a != null || hit.def.b != null)) {
+      collect(hit.def.a);
+      collect(hit.def.b);
+    }
+  };
+  ((dash && dash.visuals) || []).forEach(v => {
+    if (v && Array.isArray(v.values)) v.values.forEach(collect);
+  });
+  return out;
+}
+exports.draftMeasuresOf = draftMeasuresOf;
+
+function uncertifiedOf(state, dash) {
+  const st = state || {};
+  const out = [];
+  const outSeen = new Set();
+  const visited = new Set();
+  const collect = id => {
+    if (id == null || visited.has(id)) return;
+    visited.add(id);
+    const hit = measureDefById(st, id);
+    if (!hit) {
+      if (!outSeen.has(id)) {
+        outSeen.add(id);
+        out.push({ id: id, name: String(id), status: 'missing' });
+      }
+      return;
+    }
+    const def = hit.def;
+    const status = String(def.status || 'Certified');
+    if (status !== 'Certified' && !outSeen.has(id)) {
+      outSeen.add(id);
+      out.push({ id: def.id, name: def.label || def.id, status: status });
+    }
+    if (hit.kind === 'metric' && (def.a != null || def.b != null)) {
+      collect(def.a);
+      collect(def.b);
+    }
+  };
+  ((dash && dash.visuals) || []).forEach(v => {
+    if (v && Array.isArray(v.values)) v.values.forEach(collect);
+  });
+  return out;
+}
+exports.uncertifiedOf = uncertifiedOf;
+
+function tablesUsedByDash(st, dash, ds) {
+  const out = new Set();
+  const mMap = new Map();
+  (st.measures || []).forEach(m => { if (m && m.id != null) mMap.set(m.id, m); });
+  const cMap = new Map();
+  (st.calcs || []).forEach(c => { if (c && c.id != null) cMap.set(c.id, c); });
+  const walk = (id, seen) => {
+    if (id == null || seen.has(id)) return;
+    seen.add(id);
+    if (cMap.has(id)) {
+      const c = cMap.get(id);
+      walk(c.a, seen);
+      walk(c.b, seen);
+      return;
+    }
+    const m = mMap.get(id);
+    if (m && m.table) out.add(m.table);
+  };
+  (Array.isArray(dash && dash.visuals) ? dash.visuals : []).forEach(v => {
+    (v && Array.isArray(v.values) ? v.values : []).forEach(id => walk(id, new Set()));
+  });
+  if (!out.size && ds && Array.isArray(ds.tables)) ds.tables.forEach(t => out.add(t));
+  return Array.from(out);
+}
+function failingSources(state, dash) {
+  const st = state || {};
+  if (!dash) return [];
+  const dashDsId = dash.dataset;
+  const ds = (st.datasets || []).find(d => d && d.id === dashDsId)
+    || (dash.draft && (st.datasets || []).find(d => d && d.id === dash.draft.dataset)) || null;
+  if (!ds) return [];
+  const overall = freshness(ds, st);
+  const candidates = [];
+  const pushSrc = sid => {
+    if (sid == null) return;
+    const s = (st.sources || []).find(x => x && x.id === sid);
+    if (s && candidates.indexOf(s) < 0) candidates.push(s);
+  };
+  if (ds.sourceId) pushSrc(ds.sourceId);
+  tablesUsedByDash(st, dash, ds).forEach(tid => {
+    const table = BI_TABLES[tid];
+    if (table && table.source) pushSrc(table.source);
+  });
+  const out = [];
+  const seen = new Set();
+  candidates.forEach(s => {
+    if (seen.has(s.id)) return;
+    seen.add(s.id);
+    const probe = Object.assign({}, ds, { sourceId: s.id });
+    let fr = null;
+    try { fr = freshness(probe, st); } catch (e) { fr = null; }
+    if (fr && fr.kind === 'failed') {
+      out.push({ id: s.id, name: s.name || s.id, reason: fr.text || (overall && overall.text) || '' });
+    }
+  });
+  if (!out.length && !candidates.length && overall && overall.kind === 'failed') {
+    const fallbackId = ds.sourceId || (candidates[0] && candidates[0].id) || ds.id;
+    const src = candidates.find(s => s.id === ds.sourceId) || candidates[0] || null;
+    out.push({ id: fallbackId, name: (src && (src.name || src.id)) || ds.name || fallbackId, reason: overall.text || '' });
+  }
+  return out;
+}
+exports.failingSources = failingSources;
+
+function lineageNodeId(kind, id, parentId) {
+  const k = String(kind || '').trim().toLowerCase();
+  const idS = id == null ? '' : String(id);
+  if (k === 'widget' || k === 'visual') return 'w:' + (parentId == null ? '' : String(parentId)) + ':' + idS;
+  if (k === 'source' || k === 'sumber') return 's:' + idS;
+  if (k === 'table' || k === 'tabel') return 't:' + idS;
+  if (k === 'dataset' || k === 'model') return 'd:' + idS;
+  if (k === 'metric' || k === 'measure' || k === 'metrik' || k === 'calc') return 'm:' + idS;
+  if (k === 'question') return 'q:' + idS;
+  if (k === 'pipeline') return 'p:' + idS;
+  return idS;
+}
+exports.lineageNodeId = lineageNodeId;
+
+let _seedDashIdSet = null;
+function seedDashboardIdSet() {
+  if (!_seedDashIdSet) {
+    _seedDashIdSet = new Set();
+    try {
+      (seedDashboards() || []).forEach(d => { if (d && d.id) _seedDashIdSet.add(d.id); });
+      ((_biDomainData && _biDomainData.domainDashboards) ? _biDomainData.domainDashboards() : []).forEach(d => { if (d && d.id) _seedDashIdSet.add(d.id); });
+    } catch (e) {}
+  }
+  return _seedDashIdSet;
+}
+function canEditDashboard(dash) {
+  if (!dash || typeof dash !== 'object') return false;
+  if (dash.kind === 'template' || dash.owner === 'Estrada (template)') return false;
+  const info = currentAccountInfo();
+  if (!info) return false;
+  const owner = String(dash.ownerEmail || '').trim().toLowerCase();
+  if (owner) return owner === info.email;
+  if (dash.id && seedDashboardIdSet().has(dash.id)) return false;
+  return dash.status === 'Draf' || dash.kind === 'custom' || !dash.kind;
+}
+exports.canEditDashboard = canEditDashboard;
+function roleProfileOf(user) {
+  let src = user;
+  if (src && src.auth) src = src.auth;
+  let raw = '', label = '', outlets = [];
+  if (src && typeof src === 'object' && (src.esthinkRole !== undefined || src.role !== undefined || src.roleLabel !== undefined || src.outlets !== undefined)) {
+    raw = String(src.esthinkRole || src.role || '').trim().toLowerCase();
+    if (src.roleLabel) label = String(src.roleLabel);
+    else if (raw) label = esthinkRoleLabel(src.esthinkRole || src.role || '');
+    outlets = Array.isArray(src.outlets) ? src.outlets.map(v => String(v).trim()).filter(Boolean) : [];
+  } else if (user == null) {
+    const info = currentAccountInfo();
+    if (!info) return { raw: '', label: '', outlets: [], limited: false, missing: true, known: false };
+    raw = info.roleRaw; label = info.roleLabel; outlets = info.outlets.slice();
+  } else {
+    return { raw: '', label: '', outlets: [], limited: false, missing: true, known: false };
+  }
+  const known = isKnownRoleLabel(label);
+  const limited = raw === 'outlet_mgr' || raw === 'outlet_manager' || raw === 'outlet manager' || label === 'Outlet Manager' || outlets.length > 0;
+  return { raw, label, outlets, limited, missing: false, known };
+}
+function roleHasToken(p, tokens) {
+  const s = (String(p.raw || '') + ' ' + String(p.label || '')).toLowerCase();
+  return tokens.some(t => s.indexOf(t) >= 0);
+}
+function can(userOrAction, maybeAction) {
+  let action = '', user = null;
+  if (typeof userOrAction === 'string' && maybeAction == null) { action = userOrAction; user = null; }
+  else if (typeof maybeAction === 'string') { action = maybeAction; user = userOrAction; }
+  else if (typeof userOrAction === 'string') { action = userOrAction; user = null; }
+  else return false;
+  const p = roleProfileOf(user);
+  if (p.missing || !p.known) return false;
+  const special = roleHasToken(p, ['analyst', 'analis', 'implementer', 'metric_owner', 'metric owner', 'auditor', 'dpo']);
+  const orgAdmin = p.label === 'Organization Admin' && !special;
+  const itViewer = p.label === 'IT Viewer';
+  const auditor = roleHasToken(p, ['auditor', 'dpo']) && !orgAdmin;
+  const canPrep = orgAdmin || roleHasToken(p, ['analyst', 'analis', 'implementer']);
+  const canPipeline = canPrep || itViewer;
+  const canMetricCreate = orgAdmin || roleHasToken(p, ['analyst', 'analis', 'metric_owner', 'metric owner', 'implementer']);
+  const canMetricCertify = orgAdmin || roleHasToken(p, ['metric_owner', 'metric owner']);
+  const canQCreate = canPrep && !p.limited;
+  const canSql = roleHasToken(p, ['analyst', 'analis']) && !p.limited;
+  const canDash = !itViewer && !auditor;
+  const canLineageView = !!p.known;
+  const canLineageExport = orgAdmin || roleHasToken(p, ['auditor', 'dpo']);
+  switch (String(action || '').trim()) {
+    case 'prep.view': return canPrep;
+    case 'prep.edit': return canPrep;
+    case 'pipeline.view': return canPipeline;
+    case 'metric.create': return canMetricCreate;
+    case 'metric.certify': return canMetricCertify;
+    case 'model.edit': return canPrep;
+    case 'question.create': return canQCreate;
+    case 'question.sql': return canSql;
+    case 'source.edit': return canPrep;
+    case 'dashboard.create': return canDash;
+    case 'explore.use': return canDash;
+    case 'lineage.view': return canLineageView;
+    case 'lineage.export': return canLineageExport;
+    default: return false;
+  }
+}
+exports.can = can;
+function canCertify(state, metric) {
+  const info = currentAccountInfo();
+  if (!info) return { ok: false, reason: 'Tidak ada akun aktif.' };
+  let m = metric && typeof metric === 'object' ? metric : null;
+  if (m && m.id != null && m.createdBy == null && state) {
+    const hit = measureDefById(state, m.id);
+    if (hit) m = Object.assign({}, hit.def, m);
+  }
+  if (!m) {
+    const hit = measureDefById(state || {}, metric);
+    m = hit ? hit.def : null;
+  }
+  if (!m) return { ok: false, reason: 'Metrik tidak ditemukan.' };
+  if (!can('metric.certify')) return { ok: false, reason: 'Hanya Organization Admin atau Metric Owner yang dapat mensertifikasi metrik.' };
+  const creator = String(m.createdBy || '').trim().toLowerCase();
+  if (creator && creator === info.email) return { ok: false, reason: 'Pembuat metrik tidak dapat mensertifikasi metriknya sendiri.' };
+  return { ok: true, reason: '' };
+}
+exports.canCertify = canCertify;
+function guardPage(el, aksi) {
+  if (can(aksi)) return true;
+  try {
+    if (typeof window !== 'undefined' && window.__biStudio && typeof window.__biStudio.guardPage === 'function') {
+      return window.__biStudio.guardPage(el, aksi, { can: can });
+    }
+  } catch (e) {}
+  try {
+    if (el) el.innerHTML = '<div data-bi-no-access="1" style="padding:24px;font-size:13px">Tidak ada akses ke halaman ini. <a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>Ke Dashboard</a></div>';
+  } catch (e) {}
+  return false;
+}
+exports.guardPage = guardPage;
+function maySeeReviewedDef(it, info) {
+  if (!it || !info) return false;
+  const status = String(it.status || '');
+  if (status === 'Reviewed') return canCertify(null, it).ok;
+  if (status === 'Certified') {
+    const hist = Array.isArray(it.history) ? it.history : [];
+    if (!hist.some(e => e && (e.to === 'Reviewed' || e.to === 'Certified'))) return false;
+    return canCertify(null, it).ok;
+  }
+  return false;
+}
+function metricStatusResult(stateObj, ok, reason) {
+  const out = Object.assign({}, stateObj && typeof stateObj === 'object' ? stateObj : {});
+  try { Object.defineProperty(out, 'ok', { value: !!ok, enumerable: true, configurable: true, writable: true }); } catch (e) { out.ok = !!ok; }
+  if (reason != null && reason !== '') {
+    try { Object.defineProperty(out, 'reason', { value: String(reason), enumerable: false, configurable: true }); } catch (e) {}
+  }
+  try { Object.defineProperty(out, 'state', { value: out, enumerable: false, configurable: true }); } catch (e) {}
+  return out;
+}
+function setMetricStatus(state, metricId, status, entry) {
+  const st = state || {};
+  const info = currentAccountInfo();
+  if (!info) return metricStatusResult(st, false, 'Tidak ada akun aktif.');
+  const hit = measureDefById(st, metricId);
+  if (!hit) return metricStatusResult(st, false, 'Metrik tidak ditemukan.');
+  const def = hit.def;
+  const cat = hit.kind === 'measure' ? 'measures' : 'calcs';
+  const shared = readSharedStoreData();
+  const existing = (shared[cat] || []).find(x => x && x.id === metricId) || null;
+  let permDef = def;
+  if (!permDef.createdBy && existing && existing.createdBy) permDef = Object.assign({}, permDef, { createdBy: existing.createdBy });
+  const creator = String(permDef.createdBy || '').trim().toLowerCase();
+  const ownerEmail = String(permDef.ownerEmail || (existing && existing.ownerEmail) || '').trim().toLowerCase();
+  const isOwner = (creator && creator === info.email) || (ownerEmail && ownerEmail === info.email);
+  if (status === 'Certified') {
+    const chk = canCertify(st, permDef);
+    if (!chk.ok) return metricStatusResult(st, false, chk.reason);
+  } else if (!isOwner) {
+    const chk = canCertify(st, permDef);
+    if (!chk.ok) return metricStatusResult(st, false, chk.reason || 'Anda tidak berhak mengubah status metrik ini.');
+  }
+  const defVersion = Number(def.version) || 1;
+  const sharedVersion = existing ? (Number(existing.version) || 1) : 0;
+  const nextVersion = Math.max(defVersion, sharedVersion) + 1;
+  const baseHistory = (existing && sharedVersion > defVersion && Array.isArray(existing.history))
+    ? existing.history
+    : (Array.isArray(def.history) ? def.history : []);
+  let histEntry = null;
+  if (entry && typeof entry === 'object') {
+    histEntry = Object.assign({}, entry);
+    if (histEntry.by && histEntry.by !== info.email && !histEntry.byLabel) histEntry.byLabel = histEntry.by;
+    histEntry.by = info.email;
+    histEntry.byEmail = info.email;
+    if (!histEntry.byRole) histEntry.byRole = info.roleLabel;
+  }
+  const nextHistory = histEntry ? baseHistory.concat([histEntry]) : baseHistory.slice();
+  const nextDef = Object.assign({}, def, { status: status, version: nextVersion, history: nextHistory });
+  let sharedOk = true;
+  if (existing) {
+    const updated = Object.assign({}, existing, { status: status, version: nextVersion, history: nextHistory });
+    shared[cat] = shared[cat].map(x => x && x.id === metricId ? updated : x);
+    sharedOk = writeSharedStoreData(shared) !== false;
+  } else if (status && status !== 'Draft') {
+    const rec = Object.assign({}, nextDef, { ownerEmail: nextDef.ownerEmail || def.createdBy || info.email });
+    shared[cat] = (shared[cat] || []).concat([rec]);
+    sharedOk = writeSharedStoreData(shared) !== false;
+  }
+  if (!sharedOk) return metricStatusResult(st, false, 'Penyimpanan penuh atau tidak tersedia — status metrik tidak tersimpan.');
+  const out = Object.assign({}, st);
+  out[cat] = (st[cat] || []).map(x => x && x.id === metricId ? nextDef : x);
+  return metricStatusResult(out, true);
+}
+exports.setMetricStatus = setMetricStatus;
+
+exports.loadStudioShared = readSharedDashboards;
+exports.saveStudioShared = writeSharedDashboards;
+function reconcileSharedDefinitions(state) {
+  const info = currentAccountInfo();
+  if (!info || !state) return state;
+  const store = readSharedStoreData();
+  const mine = info.email;
+  let cur = state;
+  try {
+    const renames = makeDefRemaps(state, store, mine);
+    if (renames) cur = applyDefRenames(state, renames);
+  } catch (e) {}
+  const out = Object.assign({}, cur);
+  SHARED_DEF_CATS.forEach(cat => {
+    const arr = Array.isArray(cur[cat]) ? cur[cat] : [];
+    const map = defsMapFromItems(store[cat]);
+    let changed = false;
+    const next = arr.map(item => {
+      if (!item || item.id == null) return item;
+      const sd = map.get(item.id);
+      if (!sd) return item;
+      const sOwner = String(sd.ownerEmail || '').trim().toLowerCase();
+      const iOwner = String(item.ownerEmail || '').trim().toLowerCase();
+      if (sOwner && sOwner !== mine) {
+        if (iOwner && iOwner !== mine) {
+          changed = true;
+          return Object.assign({}, sd);
+        }
+        return item;
+      }
+      if (!sOwner || sOwner === mine) {
+        const merged = mergeSharedDef(item, sd);
+        if (merged.status !== item.status || merged.version !== item.version || JSON.stringify(merged.history || []) !== JSON.stringify(item.history || []) || merged.label !== item.label || merged.methodNote !== item.methodNote) {
+          changed = true;
+          return merged;
+        }
+      }
+      return item;
+    });
+    out[cat] = changed ? next : arr;
+  });
+  return out;
+}
+exports.reconcileSharedDefinitions = reconcileSharedDefinitions;
 
 // ── Utilitas format ───────────────────────────────────────────────────────────
 const nf = new Intl.NumberFormat('id-ID');
@@ -611,8 +1957,10 @@ function dimValue(dimId, row) {
       return o.region;
     case 'format':
       return o.format;
-    default:
-      return row[dimId];
+    default: {
+      const dd = BI_DIMS.find(x => x.id === dimId);
+      return row[dd && dd.from ? dd.from : dimId];
+    }
   }
 }
 function dimLabel(dimId, v) {
@@ -652,14 +2000,35 @@ function runQuery({
   measures.forEach(need);
   const groups = new Map();
   const notes = new Set();
+  const scope = scopeOf();
+  const limited = !!(scope && scope.all === false);
+  const scopeKeys = limited ? outletKeySetOfScope(scope) : null;
+  const tableInfoCache = new Map();
+  const infoForTable = t => {
+    if (!t) return null;
+    if (!tableInfoCache.has(t)) tableInfoCache.set(t, tableSiteInfo(t));
+    return tableInfoCache.get(t);
+  };
+  if (limited) {
+    for (const mid of base) {
+      const m = mById[mid];
+      const t = m ? BI_TABLES[m.table] : null;
+      if (!t) continue;
+      const info = infoForTable(t);
+      if (!info || (!info.orgData && !info.mapped)) return { rows: [], notes: [], denied: true };
+    }
+  }
   const fm = from?.slice(0, 7),
     tm = to?.slice(0, 7);
   for (const mid of base) {
     const m = mById[mid];
     const t = BI_TABLES[m.table];
+    if (!t) return { rows: [], notes: [], denied: true };
+    const info = limited ? infoForTable(t) : null;
     const usable = dims.filter(d => BI_DIMS.find(x => x.id === d)?.tables.includes(m.table));
     if (usable.length < dims.length) notes.add(`${m.label} tidak punya ${dims.filter(d => !usable.includes(d)).map(d => BI_DIMS.find(x => x.id === d)?.label).join(', ')}`);
     for (const row of t.rows) {
+      if (limited && info && !rowAllowedByScope(info, row, scopeKeys)) continue;
       if (m.filterZone && row.zona && row.zona !== m.filterZone) continue;
       if (row.date && (from && row.date < from || to && row.date > to)) continue;
       if (row.month && (fm && row.month < fm || tm && row.month > tm)) continue;
@@ -730,18 +2099,960 @@ function runQuery({
   }
   return {
     rows,
-    notes: [...notes]
+    notes: [...notes],
+    denied: false
   };
 }
 function distinctValues(dimId) {
   const set = new Set();
   const d = BI_DIMS.find(x => x.id === dimId);
-  for (const tid of d?.tables || []) for (const r of BI_TABLES[tid].rows) {
-    const v = dimValue(dimId, r);
-    if (v != null) set.add(v);
+  const scope = scopeOf();
+  const limited = !!(scope && scope.all === false);
+  const scopeKeys = limited ? outletKeySetOfScope(scope) : null;
+  for (const tid of d?.tables || []) {
+    const t = BI_TABLES[tid];
+    if (!t) continue;
+    const info = limited ? tableSiteInfo(t) : null;
+    if (limited && (!info || (!info.orgData && !info.mapped))) continue;
+    for (const r of t.rows) {
+      if (limited && !rowAllowedByScope(info, r, scopeKeys)) continue;
+      const v = dimValue(dimId, r);
+      if (v != null) set.add(v);
+    }
   }
   return [...set].sort(dimSort(dimId));
 }
+
+// ── Question, Model dari Question, SQL read-only, kesegaran ──────────────────
+const MAX_QUESTION_ROWS = exports.MAX_QUESTION_ROWS = 10000;
+const SQL_TABLE_ALIASES = {
+  'public.penjualan_harian': 'transactions',
+  'erp.sales_order': 'transactions',
+  'dbo.factsales': 'transactions',
+  'public.absensi_harian': 'attendance',
+  'building · energy_meter_daily': 'energy'
+};
+const DIM_DESCENDANTS = {
+  tanggal: ['bulan', 'hari'],
+  outlet: ['region', 'format']
+};
+const SQL_AGG_FUNCS = {
+  sum: 1,
+  avg: 1,
+  count: 1,
+  min: 1,
+  max: 1
+};
+const SQL_WRITE_WORDS = {
+  insert: 1,
+  update: 1,
+  delete: 1,
+  drop: 1,
+  alter: 1,
+  truncate: 1,
+  create: 1,
+  grant: 1,
+  revoke: 1,
+  merge: 1,
+  replace: 1,
+  call: 1,
+  exec: 1,
+  execute: 1,
+  copy: 1,
+  vacuum: 1,
+  attach: 1,
+  detach: 1,
+  pragma: 1,
+  commit: 1,
+  rollback: 1
+};
+function normSqlTableName(name) {
+  return String(name == null ? '' : name).trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*·\s*/g, ' · ');
+}
+function resolveTable(name) {
+  if (name == null) return null;
+  const raw = String(name).trim();
+  if (!raw) return null;
+  if (Object.prototype.hasOwnProperty.call(BI_TABLES, raw)) return raw;
+  const lower = raw.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(BI_TABLES, lower)) return lower;
+  const norm = normSqlTableName(raw);
+  if (SQL_TABLE_ALIASES[norm]) {
+    const aliasId = SQL_TABLE_ALIASES[norm];
+    return BI_TABLES[aliasId] ? aliasId : null;
+  }
+  for (const t of Object.values(BI_TABLES)) {
+    if (t && t.name && normSqlTableName(t.name) === norm) return t.id;
+  }
+  return null;
+}
+exports.resolveTable = resolveTable;
+function baseMeasureDefs() {
+  return [...BI_MEASURES_SEED, ...((_biDomainData && _biDomainData.DOMAIN_MEASURES) || [])];
+}
+function baseMeasuresForTable(baseId) {
+  return baseMeasureDefs().filter(m => m && m.table === baseId);
+}
+function expandQuestionDims(dims) {
+  const out = [];
+  const add = id => {
+    if (!id || out.indexOf(id) >= 0) return;
+    if (!BI_DIMS.some(d => d.id === id)) return;
+    out.push(id);
+  };
+  (dims || []).forEach(id => {
+    add(id);
+    (DIM_DESCENDANTS[id] || []).forEach(add);
+  });
+  return out;
+}
+function effectiveQuestionFields(question) {
+  let dims = Array.isArray(question.dims) ? question.dims.slice() : [];
+  let measures = Array.isArray(question.measures) ? question.measures.slice() : [];
+  let filters = question.filters && typeof question.filters === 'object' ? question.filters : {};
+  if (question.kind === 'sql') {
+    const parsed = parseSelect(question.sql, question.table);
+    if (parsed.ok) {
+      dims = parsed.dims.slice();
+      measures = parsed.measures.slice();
+      filters = parsed.filters;
+    }
+  }
+  return { dims, measures, filters };
+}
+function runQuestion(question, state, opts) {
+  opts = opts || {};
+  if (!question) return { rows: [], notes: [], truncated: false, error: 'Question tidak ditemukan.' };
+  let dims, measures, filters, limit = null;
+  if (question.kind === 'sql') {
+    const parsed = parseSelect(question.sql, question.table);
+    if (!parsed.ok) return { rows: [], notes: [], truncated: false, error: parsed.reason };
+    dims = parsed.dims;
+    measures = parsed.measures;
+    filters = parsed.filters;
+    limit = parsed.limit;
+  } else {
+    dims = Array.isArray(question.dims) ? question.dims.slice() : [];
+    measures = Array.isArray(question.measures) ? question.measures.slice() : [];
+    filters = question.filters && typeof question.filters === 'object' ? question.filters : {};
+  }
+  const measureDefs = baseMeasureDefs().concat((state && Array.isArray(state.measures)) ? state.measures : []);
+  const calcDefs = (state && Array.isArray(state.calcs)) ? state.calcs : [];
+  let res;
+  try {
+    res = runQuery({
+      dims,
+      measures,
+      filters,
+      from: opts.from,
+      to: opts.to,
+      measureDefs,
+      calcDefs
+    });
+  } catch (e) {
+    return { rows: [], notes: [], truncated: false, error: (e && e.message) || 'Query gagal dijalankan.' };
+  }
+  let rows = res.rows || [];
+  let truncated = rows.length > MAX_QUESTION_ROWS;
+  if (limit && limit > 0) rows = rows.slice(0, limit);
+  if (rows.length > MAX_QUESTION_ROWS) {
+    rows = rows.slice(0, MAX_QUESTION_ROWS);
+    truncated = true;
+  }
+  return { rows, notes: res.notes || [], truncated, error: null, denied: !!res.denied };
+}
+exports.runQuestion = runQuestion;
+function sqlFail(reason) {
+  return {
+    ok: false,
+    reason
+  };
+}
+function tokenizeSql(sql) {
+  const tokens = [];
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    const ch = sql[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (ch === '-' && sql[i + 1] === '-') {
+      i += 2;
+      while (i < n && sql[i] !== '\n' && sql[i] !== '\r') i++;
+      continue;
+    }
+    if (ch === '/' && sql[i + 1] === '*') {
+      i += 2;
+      while (i < n && !(sql[i] === '*' && sql[i + 1] === '/')) i++;
+      i = Math.min(n, i + 2);
+      continue;
+    }
+    if (ch === "'") {
+      let j = i + 1;
+      let val = '';
+      let closed = false;
+      while (j < n) {
+        if (sql[j] === "'") {
+          if (sql[j + 1] === "'") {
+            val += "'";
+            j += 2;
+            continue;
+          }
+          closed = true;
+          j++;
+          break;
+        }
+        val += sql[j];
+        j++;
+      }
+      if (!closed) return { error: 'Tanda kutip string tidak ditutup.' };
+      tokens.push({ type: 'string', value: val });
+      i = j;
+      continue;
+    }
+    if (ch === '"' || ch === '`') {
+      const quote = ch;
+      let j = i + 1;
+      let val = '';
+      let closed = false;
+      while (j < n) {
+        if (sql[j] === quote) {
+          if (sql[j + 1] === quote) {
+            val += quote;
+            j += 2;
+            continue;
+          }
+          closed = true;
+          j++;
+          break;
+        }
+        val += sql[j];
+        j++;
+      }
+      if (!closed) return { error: 'Tanda kutip identifier tidak ditutup.' };
+      tokens.push({ type: 'ident', value: val });
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i + 1;
+      while (j < n && /[A-Za-z0-9_$]/.test(sql[j])) j++;
+      tokens.push({ type: 'word', value: sql.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      let j = i + 1;
+      while (j < n && /[0-9]/.test(sql[j])) j++;
+      tokens.push({ type: 'number', value: sql.slice(i, j) });
+      i = j;
+      continue;
+    }
+    tokens.push({ type: 'punct', value: ch });
+    i++;
+  }
+  return { tokens };
+}
+function readSqlIdent(tokens, start) {
+  let pos = start;
+  let token = tokens[pos];
+  if (!token || (token.type !== 'word' && token.type !== 'ident')) return null;
+  let name = token.value;
+  pos++;
+  while (tokens[pos] && tokens[pos].type === 'punct' && tokens[pos].value === '.' && tokens[pos + 1] && (tokens[pos + 1].type === 'word' || tokens[pos + 1].type === 'ident')) {
+    name += '.' + tokens[pos + 1].value;
+    pos += 2;
+  }
+  return { name, pos };
+}
+function splitSqlTopLevel(tokens, sepValue) {
+  const out = [];
+  let cur = [];
+  let depth = 0;
+  for (const tk of tokens) {
+    if (tk.type === 'punct' && tk.value === '(') depth++;
+    else if (tk.type === 'punct' && tk.value === ')') depth--;
+    if (depth === 0 && tk.type === 'punct' && tk.value === sepValue) {
+      out.push(cur);
+      cur = [];
+    } else cur.push(tk);
+  }
+  out.push(cur);
+  return out;
+}
+function splitSqlByAnd(tokens) {
+  const out = [];
+  let cur = [];
+  let depth = 0;
+  for (const tk of tokens) {
+    if (tk.type === 'punct' && tk.value === '(') depth++;
+    else if (tk.type === 'punct' && tk.value === ')') depth--;
+    if (depth === 0 && tk.type === 'word' && tk.value.toLowerCase() === 'and') {
+      out.push(cur);
+      cur = [];
+    } else cur.push(tk);
+  }
+  out.push(cur);
+  return out;
+}
+function sqlTableHasColumn(baseId, colName) {
+  const t = BI_TABLES[baseId];
+  if (!t) return false;
+  const low = String(colName == null ? '' : colName).toLowerCase();
+  return (t.columns || []).some(c => String(c.name).toLowerCase() === low);
+}
+function resolveSqlColumn(name, baseId) {
+  const candidates = [name];
+  if (name.indexOf('.') >= 0) candidates.push(name.split('.').pop());
+  for (const cand of candidates) {
+    const low = String(cand).toLowerCase();
+    if (low === 'outlet_id' && sqlTableHasColumn(baseId, 'outlet_id') && BI_DIMS.some(d => d.id === 'outlet')) {
+      return {
+        kind: 'dim',
+        dimId: 'outlet',
+        col: cand,
+        outletIdColumn: true
+      };
+    }
+    const dim = BI_DIMS.find(d => (String(d.from || '').toLowerCase() === low || String(d.id).toLowerCase() === low) && sqlTableHasColumn(baseId, d.from || d.id));
+    if (dim) return {
+      kind: 'dim',
+      dimId: dim.id,
+      col: cand,
+      dim
+    };
+    const meas = baseMeasuresForTable(baseId).filter(m => String(m.col || '').toLowerCase() === low);
+    if (meas.length) return {
+      kind: 'measure',
+      col: cand,
+      measures: meas
+    };
+  }
+  return null;
+}
+function sqlColumnInTable(name, baseT) {
+  const low = String(name).split('.').pop().toLowerCase();
+  return (baseT.columns || []).some(c => String(c.name).toLowerCase() === low);
+}
+function parseSqlSelectList(tokens, baseId, baseT, tableLabel) {
+  const parts = splitSqlTopLevel(tokens, ',');
+  const dims = [];
+  const measures = [];
+  const plainCols = [];
+  const aggCols = [];
+  if (!parts.length) return sqlFail('Daftar kolom SELECT kosong.');
+  for (const part of parts) {
+    if (!part.length) return sqlFail('Ada kolom kosong pada SELECT.');
+    let t = part.slice();
+    if (t.length >= 3 && t[t.length - 2].type === 'word' && t[t.length - 2].value.toLowerCase() === 'as' && (t[t.length - 1].type === 'word' || t[t.length - 1].type === 'ident')) {
+      t = t.slice(0, -2);
+    } else if (t.length >= 2 && (t[t.length - 1].type === 'word' || t[t.length - 1].type === 'ident') && !(t[t.length - 2].type === 'punct' && t[t.length - 2].value === '.')) {
+      const prev = t[t.length - 2];
+      if (prev.type === 'punct' && prev.value === ')') t = t.slice(0, -1);
+      else if (prev.type === 'word' || prev.type === 'ident') t = t.slice(0, -1);
+    }
+    if (!t.length) return sqlFail('Ekspresi SELECT tidak valid.');
+    const firstLow = t[0].type === 'word' ? t[0].value.toLowerCase() : '';
+    if (SQL_AGG_FUNCS[firstLow]) {
+      if (!(t[1] && t[1].type === 'punct' && t[1].value === '(')) return sqlFail(`Fungsi ${t[0].value.toUpperCase()} harus memakai kurung.`);
+      let depth = 0;
+      let close = -1;
+      for (let i = 1; i < t.length; i++) {
+        if (t[i].type === 'punct' && t[i].value === '(') depth++;
+        else if (t[i].type === 'punct' && t[i].value === ')') {
+          depth--;
+          if (depth === 0) {
+            close = i;
+            break;
+          }
+        }
+      }
+      if (close < 0) return sqlFail('Tanda kurung fungsi tidak seimbang.');
+      if (close !== t.length - 1) return sqlFail('Ekspresi agregasi hanya boleh berisi satu kolom.');
+      const argTokens = t.slice(2, close);
+      if (argTokens.length === 1 && argTokens[0].type === 'punct' && argTokens[0].value === '*') return sqlFail(`${t[0].value.toUpperCase()}(*) tidak didukung; sebutkan kolom ukuran.`);
+      const argIdent = readSqlIdent(argTokens, 0);
+      if (!argIdent || argIdent.pos !== argTokens.length) return sqlFail(`Argumen ${t[0].value.toUpperCase()} harus berupa satu kolom.`);
+      const resv = resolveSqlColumn(argIdent.name, baseId);
+      if (!resv || resv.kind !== 'measure') return sqlFail(`Kolom "${argIdent.name}" pada ${t[0].value.toUpperCase()} bukan ukuran yang dikenal pada tabel ${tableLabel}.`);
+      const m = resv.measures[0];
+      const agg = firstLow === 'count' ? 'count' : firstLow;
+      if (String(m.agg || 'sum').toLowerCase() !== agg) return sqlFail(`Fungsi agregasi ${t[0].value.toUpperCase()} tidak sesuai dengan ukuran "${m.label}" (${String(m.agg || 'sum').toUpperCase()}).`);
+      if (measures.indexOf(m.id) < 0) measures.push(m.id);
+      aggCols.push(firstLow);
+    } else if (t[0].type === 'word' && t[1] && t[1].type === 'punct' && t[1].value === '(') {
+      return sqlFail(`Fungsi "${t[0].value}" tidak didukung; gunakan SUM/AVG/COUNT/MIN/MAX.`);
+    } else {
+      const ident = readSqlIdent(t, 0);
+      if (!ident || ident.pos !== t.length) return sqlFail('Ekspresi kolom pada SELECT tidak didukung.');
+      const resv = resolveSqlColumn(ident.name, baseId);
+      if (!resv) {
+        if (sqlColumnInTable(ident.name, baseT)) return sqlFail(`Kolom "${ident.name}" tidak dapat dipakai sebagai dimensi atau ukuran.`);
+        return sqlFail(`Kolom "${ident.name}" tidak dikenal pada tabel ${tableLabel}.`);
+      }
+      if (resv.kind === 'measure') return sqlFail(`Kolom ukuran "${ident.name}" harus memakai fungsi agregasi (SUM/AVG/COUNT/MIN/MAX).`);
+      if (dims.indexOf(resv.dimId) < 0) dims.push(resv.dimId);
+      plainCols.push({
+        raw: String(resv.col || ident.name).split('.').pop().toLowerCase(),
+        dimId: resv.dimId
+      });
+    }
+  }
+  return {
+    ok: true,
+    dims,
+    measures,
+    plainCols,
+    aggCols
+  };
+}
+function parseSqlGroupBy(tokens, baseId) {
+  const parts = splitSqlTopLevel(tokens, ',');
+  const cols = [];
+  const dimIds = [];
+  if (!tokens.length) return sqlFail('GROUP BY tidak boleh kosong.');
+  for (const part of parts) {
+    if (!part.length) return sqlFail('Ada kolom kosong pada GROUP BY.');
+    let t = part.slice();
+    if (t.length >= 2 && t[t.length - 1].type === 'word' && ['asc', 'desc'].indexOf(t[t.length - 1].value.toLowerCase()) >= 0) t = t.slice(0, -1);
+    const ident = readSqlIdent(t, 0);
+    if (!ident || ident.pos !== t.length) return sqlFail('GROUP BY hanya mendukung nama kolom.');
+    const resv = resolveSqlColumn(ident.name, baseId);
+    if (!resv) return sqlFail(`Kolom "${ident.name}" tidak dikenal pada GROUP BY.`);
+    if (resv.kind !== 'dim') return sqlFail(`GROUP BY hanya mendukung kolom dimensi ("${ident.name}" bukan dimensi).`);
+    cols.push(String(resv.col || ident.name).split('.').pop().toLowerCase());
+    if (dimIds.indexOf(resv.dimId) < 0) dimIds.push(resv.dimId);
+  }
+  return {
+    ok: true,
+    cols,
+    dimIds
+  };
+}
+function parseSqlWhere(tokens, baseId) {
+  const filters = {};
+  if (!tokens.length) return sqlFail('Kondisi WHERE kosong.');
+  for (const tk of tokens) {
+    if (tk.type === 'word' && tk.value.toLowerCase() === 'or') return sqlFail('WHERE hanya mendukung kondisi AND.');
+  }
+  const parts = splitSqlByAnd(tokens);
+  for (const part of parts) {
+    if (!part.length) return sqlFail('Kondisi WHERE tidak lengkap.');
+    const ident = readSqlIdent(part, 0);
+    if (!ident) return sqlFail("WHERE hanya mendukung kolom = 'nilai' dengan AND.");
+    let p = ident.pos;
+    if (!(part[p] && part[p].type === 'punct' && part[p].value === '=')) return sqlFail("WHERE hanya mendukung operator = dengan nilai string.");
+    p++;
+    if (!(part[p] && (part[p].type === 'string' || part[p].type === 'number')) || p !== part.length - 1) return sqlFail("WHERE hanya mendukung kolom = 'nilai' dengan AND.");
+    const resv = resolveSqlColumn(ident.name, baseId);
+    if (!resv) return sqlFail(`Kolom "${ident.name}" tidak dikenal pada WHERE.`);
+    if (resv.kind !== 'dim') return sqlFail(`WHERE hanya mendukung kolom dimensi ("${ident.name}" bukan dimensi).`);
+    let val = String(part[p].value);
+    if (resv.dimId === 'outlet') {
+      const hit = OUTLET_BY_ID[val] || Object.values(BI_OUTLETS).find(o => String(o.outlet_id).toLowerCase() === val.toLowerCase() || String(o.outlet).toLowerCase() === val.toLowerCase());
+      if (hit) val = hit.outlet;
+    }
+    if (!filters[resv.dimId]) filters[resv.dimId] = [];
+    if (filters[resv.dimId].indexOf(val) < 0) filters[resv.dimId].push(val);
+  }
+  return {
+    ok: true,
+    filters
+  };
+}
+function parseSelect(sql, tableName) {
+  if (sql == null || String(sql).trim() === '') return sqlFail('Query kosong.');
+  const lex = tokenizeSql(String(sql));
+  if (lex.error) return sqlFail(lex.error);
+  let tokens = lex.tokens;
+  if (!tokens.length) return sqlFail('Query kosong.');
+  if (tokens[tokens.length - 1].type === 'punct' && tokens[tokens.length - 1].value === ';') tokens = tokens.slice(0, -1);
+  if (!tokens.length) return sqlFail('Query kosong.');
+  if (tokens.some(tk => tk.type === 'punct' && tk.value === ';')) return sqlFail('Hanya satu pernyataan SELECT yang diizinkan.');
+  for (const tk of tokens) {
+    if (tk.type === 'word' && SQL_WRITE_WORDS[tk.value.toLowerCase()]) return sqlFail(`Kata tulis "${tk.value.toUpperCase()}" tidak diizinkan; hanya SELECT.`);
+  }
+  if (tokens[0].type !== 'word' || tokens[0].value.toLowerCase() !== 'select') return sqlFail('Hanya pernyataan SELECT yang diizinkan.');
+  let selectCount = 0;
+  for (const tk of tokens) if (tk.type === 'word' && tk.value.toLowerCase() === 'select') selectCount++;
+  if (selectCount > 1) return sqlFail('Subquery tidak didukung.');
+  for (const tk of tokens) {
+    if (tk.type !== 'word') continue;
+    const w = tk.value.toLowerCase();
+    if (['join', 'union', 'intersect', 'except'].indexOf(w) >= 0) return sqlFail('JOIN dan subquery tidak didukung.');
+  }
+  const baseId = resolveTable(tableName);
+  if (!baseId || !BI_TABLES[baseId]) return sqlFail(`Tabel "${tableName == null ? '' : tableName}" tidak dikenal.`);
+  const baseT = BI_TABLES[baseId];
+  const tableLabel = String(tableName || baseT.name || baseId);
+  const marks = {};
+  let depth = 0;
+  for (let i = 1; i < tokens.length; i++) {
+    const tk = tokens[i];
+    if (tk.type === 'punct' && tk.value === '(') depth++;
+    else if (tk.type === 'punct' && tk.value === ')') {
+      depth--;
+      if (depth < 0) return sqlFail('Tanda kurung tidak seimbang.');
+    }
+    if (depth === 0 && tk.type === 'word') {
+      const w = tk.value.toLowerCase();
+      if (['from', 'where', 'group', 'order', 'limit'].indexOf(w) >= 0) {
+        if (marks[w] !== undefined) return sqlFail(`Klausa ${w.toUpperCase()} ganda tidak didukung.`);
+        marks[w] = i;
+      }
+    }
+  }
+  if (depth !== 0) return sqlFail('Tanda kurung tidak seimbang.');
+  if (marks.from === undefined) return sqlFail('Query harus memiliki klausa FROM.');
+  const orderRank = ['from', 'where', 'group', 'order', 'limit'];
+  const ordered = Object.keys(marks).map(k => ({
+    k,
+    i: marks[k]
+  })).sort((a, b) => a.i - b.i);
+  let lastRank = -1;
+  for (const o of ordered) {
+    const rank = orderRank.indexOf(o.k);
+    if (rank < lastRank) return sqlFail('Urutan klausa SQL tidak valid.');
+    lastRank = rank;
+  }
+  const clauseEnd = key => {
+    let end = tokens.length;
+    for (const o of ordered) if (o.i > marks[key] && o.i < end) end = o.i;
+    return end;
+  };
+  const selectTokens = tokens.slice(1, marks.from);
+  if (!selectTokens.length) return sqlFail('Daftar kolom SELECT kosong.');
+  const fromTokens = tokens.slice(marks.from + 1, clauseEnd('from'));
+  if (!fromTokens.length) return sqlFail('Klausa FROM tidak memiliki tabel.');
+  if (fromTokens.some(tk => tk.type === 'punct' && (tk.value === ',' || tk.value === '('))) return sqlFail('Query hanya boleh memakai satu tabel.');
+  const fromIdent = readSqlIdent(fromTokens, 0);
+  if (!fromIdent) return sqlFail('Nama tabel pada FROM tidak valid.');
+  let fp = fromIdent.pos;
+  if (fp < fromTokens.length) {
+    if (fromTokens[fp].type === 'word' && fromTokens[fp].value.toLowerCase() === 'as') {
+      fp++;
+      if (fp < fromTokens.length && (fromTokens[fp].type === 'word' || fromTokens[fp].type === 'ident')) fp++;
+      else return sqlFail('Alias tabel setelah AS tidak valid.');
+    } else if (fromTokens[fp].type === 'word' || fromTokens[fp].type === 'ident') {
+      if (['where', 'group', 'order', 'limit', 'join', 'on', 'inner', 'left', 'right', 'full', 'cross'].indexOf(fromTokens[fp].value.toLowerCase()) >= 0) return sqlFail('FROM hanya boleh berisi satu tabel.');
+      fp++;
+    }
+  }
+  if (fp !== fromTokens.length) return sqlFail('FROM hanya boleh berisi satu tabel.');
+  const fromName = fromIdent.name;
+  const fromLow = fromName.toLowerCase();
+  const allowedFrom = fromLow === String(tableName || '').toLowerCase() || fromLow === String(baseT.name || '').toLowerCase() || fromLow === String(baseId).toLowerCase() || resolveTable(fromName) === baseId;
+  if (!allowedFrom) return sqlFail(`Query harus memakai tabel ${tableLabel}.`);
+  const selRes = parseSqlSelectList(selectTokens, baseId, baseT, tableLabel);
+  if (!selRes.ok) return sqlFail(selRes.reason);
+  let groupBy = {
+    ok: true,
+    cols: [],
+    dimIds: []
+  };
+  if (marks.group !== undefined) {
+    const afterGroup = tokens.slice(marks.group + 1, clauseEnd('group'));
+    if (!(afterGroup[0] && afterGroup[0].type === 'word' && afterGroup[0].value.toLowerCase() === 'by')) return sqlFail('Klausa GROUP harus diikuti BY.');
+    groupBy = parseSqlGroupBy(afterGroup.slice(1), baseId);
+    if (!groupBy.ok) return sqlFail(groupBy.reason);
+  }
+  if (marks.order !== undefined) {
+    const afterOrder = tokens.slice(marks.order + 1, clauseEnd('order'));
+    if (!(afterOrder[0] && afterOrder[0].type === 'word' && afterOrder[0].value.toLowerCase() === 'by')) return sqlFail('Klausa ORDER harus diikuti BY.');
+    const orderTokens = afterOrder.slice(1);
+    if (!orderTokens.length) return sqlFail('ORDER BY tidak boleh kosong.');
+    for (const item of splitSqlTopLevel(orderTokens, ',')) {
+      let t = item.slice();
+      if (t.length >= 2 && t[t.length - 1].type === 'word' && ['asc', 'desc'].indexOf(t[t.length - 1].value.toLowerCase()) >= 0) t = t.slice(0, -1);
+      const ident = readSqlIdent(t, 0);
+      if (!ident || ident.pos !== t.length) return sqlFail('ORDER BY hanya mendukung nama kolom.');
+      if (!resolveSqlColumn(ident.name, baseId)) return sqlFail(`Kolom "${ident.name}" tidak dikenal pada ORDER BY.`);
+    }
+  }
+  let filters = {};
+  if (marks.where !== undefined) {
+    const wres = parseSqlWhere(tokens.slice(marks.where + 1, clauseEnd('where')), baseId);
+    if (!wres.ok) return sqlFail(wres.reason);
+    filters = wres.filters;
+  }
+  let limit = null;
+  if (marks.limit !== undefined) {
+    const lt = tokens.slice(marks.limit + 1, clauseEnd('limit'));
+    if (lt.length !== 1 || lt[0].type !== 'number') return sqlFail('LIMIT harus bilangan bulat positif.');
+    const n = Number(lt[0].value);
+    if (!Number.isInteger(n) || n <= 0) return sqlFail('LIMIT harus bilangan bulat positif.');
+    limit = n;
+  }
+  const requireGroup = selRes.aggCols.length > 0 || marks.group !== undefined;
+  if (requireGroup) {
+    for (const pc of selRes.plainCols) {
+      if (groupBy.cols.indexOf(pc.raw) < 0 && groupBy.dimIds.indexOf(pc.dimId) < 0) {
+        return sqlFail(`Kolom "${pc.raw}" harus ada di GROUP BY atau memakai fungsi agregasi.`);
+      }
+    }
+  }
+  return {
+    ok: true,
+    dims: selRes.dims,
+    measures: selRes.measures,
+    filters,
+    limit
+  };
+}
+exports.parseSelect = parseSelect;
+function questionToModel(question, state, opts) {
+  opts = opts || {};
+  if (!question) return null;
+  const fields = effectiveQuestionFields(question);
+  const modelId = opts.id || uid('ds');
+  const mdlTable = 'mdl_' + modelId;
+  const source = ((state && state.sources) || []).find(s => s && s.id === question.sourceId) || null;
+  const info = currentAccountInfo();
+  const ownerEmail = String(opts.ownerEmail || question.ownerEmail || (info && info.email) || '').trim().toLowerCase();
+  const mode = opts.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
+  const sourceCache = source && source.cacheSec != null ? Number(source.cacheSec) : NaN;
+  const wantedCache = opts.cacheSec != null ? Number(opts.cacheSec) : sourceCache;
+  const cacheSec = mode === 'Live' ? (isFinite(wantedCache) && wantedCache > 0 ? wantedCache : 60) : null;
+  const schedule = mode === 'Terjadwal' ? (opts.schedule || (source && source.schedule) || 'Setiap hari 02:00') : null;
+  const siteMapped = fields.dims.indexOf('outlet') >= 0;
+  const regDims = expandQuestionDims(fields.dims);
+  const columns = [];
+  regDims.forEach(dimId => {
+    const dim = BI_DIMS.find(d => d.id === dimId);
+    if (!dim) return;
+    columns.push({
+      id: dim.id,
+      label: dim.label,
+      type: dim.kind === 'date' ? 'date' : 'text',
+      desc: ''
+    });
+  });
+  const measures = [];
+  fields.measures.forEach(mid => {
+    const baseM = ((state && state.measures) || []).find(m => m && m.id === mid) || baseMeasureDefs().find(m => m.id === mid);
+    if (!baseM) return;
+    const newId = modelId + '__' + mid;
+    const modelMeasure = Object.assign({}, baseM, {
+      id: newId,
+      table: mdlTable,
+      status: 'Draft'
+    });
+    if (ownerEmail) {
+      if (!modelMeasure.createdBy) modelMeasure.createdBy = ownerEmail;
+      if (!modelMeasure.ownerEmail) modelMeasure.ownerEmail = ownerEmail;
+    }
+    measures.push(modelMeasure);
+    columns.push({
+      id: newId,
+      label: baseM.label || mid,
+      type: 'number',
+      desc: baseM.desc || ''
+    });
+  });
+  const dataset = {
+    id: modelId,
+    name: opts.name || question.name || 'Model dari Question',
+    desc: opts.desc || '',
+    domain: opts.domain || 'Retail & F&B',
+    siteDim: 'outlet',
+    siteMapped,
+    range: opts.range || {
+      from: '2026-11-01',
+      to: BI_TODAY
+    },
+    version: 1,
+    status: 'Terbit',
+    updated: '25 Nov 2026',
+    owner: opts.owner || question.owner || 'Org Admin',
+    tables: [mdlTable],
+    rls: siteMapped,
+    origin: 'question',
+    questionId: question.id,
+    sourceId: question.sourceId,
+    mode,
+    cacheSec,
+    schedule,
+    certified: false,
+    columns
+  };
+  if (ownerEmail) dataset.ownerEmail = ownerEmail;
+  return {
+    dataset,
+    measures
+  };
+}
+exports.questionToModel = questionToModel;
+function _slugModelCol(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kolom';
+}
+function _ownerSlugOfEmail(email) {
+  return String(email || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+function _ownerEmailFromModelId(id) {
+  const s = String(id || '');
+  if (!s) return '';
+  const accounts = authAccountsList();
+  for (let i = 0; i < accounts.length; i++) {
+    const a = accounts[i];
+    if (!a || !a.email) continue;
+    const slug = _ownerSlugOfEmail(a.email);
+    if (!slug) continue;
+    if (s === slug || s.slice(-(slug.length + 1)) === '-' + slug) return String(a.email).trim().toLowerCase();
+  }
+  return '';
+}
+function modelOwnerEmailOf(ds, state) {
+  if (!ds || typeof ds !== 'object') return '';
+  let ow = String(ds.ownerEmail || '').trim().toLowerCase();
+  if (ow) return ow;
+  if (ds.origin === 'question' && state && Array.isArray(state.questions)) {
+    const q = state.questions.find(x => x && x.id === ds.questionId);
+    if (q && q.ownerEmail) return String(q.ownerEmail).trim().toLowerCase();
+  }
+  try {
+    const shared = readSharedStoreData();
+    const hit = (shared.datasets || []).find(d => d && d.id === ds.id);
+    if (hit && hit.ownerEmail) return String(hit.ownerEmail).trim().toLowerCase();
+  } catch (e) {}
+  const fromId = _ownerEmailFromModelId(ds.id);
+  if (fromId) return fromId;
+  const info = currentAccountInfo();
+  return info && info.email ? info.email : '';
+}
+function applyMeasureOwner(m, owner) {
+  if (!m || typeof m !== 'object') return m;
+  const ow = String(owner || '').trim().toLowerCase();
+  if (!ow) return m;
+  let changed = false;
+  if (!m.createdBy) { m.createdBy = ow; changed = true; }
+  if (!m.ownerEmail) { m.ownerEmail = ow; changed = true; }
+  return changed;
+}
+function syncModelTables(state) {
+  Object.keys(BI_TABLES).forEach(k => {
+    if (k.indexOf('mdl_') === 0) delete BI_TABLES[k];
+  });
+  for (let i = BI_DIMS.length - 1; i >= 0; i--) {
+    if (BI_DIMS[i] && BI_DIMS[i]._dyn) BI_DIMS.splice(i, 1);
+  }
+  BI_DIMS.forEach(d => {
+    if (Array.isArray(d.tables)) d.tables = d.tables.filter(t => String(t).indexOf('mdl_') !== 0);
+  });
+  const datasets = (state && state.datasets) || [];
+  const questions = (state && state.questions) || [];
+  datasets.forEach(ds => {
+    if (!ds || !ds.id) return;
+    if (ds.origin === 'question') {
+      const mdlId = 'mdl_' + ds.id;
+      const q = questions.find(x => x && x.id === ds.questionId);
+      if (!q) return;
+      const baseId = q.base || resolveTable(q.table);
+      const baseT = baseId ? BI_TABLES[baseId] : null;
+      if (!baseT) return;
+      const owner = modelOwnerEmailOf(ds, state);
+      if (owner && !ds.ownerEmail) ds.ownerEmail = owner;
+      const fields = effectiveQuestionFields(q);
+      const filters = fields.filters || {};
+      const rows = (baseT.rows || []).filter(row => {
+        for (const fd of Object.keys(filters)) {
+          const vals = filters[fd];
+          if (!Array.isArray(vals) || !vals.length) continue;
+          if (vals.indexOf(dimValue(fd, row)) < 0) return false;
+        }
+        return true;
+      });
+      const columns = (baseT.columns || []).map(c => ({
+        name: c.name,
+        type: c.type,
+        label: c.label
+      }));
+      BI_TABLES[mdlId] = {
+        id: mdlId,
+        source: q.sourceId || ds.sourceId || baseT.source,
+        name: q.table || baseT.name,
+        label: ds.name || q.name || baseT.label || mdlId,
+        kind: 'fakta',
+        rows,
+        columns,
+        siteDim: ds.siteDim || 'outlet',
+        siteColumn: ds.siteColumn || null,
+        siteMapped: ds.siteMapped !== undefined ? !!ds.siteMapped : (Array.isArray(fields.dims) && fields.dims.indexOf('outlet') >= 0),
+        orgData: orgDataOf(ds)
+      };
+      if (Array.isArray(state.measures)) state.measures.forEach(m => {
+        if (m && m.table === mdlId) {
+          if (!m.status) m.status = 'Draft';
+          applyMeasureOwner(m, owner);
+        }
+      });
+      expandQuestionDims(fields.dims).forEach(dimId => {
+        const dim = BI_DIMS.find(d => d.id === dimId);
+        if (dim && dim.tables.indexOf(mdlId) < 0) dim.tables.push(mdlId);
+      });
+      return;
+    }
+    if (!Array.isArray(ds.modelColumns) || !Array.isArray(ds.modelRows)) return;
+    const mdlId = (Array.isArray(ds.tables) && ds.tables[0] && String(ds.tables[0]).indexOf('mdl_') === 0) ? ds.tables[0] : ('mdl_' + ds.id);
+    ds.tables = [mdlId];
+    if (!state || typeof state !== 'object') return;
+    if (!Array.isArray(state.measures)) state.measures = [];
+    const owner = modelOwnerEmailOf(ds, state);
+    if (owner && !ds.ownerEmail) ds.ownerEmail = owner;
+    const cols = ds.modelColumns;
+    const tableCols = cols.map(c => ({
+      name: String(c.name),
+      type: c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text',
+      label: c.label || c.name
+    }));
+    BI_TABLES[mdlId] = {
+      id: mdlId,
+      source: ds.sourceId || 'src-esthink',
+      name: ds.tableName || ds.name || mdlId,
+      label: ds.tableLabel || ds.name || mdlId,
+      kind: 'fakta',
+      rows: ds.modelRows,
+      columns: tableCols,
+      siteDim: ds.siteDim || null,
+      siteColumn: ds.siteColumn || null,
+      siteMapped: false,
+      orgData: orgDataOf(ds)
+    };
+    const expectedMeasures = new Set();
+    cols.forEach((c, ci) => {
+      const slug = _slugModelCol(c.name || c.label || ('col' + ci));
+      if (c.type === 'number') {
+        const mid = c.measureId || (ds.id + '__' + slug);
+        c.measureId = mid;
+        expectedMeasures.add(mid);
+        let m = state.measures.find(x => x && x.id === mid);
+        if (!m) {
+          m = { id: mid, label: c.label || c.name, table: mdlId, col: c.name, agg: 'sum', fmt: c.fmt || 'int', status: 'Draft' };
+          applyMeasureOwner(m, owner);
+          state.measures.push(m);
+        } else {
+          m.table = mdlId;
+          m.col = c.name;
+          if (!m._labelTouched) m.label = c.label || c.name;
+          if (!m.status) m.status = 'Draft';
+          applyMeasureOwner(m, owner);
+        }
+      } else {
+        const did = c.dimId || ('df_' + _slugModelCol(ds.id) + '_' + slug);
+        c.dimId = did;
+        let dim = BI_DIMS.find(x => x.id === did);
+        if (!dim) {
+          dim = { id: did, label: c.label || c.name, kind: c.type === 'date' ? 'date' : 'text', from: c.name, tables: [], _dyn: true };
+          BI_DIMS.push(dim);
+        }
+        dim.label = c.label || c.name;
+        dim.from = c.name;
+        dim.kind = c.type === 'date' ? 'date' : 'text';
+        dim.tables = [mdlId];
+      }
+    });
+    state.measures = state.measures.filter(m => !(m && m.table === mdlId && !expectedMeasures.has(m.id)));
+    const siteCol = ds.siteColumn ? cols.find(c => String(c.name).trim().toLowerCase() === String(ds.siteColumn).trim().toLowerCase() || String(c.label || '').trim().toLowerCase() === String(ds.siteColumn).trim().toLowerCase()) : null;
+    ds.siteMapped = !!siteCol && !!siteCol.dimId;
+    ds.rls = ds.siteMapped;
+    if (siteCol && siteCol.dimId) ds.siteDim = siteCol.dimId;
+    else {
+      const firstDim = cols.find(c => c.type !== 'number' && c.dimId);
+      ds.siteDim = firstDim ? firstDim.dimId : 'outlet';
+    }
+    if (BI_TABLES[mdlId]) {
+      BI_TABLES[mdlId].siteColumn = ds.siteColumn || (siteCol ? siteCol.name : null);
+      BI_TABLES[mdlId].siteDim = ds.siteDim || null;
+      BI_TABLES[mdlId].siteMapped = !!ds.siteMapped;
+      BI_TABLES[mdlId].orgData = orgDataOf(ds);
+    }
+  });
+  return state;
+}
+exports.syncModelTables = syncModelTables;
+function freshness(datasetOrSource, state) {
+  const obj = datasetOrSource || {};
+  const sources = (state && state.sources) || [];
+  const isSource = sources.indexOf(obj) >= 0 || obj.connector !== undefined || obj.lastSync !== undefined || (obj.id && /^src-/.test(obj.id) && !obj.origin);
+  let candidateSources = [];
+  if (isSource) candidateSources = [obj];
+  else if (obj.sourceId) {
+    const found = sources.find(s => s && s.id === obj.sourceId) || null;
+    if (found) candidateSources = [found];
+  }
+  if (!candidateSources.length && Array.isArray(obj.tables)) {
+    const seenSrc = new Set();
+    for (const tid of obj.tables) {
+      const t = BI_TABLES[tid];
+      const found = t ? sources.find(s => s && s.id === t.source) : null;
+      if (found && !seenSrc.has(found.id)) {
+        seenSrc.add(found.id);
+        candidateSources.push(found);
+      }
+    }
+  }
+  const evalOne = src => {
+    const sim = (src && src.sim) || obj.sim || 'ok';
+    const mode = obj.mode || (isSource && src ? src.mode : '') || '';
+    const scheduled = String(mode).toLowerCase() === 'terjadwal';
+    const atRaw = String((src && src.lastSync) || obj.lastSync || '25 Nov 2026 14.30');
+    const atFmt = atRaw.replace(/:/g, '.');
+    if (scheduled) {
+      if (sim === 'stale') return {
+        kind: 'stale',
+        at: atRaw,
+        text: `Data lama. Menampilkan data terakhir per ${atFmt}`
+      };
+      if (sim === 'down' || sim === 'tunnel' || sim === 'timeout') {
+        const why = sim === 'timeout' ? 'query timeout' : sim === 'tunnel' ? 'tunnel SSH putus' : 'sumber tidak terjangkau';
+        return {
+          kind: 'ok',
+          at: atRaw,
+          text: `Data per ${atFmt}. Sinkron berikutnya akan gagal: ${why}.`
+        };
+      }
+      return {
+        kind: 'ok',
+        at: atRaw,
+        text: `Data per ${atFmt}`
+      };
+    }
+    if (sim === 'down' || sim === 'tunnel') return {
+      kind: 'stale',
+      at: atRaw,
+      text: `Sumber tidak terjangkau. Menampilkan data terakhir per ${atFmt}`
+    };
+    if (sim === 'timeout') return {
+      kind: 'failed',
+      at: atRaw,
+      text: 'Query dihentikan setelah 30 detik'
+    };
+    if (sim === 'stale') return {
+      kind: 'stale',
+      at: atRaw,
+      text: `Data lama. Menampilkan data terakhir per ${atFmt}`
+    };
+    return {
+      kind: 'ok',
+      at: atRaw,
+      text: `Data per ${atFmt}`
+    };
+  };
+  if (!candidateSources.length) return evalOne(null);
+  let best = null;
+  let bestRank = -1;
+  candidateSources.forEach(src => {
+    const r = evalOne(src);
+    const rank = r.kind === 'failed' ? 3 : r.kind === 'stale' ? 2 : 1;
+    if (rank > bestRank) {
+      best = r;
+      bestRank = rank;
+    }
+  });
+  return best || evalOne(null);
+}
+exports.freshness = freshness;
 
 // ── Jenis visual ──────────────────────────────────────────────────────────────
 // wells: axis (dimensi utama), legend (dimensi kedua), values (ukuran)
@@ -964,11 +3275,36 @@ const BI_DOMAINS = exports.BI_DOMAINS = ['Retail & F&B', 'Healthcare', 'Manufact
 const dashDomain = d => BI_DOMAINS.find(x => String(d?.domain || '').startsWith(x)) || 'Retail & F&B';
 /** Dashboard yang ditampilkan di menu Intelligence: ditandai `pinned` dan sudah terbit (bukan draf). */
 exports.dashDomain = dashDomain;
-const pinnedDashboards = st => (st?.dashboards || []).filter(d => d.pinned && d.status !== 'Draf');
+const pinnedDashboards = st => (st?.dashboards || []).filter(d => d.pinned && d.status !== 'Draf' && !d.archived);
 exports.pinnedDashboards = pinnedDashboards;
+function seedQuestions() {
+  return [{
+    id: 'q-kehadiran-staf',
+    name: 'Kehadiran staf per outlet',
+    desc: 'Jumlah staf hadir dan terjadwal per outlet per hari dari HRIS.',
+    kind: 'builder',
+    sourceId: 'src-pg-hris',
+    table: 'public.absensi_harian',
+    base: 'attendance',
+    dims: ['outlet', 'tanggal'],
+    measures: ['staf_hadir', 'staf_rencana'],
+    filters: {},
+    sql: '',
+    updated: '25 Nov 2026',
+    owner: 'Org Admin'
+  }];
+}
+function withSourceDefaults(src) {
+  if (!src || typeof src !== 'object') return src;
+  const out = Object.assign({}, src);
+  if (out.ssh === undefined) out.ssh = null;
+  if (!out.sim) out.sim = 'ok';
+  return out;
+}
 function seedStudio() {
   return {
-    sources: [...BI_SOURCES_SEED, ..._biDomainData.DOMAIN_SOURCES],
+    sources: [...BI_SOURCES_SEED, ..._biDomainData.DOMAIN_SOURCES].map(withSourceDefaults),
+    questions: seedQuestions(),
     datasets: [{
       id: 'ds-kinerja',
       name: 'Kinerja Outlet',
@@ -990,23 +3326,233 @@ function seedStudio() {
     dashboards: [...seedDashboards(), ...(0, _biDomainData.domainDashboards)()]
   };
 }
+/** Ukuran pada Model buatan pengguna (tabel mdl_*) tanpa status menjadi Draft dan
+ * tanpa pembuat diisi createdBy/ownerEmail dari pemilik modelnya (termasuk state lama). */
+function markModelMeasuresDraft(state) {
+  if (!state || !Array.isArray(state.measures)) return state;
+  const ownerByTable = {};
+  (Array.isArray(state.datasets) ? state.datasets : []).forEach(ds => {
+    if (!ds || !ds.id) return;
+    const owner = modelOwnerEmailOf(ds, state);
+    if (!owner) return;
+    (Array.isArray(ds.tables) ? ds.tables : []).forEach(t => {
+      if (t != null && String(t).indexOf('mdl_') === 0) ownerByTable[String(t)] = owner;
+    });
+    if (!ownerByTable['mdl_' + ds.id]) ownerByTable['mdl_' + ds.id] = owner;
+  });
+  let changed = false;
+  const next = state.measures.map(m => {
+    if (!m || typeof m !== 'object') return m;
+    const isModelTable = typeof m.table === 'string' && m.table.indexOf('mdl_') === 0;
+    if (!isModelTable) return m;
+    const owner = ownerByTable[m.table] || '';
+    const needStatus = !m.status;
+    const needCreator = !!owner && !m.createdBy;
+    const needOwner = !!owner && !m.ownerEmail;
+    if (!needStatus && !needCreator && !needOwner) return m;
+    changed = true;
+    const cp = Object.assign({}, m);
+    if (needStatus) cp.status = 'Draft';
+    if (needCreator) cp.createdBy = owner;
+    if (needOwner) cp.ownerEmail = owner;
+    return cp;
+  });
+  if (!changed) return state;
+  const out = Object.assign({}, state);
+  out.measures = next;
+  return out;
+}
 /** State lama di localStorage dilengkapi bawaan baru (model, ukuran, template domain) tanpa menimpa buatan pengguna. */
 function mergeSeed(state) {
   if (!state) return null;
   const seed = seedStudio();
   const add = (cur = [], base) => [...cur, ...base.filter(b => !cur.some(c => c.id === b.id))];
-  return {
+  const info = currentAccountInfo();
+  const dashboards = add(state.dashboards, seed.dashboards).filter(d => dashboardVisibleTo(d, info));
+  const merged = {
     ...state,
-    sources: add(state.sources, seed.sources),
+    sources: add(state.sources, seed.sources).map(withSourceDefaults),
+    questions: add(state.questions, seed.questions),
     datasets: add((state.datasets || []).map(d => ({
       ...seed.datasets.find(x => x.id === d.id),
       ...d
     })), seed.datasets),
     measures: add(state.measures, seed.measures),
     calcs: add(state.calcs, seed.calcs),
-    dashboards: add(state.dashboards, seed.dashboards)
+    dashboards
+  };
+  merged.revokedModels = computeRevokedModels(merged);
+  return markModelMeasuresDraft(merged);
+}
+
+// ── Jadwal pusat & riwayat simulasi (gelombang 2) ────────────────────────────
+function authAccountsList() {
+  try {
+    if (typeof require === 'function') {
+      const A = require('./auth.js');
+      if (A && Array.isArray(A.ACCOUNTS)) return A.ACCOUNTS;
+    }
+  } catch (e) {}
+  try {
+    if (typeof window !== 'undefined' && window.App) {
+      if (window.App.state && Array.isArray(window.App.state.accounts)) return window.App.state.accounts;
+      if (window.App.libs && window.App.libs.auth && Array.isArray(window.App.libs.auth.ACCOUNTS)) return window.App.libs.auth.ACCOUNTS;
+    }
+  } catch (e) {}
+  return [];
+}
+function currentTenantNames() {
+  const names = [];
+  const push = v => { if (v != null && String(v).trim()) names.push(String(v).trim()); };
+  try {
+    const st = typeof window !== 'undefined' && window.App ? window.App.state : null;
+    if (!st) return names;
+    const auth = st.auth || {};
+    push(auth.tenant);
+    if (st.tenant) { push(st.tenant.name); push(st.tenant.id); }
+    if (st.support) { push(st.support.tenantName); push(st.support.tenantId); }
+    push(st.tenantName);
+  } catch (e) {}
+  return names;
+}
+function recipientAllowedForDash(dash, email, info) {
+  const em = String(email == null ? '' : email).trim().toLowerCase();
+  if (!em) return false;
+  const accounts = authAccountsList();
+  const acc = accounts.find(a => a && String(a.email || '').trim().toLowerCase() === em) || null;
+  if (!acc) return true; // email simulasi tak dikenal
+  if (acc.tenant) {
+    const names = currentTenantNames();
+    if (!names.length || names.indexOf(String(acc.tenant).trim()) < 0) return false;
+  }
+  const owner = String(dash && dash.ownerEmail || '').trim().toLowerCase();
+  if (owner && owner === em) return true;
+  if (!owner) return true; // template/bawaan tanpa pemilik terlihat semua peran
+  const roleLabel = esthinkRoleLabel(acc.esthinkRole || acc.role || '');
+  const roles = dash && dash.share && Array.isArray(dash.share.roles) ? dash.share.roles : [];
+  return roles.some(r => String(r || '').trim().toLowerCase() === roleLabel.toLowerCase());
+}
+function filterScheduleRecipients(dash, to, info) {
+  const kept = [], dropped = [], seen = new Set();
+  (Array.isArray(to) ? to : (to == null || to === '' ? [] : [to])).forEach(raw => {
+    const email = String(raw == null ? '' : raw).trim();
+    if (!email) return;
+    const k = email.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    if (recipientAllowedForDash(dash, email, info)) kept.push(email);
+    else dropped.push(email);
+  });
+  return { kept, dropped };
+}
+function scheduleHistoryFor(sched, recipients) {
+  const raw = Array.isArray(sched && sched.history) ? sched.history : [];
+  if (raw.length) return raw.map(h => Object.assign({ at: h.at || '', recipients: (h.recipients || recipients || []).slice(), status: h.status || 'Terkirim' }, h, { simulated: true }));
+  const base = new Date((BI_TODAY || '2026-11-25') + 'T00:00:00');
+  const time = String((sched && sched.time) || '07:00');
+  const freq = String((sched && sched.freq) || 'Mingguan').toLowerCase();
+  const stepDays = freq === 'harian' ? 1 : freq === 'bulanan' ? 30 : 7;
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const fmtAt = d => String(d.getDate()).padStart(2, '0') + ' ' + mon[d.getMonth()] + ' ' + d.getFullYear() + ' ' + time;
+  const out = [];
+  for (let i = 1; i <= 2; i++) {
+    const d = new Date(base.getTime() - i * stepDays * 86400000);
+    out.push({ at: fmtAt(d), recipients: recipients.slice(), status: 'Terkirim', simulated: true });
+  }
+  return out;
+}
+function studioVisibleStateForSchedule() {
+  let loaded = null;
+  try { loaded = loadStudio(); } catch (e) { loaded = null; }
+  let merged = null;
+  try { merged = loaded ? mergeSeed(loaded) : mergeSeed({}); } catch (e) { merged = null; }
+  return merged || seedStudio();
+}
+function emitScheduleChange() {
+  try {
+    if (typeof window !== 'undefined' && window.dispatchEvent) {
+      window.dispatchEvent(new CustomEvent('esthink-bi-studio-change', { detail: { external: true, source: 'schedule' } }));
+    }
+  } catch (e) {}
+}
+function allSchedules() {
+  const st = studioVisibleStateForSchedule();
+  const info = currentAccountInfo();
+  const out = [];
+  (st.dashboards || []).forEach(dash => {
+    if (!dash || !dash.schedule) return;
+    const sched = dash.schedule;
+    const flt = filterScheduleRecipients(dash, sched.to, info);
+    const recipients = flt.kept.slice();
+    const status = sched.status || 'Aktif';
+    const outSched = Object.assign({}, sched, {
+      freq: sched.freq || 'Mingguan',
+      time: sched.time || '07:00',
+      to: recipients.slice(),
+      status: status
+    });
+    delete outSched.history;
+    out.push({
+      dashboardId: dash.id,
+      dashboardName: dash.name || dash.id,
+      dashboardOwner: dash.owner || '',
+      dashboardDomain: dash.domain || '',
+      schedule: outSched,
+      recipients: recipients.slice(),
+      status: status,
+      simulated: true,
+      history: scheduleHistoryFor(sched, recipients)
+    });
+  });
+  return out;
+}
+exports.allSchedules = allSchedules;
+function setSchedule(dashId, jadwal) {
+  const info = currentAccountInfo();
+  if (!info) return { ok: false, reason: 'Tidak ada akun aktif.' };
+  const st = studioVisibleStateForSchedule();
+  const dash = (st.dashboards || []).find(d => d && d.id === dashId) || null;
+  if (!dash) return { ok: false, reason: 'Dashboard tidak ditemukan.' };
+  const owner = String(dash.ownerEmail || '').trim().toLowerCase();
+  if (owner && owner !== info.email) return { ok: false, reason: 'Dashboard milik akun lain tidak dapat diubah.' };
+  let nextSched = null;
+  let dropped = [];
+  if (jadwal != null) {
+    if (typeof jadwal !== 'object') return { ok: false, reason: 'Jadwal tidak valid.' };
+    const unc = uncertifiedOf(st, dash);
+    if (unc.length) return { ok: false, reason: 'Metrik belum Certified: ' + unc.map(x => x.name).join(', ') + '.' };
+    const rawTo = Array.isArray(jadwal.to) ? jadwal.to : (typeof jadwal.to === 'string' ? [jadwal.to] : []);
+    const flt = filterScheduleRecipients(dash, rawTo, info);
+    dropped = flt.dropped.slice();
+    if (rawTo.length && !flt.kept.length) return { ok: false, reason: 'Penerima tidak memiliki akses ke dashboard ini.', droppedRecipients: dropped };
+    if (!flt.kept.length) return { ok: false, reason: 'Minimal satu penerima diperlukan.', droppedRecipients: dropped };
+    const oldSched = dash.schedule || {};
+    nextSched = Object.assign({}, oldSched, jadwal, {
+      freq: jadwal.freq || oldSched.freq || 'Mingguan',
+      time: jadwal.time || oldSched.time || '07:00',
+      to: flt.kept.slice(),
+      status: jadwal.status || oldSched.status || 'Aktif'
+    });
+    if (jadwal.day === undefined) {
+      if (oldSched.day === undefined) delete nextSched.day;
+      else nextSched.day = oldSched.day;
+    }
+  }
+  const nextDash = Object.assign({}, dash, { schedule: nextSched });
+  const nextState = Object.assign({}, st, {
+    dashboards: (st.dashboards || []).map(d => d && d.id === dashId ? nextDash : d)
+  });
+  let saved = false;
+  try { saved = saveStudio(nextState) !== false; } catch (e) { saved = false; }
+  if (!saved) return { ok: false, reason: 'Penyimpanan gagal.' };
+  emitScheduleChange();
+  return {
+    ok: true,
+    schedule: nextSched ? Object.assign({}, nextSched, { to: (nextSched.to || []).slice() }) : null,
+    droppedRecipients: dropped
   };
 }
+exports.setSchedule = setSchedule;
 
 // ── Field per model data ──────────────────────────────────────────────────────
 // Report hanya menawarkan dimensi & ukuran dari tabel di model yang dipakainya.
@@ -1016,10 +3562,32 @@ function fieldsOf(ds, measureDefs, calcDefs) {
   const ok = new Set(ms.map(m => m.id));
   const cById = Object.fromEntries(calcDefs.map(c => [c.id, c]));
   const inDs = (id, depth = 0) => ok.has(id) || depth < 6 && !!cById[id] && inDs(cById[id].a, depth + 1) && inDs(cById[id].b, depth + 1);
+  const colById = {};
+  (ds && Array.isArray(ds.columns) ? ds.columns : []).forEach(c => {
+    if (c && c.id) colById[c.id] = c;
+  });
+  const dims = BI_DIMS.filter(d => d.tables.some(t => tables.includes(t))).map(d => {
+    const c = colById[d.id];
+    return c && c.label ? Object.assign({}, d, { label: c.label }) : d;
+  });
+  const measures = ms.map(m => {
+    const c = colById[m.id];
+    const withLabel = c && c.label ? Object.assign({}, m, { label: c.label }) : m;
+    if (String(withLabel.status || 'Certified') === 'Draft') {
+      return Object.assign({}, withLabel, { status: 'Draft', label: (withLabel.label || withLabel.id) + ' · Draft' });
+    }
+    return withLabel;
+  });
+  const calcs = calcDefs.filter(c => inDs(c.id)).map(c => {
+    if (String(c.status || 'Certified') === 'Draft') {
+      return Object.assign({}, c, { status: 'Draft', label: (c.label || c.id) + ' · Draft' });
+    }
+    return c;
+  });
   return {
-    dims: BI_DIMS.filter(d => d.tables.some(t => tables.includes(t))),
-    measures: ms,
-    calcs: calcDefs.filter(c => inDs(c.id))
+    dims,
+    measures,
+    calcs
   };
 }
 /** Tabel yang dipakai sebuah ukuran/ukuran hitung (untuk mengecek dimensi yang bisa memecahnya). */

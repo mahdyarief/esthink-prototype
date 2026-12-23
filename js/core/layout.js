@@ -226,6 +226,7 @@ import './document-brief.js';
     'esthink-admin': ['ESTHINK', 'Data & Administration'],
     'esthink-readiness': ['ESTHINK', 'Phase 2', 'Implementation Readiness'],
     'esthink-domainpack': ['ESTHINK', 'Phase 2', 'Domain Pack Builder'],
+    'esthink-bi-question': ['ESTHINK', 'Analytics Studio', 'Question'],
     'esthink-bi-model': ['ESTHINK', 'Analytics Studio', 'Model Data'],
     'esthink-bi-builder': ['ESTHINK', 'Analytics Studio', 'Report Builder'],
     'esthink-bi-dash': ['ESTHINK', 'Analytics Studio', 'Dashboard'],
@@ -411,6 +412,50 @@ import './document-brief.js';
 
       var studioChangeHandler = function () { renderSidebar(); };
 
+      // Role-gated Analytics Studio menu uses the shared contract in
+      // lib/biStudio.js (can(aksi)). Loaded on demand; fail closed until ready.
+      var studioLib = null;
+      var studioLibLoading = false;
+      function readStudioLib() {
+        if (studioLib) return studioLib;
+        try {
+          var m = libSync('lib/biStudio.js');
+          if (m && typeof m.can === 'function') { studioLib = m; return m; }
+        } catch (e) { /* belum dimuat */ }
+        return null;
+      }
+      function requestStudioLib() {
+        if (studioLib || studioLibLoading) return;
+        studioLibLoading = true;
+        try {
+          if (App && typeof App.lib === 'function') {
+            App.lib('lib/biStudio.js').then(function (m) {
+              studioLibLoading = false;
+              if (destroyed) return;
+              if (m && typeof m.can === 'function') { studioLib = m; renderSidebar(); }
+            }).catch(function () { studioLibLoading = false; });
+          } else {
+            studioLibLoading = false;
+          }
+        } catch (e) { studioLibLoading = false; }
+      }
+      function studioCan(action) {
+        var m = readStudioLib();
+        if (!m) { requestStudioLib(); return false; }
+        try { return !!(typeof m.can === 'function' && m.can(action)); } catch (e) { return false; }
+      }
+      function currentHashTab() {
+        try {
+          var h = String(location.hash || '');
+          var i = h.indexOf('?');
+          if (i < 0) return '';
+          return new URLSearchParams(h.slice(i + 1)).get('_tab') || '';
+        } catch (e) { return ''; }
+      }
+      function studioSourcesActive() {
+        return activeNav === 'esthink-admin' && currentHashTab() === 'sources' && studioCan('source.edit');
+      }
+
       function bcFor(navId) {
         if (!navId) return [(PRODUCTS[shell] || {}).label || shell, 'Akses ditolak'];
         if (isAdminShell) {
@@ -442,6 +487,7 @@ import './document-brief.js';
         }[id.split('-')[2]];
         var added = {
           'esthink-connectors': 'Konektor · FR-B12–B15',
+          'esthink-sources': 'Konektor · FR-B12–B15',
           'esthink-domainpack': 'Domain Pack · FR-A15–A17',
           'esthink-pinned': 'Dashboard Studio · FR-S03–S04',
           'esthink-bi-explore': 'Explore · FR-S12–S13 (Should)'
@@ -459,7 +505,9 @@ import './document-brief.js';
 
       function navItemHtml(it) {
         var isActive = activeNav === it.navId ||
+          (it.navId === 'esthink-sources' && studioSourcesActive()) ||
           (it.pinnedId != null && activeNav === 'esthink-pinned' && activeParams && activeParams.open === it.pinnedId);
+        if (isActive && it.navId === 'esthink-admin' && studioSourcesActive()) isActive = false;
         var badge = it.pinnedId != null ? null : badges[it.navId];
         var ariaLabel = badge ? it.label + ', ' + badge + ' notifikasi' : it.label;
         var scope = menuScope(it.navId);
@@ -645,19 +693,42 @@ import './document-brief.js';
           var tools = [];
           if (can('alerts')) tools.push(navItemHtml(I('Bell', 'Alert & Actions', 'esthink-alerts')));
           tools.push(navItemHtml(I('Database', 'Data & Administration', 'esthink-admin')));
-          if (can('retail')) tools.push(navItemHtml(I('Network', 'Registry Konektor', 'esthink-connectors')));
           tools.push(navItemHtml(I('Layers', 'Domain Pack Builder', 'esthink-domainpack')));
-          tools.push(group({ icon: 'Layers', label: 'Analytics Studio', ids: ['esthink-bi-dash', 'esthink-bi-prep', 'esthink-bi-pipeline', 'esthink-bi-model', 'esthink-bi-metric', 'esthink-bi-builder', 'esthink-bi-explore', 'esthink-bi-lineage', 'esthink-reports'] }, [
-            I('LayoutDashboard', 'Dashboard', 'esthink-bi-dash', { sub: true }),
-            I('Sliders', 'Data Preparation', 'esthink-bi-prep', { sub: true }),
-            I('Activity', 'Pipeline Monitor', 'esthink-bi-pipeline', { sub: true }),
-            I('Layers', 'Model Data', 'esthink-bi-model', { sub: true }),
-            I('ClipboardCheck', 'Metric Builder', 'esthink-bi-metric', { sub: true }),
-            I('BarChart3', 'Report Builder', 'esthink-bi-builder', { sub: true }),
-            I('List', 'Explore', 'esthink-bi-explore', { sub: true }),
-            I('GitBranch', 'Lineage Explorer', 'esthink-bi-lineage', { sub: true }),
-            can('reports') ? I('FileText', 'Reports & Penjadwalan', 'esthink-reports', { sub: true }) : null,
-          ]));
+          var studioSections = [
+            { label: 'Pakai', items: [
+              { icon: 'LayoutDashboard', label: 'Dashboard', navId: 'esthink-bi-dash', action: 'dashboard.create' },
+              { icon: 'List', label: 'Explore', navId: 'esthink-bi-explore', action: 'explore.use' },
+              { icon: 'GitBranch', label: 'Lineage Explorer', navId: 'esthink-bi-lineage', action: 'lineage.view' },
+              { icon: 'FileText', label: 'Reports & Penjadwalan', navId: 'esthink-reports', allowed: can('reports') },
+            ] },
+            { label: 'Siapkan data', items: [
+              { icon: 'Database', label: 'Sumber Data', navId: 'esthink-sources', action: 'source.edit' },
+              { icon: 'FileSearch', label: 'Question', navId: 'esthink-bi-question', action: 'question.create' },
+              { icon: 'Sliders', label: 'Data Preparation', navId: 'esthink-bi-prep', action: 'prep.view' },
+              { icon: 'Activity', label: 'Pipeline Monitor', navId: 'esthink-bi-pipeline', action: 'pipeline.view' },
+            ] },
+            { label: 'Susun', items: [
+              { icon: 'Layers', label: 'Model Data', navId: 'esthink-bi-model', action: 'model.edit' },
+              { icon: 'ClipboardCheck', label: 'Metric Builder', navId: 'esthink-bi-metric', action: 'metric.create' },
+              { icon: 'BarChart3', label: 'Report Builder', navId: 'esthink-bi-builder', action: 'dashboard.create' },
+            ] },
+          ];
+          var studioChildren = [];
+          var studioIds = [];
+          studioSections.forEach(function (sec) {
+            var vis = sec.items.filter(function (it) {
+              return it.allowed != null ? !!it.allowed : studioCan(it.action);
+            });
+            if (!vis.length) return;
+            studioChildren.push(H`<div class="nav-sect-lbl" data-studio-group="${sec.label}" style="padding:9px 8px 2px 28px;margin-bottom:1px">${sec.label}</div>`);
+            vis.forEach(function (it) {
+              studioIds.push(it.navId);
+              studioChildren.push(navItemHtml(I(it.icon, it.label, it.navId, { sub: true })));
+            });
+          });
+          if (studioChildren.length) {
+            tools.push(navGroupHtml({ icon: 'Layers', label: 'Analytics Studio', ids: studioIds, children: H`${studioChildren}` }));
+          }
           if (can('ai-chat')) tools.push(navItemHtml(I('MessageSquare', 'AI Chat', 'chat')));
           tools.push(group({ icon: 'Lock', label: 'Edge & Compliance', ids: ['esthink-x-edge-pii', 'esthink-x-edge-ot', 'esthink-x-edge-admin', 'esthink-x-edge-ldap'] }, [
             I('Shield', 'PII Policy', 'esthink-x-edge-pii', { sub: true }),

@@ -11,17 +11,14 @@ async function esthinkSourcesPage(el, ctx) {
   await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio; SH.setB(B);
+  if (!SH.guardPage(el, 'source.edit', B)) return function () {};
+  await App.load('js/pages/esthink/components/source-wizard.js');
+  var WIZ = window.__sourceWizard;
   var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
 
   var ICON = { esthink: 'Boxes', esopt: 'Server', postgres: 'Database', mysql: 'Database', mssql: 'Database', file: 'FileSpreadsheet' };
-  var CANDIDATE_TABLES = {
-    postgres: ['public.penjualan_harian', 'public.absensi_harian', 'public.master_produk', 'public.promo'],
-    mysql: ['erp.sales_order', 'erp.inventory_snapshot', 'erp.master_toko'],
-    mssql: ['dbo.FactSales', 'dbo.DimStore', 'dbo.DimDate'],
-    file: ['Sheet1', 'Sheet2'],
-    esopt: ['Building · energy_meter_daily', 'Building · iaq_zone_hourly', 'IT · device_availability_daily', 'Fleet · trip_daily']
-  };
-  var WSTEPS = ['Jenis sumber', 'Koneksi', 'Pilih tabel', 'Jadwal sinkron'];
+  var STICKY_TD = 'position:sticky;right:0;background:var(--bg-surface);z-index:1';
+  var STICKY_TH = 'right:0;z-index:2';
 
   // ── Registry konektor contoh read-only (FR-B12 s.d. FR-B15, FR-M01) ──────
   // Tipe, vendor, protokol, mode read-only, pemilik, status, dan sinkron
@@ -37,17 +34,72 @@ async function esthinkSourcesPage(el, ctx) {
   ];
   function pctRecon(c) { return (c.visits == null || c.simrsVisits == null) ? null : Math.min(100, c.simrsVisits / c.visits * 100); }
   function escTxt(s) { return String(s == null ? '' : s); }
+  function canAction(a) { try { return !!(B && typeof B.can === 'function' && B.can(a)); } catch (e) { return false; } }
+  function requireSourceEdit() {
+    if (canAction('source.edit')) return true;
+    if (ui.toast) ui.toast('error', 'Peran akun aktif tidak berhak menambah atau mengubah sumber data.');
+    return false;
+  }
+  function initialSourceTab() {
+    var raw = (ctx.params && (ctx.params._sub || ctx.params.sub)) || (ctx.query && (ctx.query._sub || ctx.query.sub)) || '';
+    var sub = String(raw || '').trim().toLowerCase();
+    if (sub === 'analitik' || sub === 'perangkat') return sub;
+    var hash = String(location.hash || '');
+    if (/^#\/esthink-sources(?:\?|$)/.test(hash) || ctx.navId === 'esthink-sources') return 'analitik';
+    return 'perangkat';
+  }
+  var srcTab = initialSourceTab();
+  function setSourceTab(id) {
+    var next = id === 'analitik' ? 'analitik' : 'perangkat';
+    if (srcTab === next) return;
+    srcTab = next;
+    try {
+      var hsh = String(location.hash || '');
+      var base = hsh.split('?')[0] || '#/esthink-connectors';
+      var qs = hsh.indexOf('?') >= 0 ? hsh.slice(hsh.indexOf('?') + 1) : '';
+      var sp = new URLSearchParams(qs);
+      sp.delete('_tab');
+      sp.set('_sub', next);
+      history.replaceState(null, '', base + '?' + sp.toString());
+    } catch (e) {}
+    render();
+  }
+  function sourceTabsHtml(active) {
+    var tab = function (id, label) {
+      var on = active === id;
+      return h`<button type="button" role="tab" id="source-tab-${id}" aria-selected="${on ? 'true' : 'false'}" aria-controls="source-panel-${id}" data-state="${on ? 'active' : 'inactive'}" data-source-tab="${id}" tabindex="${on ? 0 : -1}" style="flex:0 0 auto;padding:9px 15px;background:transparent;border:none;white-space:nowrap;border-bottom:${on ? '2px solid var(--cyan)' : '2px solid transparent'};color:${on ? 'var(--cyan)' : 'var(--text-300)'};cursor:pointer;font-size:12.5px;font-weight:${on ? 600 : 500};margin-bottom:-1px">${label}</button>`;
+    };
+    return h`<div class="tabs" style="margin-bottom:14px;min-width:0;max-width:100%"><div role="tablist" data-variant="line" aria-orientation="horizontal" aria-label="Jenis sumber" style="display:flex;justify-content:flex-start;gap:2px;border-bottom:1px solid var(--border-dim);overflow-x:auto;width:100%;min-width:0;max-width:100%">${tab('perangkat', 'Perangkat')}${tab('analitik', 'Analitik')}</div></div>`;
+  }
 
-  var disposed = false, timers = [];
+  var disposed = false;
   var studio = SH.createStudio(B, function () { render(); });
-  var wiz = null, wizHandle = null, detailHandle = null, connDetailHandle = null;
+  var wizHandle = null, detailHandle = null, connDetailHandle = null;
   // filter registry konektor contoh (state lokal, reset saat unmount)
   var regF = { q: '', type: 'all', status: 'all', owner: 'all' };
 
-  function later(fn, ms) { var t = setTimeout(function () { if (!disposed) fn(); }, ms); timers.push(t); return t; }
+  function simOf(s) { return WIZ ? WIZ.simOf(s) : ((s && s.sim) || 'ok'); }
+  function simMeta(s) { return WIZ ? WIZ.simMeta(s) : { key: 'ok', label: 'Sehat', tone: 'ok' }; }
+  function cacheLabel(sec) { return WIZ ? WIZ.cacheLabel(sec) : ((Number(sec) || 60) + ' detik'); }
+  function syncFailMessage(s) {
+    var meta = simMeta(s);
+    if (meta.key === 'down') return 'Sinkron gagal · sumber tidak terjangkau.';
+    if (meta.key === 'tunnel') return 'Sinkron gagal · tunnel SSH putus.';
+    if (meta.key === 'timeout') return 'Sinkron gagal · query dihentikan setelah 30 detik.';
+    if (meta.key === 'stale') return 'Sinkron gagal · data lama belum bisa disegarkan.';
+    return 'Sinkron gagal · ' + meta.label + '.';
+  }
+
+  function tableFor(id) {
+    if (B.resolveTable) {
+      var rid = B.resolveTable(id);
+      return rid && B.BI_TABLES ? B.BI_TABLES[rid] : null;
+    }
+    return B.BI_TABLES ? B.BI_TABLES[id] : null;
+  }
 
   function tablePreview(id) {
-    var t = B.BI_TABLES ? B.BI_TABLES[id] : null;
+    var t = tableFor(id);
     if (!t) return h`<div style="font-size:12px;margin-bottom:10px">${id} · menunggu sinkron pertama</div>`;
     return h`<div style="margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><b style="font-size:12.5px">${t.name}</b><span style="font-size:11px;color:var(--text-300)">${(t.rows || []).length.toLocaleString('id-ID')} baris · ${t.kind}</span></div>
@@ -76,7 +128,7 @@ async function esthinkSourcesPage(el, ctx) {
     var bodyRows = rows.length ? rows.map(function (c) {
       var p = pctRecon(c);
       var pTxt = p == null ? 'N/A' : String(p.toFixed(1)).replace('.', ',') + '%';
-      var pTone = p == null ? 'var(--text-300)' : p >= 99.5 ? 'var(--up)' : 'var(--warn)';
+      var pTone = p == null ? 'var(--text-300)' : p >= 99.5 ? 'var(--chart-2)' : 'var(--chart-3)';
       return h`<tr>
         <td><div style="font-weight:600">${c.name}</div><div style="font-size:11px;color:var(--text-300)">${c.vendor}</div></td>
         <td>${c.type}</td><td style="font-family:var(--font-mono);font-size:12px">${c.protocol}</td>
@@ -86,7 +138,7 @@ async function esthinkSourcesPage(el, ctx) {
         <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap">${c.lastSync}</td>
         <td><div style="font-size:12px">${c.site}<div style="font-size:11px;color:var(--text-300)">${c.zone} · ${c.sp}</div></div></td>
         <td style="text-align:right;font-family:var(--font-mono);font-size:12px;color:${pTone};white-space:nowrap" aria-label="Rekonsiliasi SIMRS ${pTxt}">${pTxt}</td>
-        <td style="white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-detail="${c.key}">${icon('Eye', 12)} Detail</button><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-retry="${c.key}">${icon('RefreshCw', 12)} Simulasi retry</button></td>
+        <td style="${STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-detail="${c.key}">${icon('Eye', 12)} Detail</button><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-retry="${c.key}">${icon('RefreshCw', 12)} Simulasi retry</button></td>
       </tr>`;
     }) : h`<tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text-300)">Tidak ada konektor yang cocok dengan filter. Ubah kata kunci atau filter.</td></tr>`;
     return ui.sectionCard({ title: 'Registry Konektor Contoh (read-only)', sub: rows.length + ' dari ' + CONNECTORS.length + ' konektor · contoh simulasi fiktif — tipe, vendor, protokol, mode read-only, pemilik, status, dan sinkron terakhir tersimpan di sini', pad: false, style: 'margin-bottom:16px',
@@ -100,8 +152,8 @@ async function esthinkSourcesPage(el, ctx) {
         </div>
         <div style="margin-top:10px">${ui.inlineNotice({ tone: 'info', body: h`<b>Read-only:</b> registry ini tidak mengekspos operasi tulis. Rekonsiliasi jumlah kunjungan/resep vs SIMRS ditargetkan ≥ 99,5% per hari; event terpetakan ke Site / Zona / Service Point. Angka di bawah adalah <b>contoh simulasi fiktif</b>.` })}</div>
       </div>
-      <div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Konektor</th><th>Tipe</th><th>Protokol</th><th>Mode</th><th>Pemilik</th><th>Status</th><th>Sinkron terakhir</th><th>Mapping Site / Zona / Service Point</th><th style="text-align:right">Rekonsiliasi vs SIMRS</th><th><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${bodyRows}</tbody></table></div>
-      <div style="padding:10px 16px;font-size:11px;color:var(--text-300)">Menampilkan ${rows.length} konektor · retry dan dedup mengikuti kebijakan FR-B05/B07/B08 (simulasi di tombol Detail).</div>` });
+      <div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Konektor</th><th>Tipe</th><th>Protokol</th><th>Mode</th><th>Pemilik</th><th>Status</th><th>Sinkron terakhir</th><th>Mapping Site / Zona / Service Point</th><th style="text-align:right">Rekonsiliasi vs SIMRS</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${bodyRows}</tbody></table></div>
+      <div style="padding:10px 16px;font-size:11px;color:var(--text-300)">Menampilkan ${rows.length} konektor · retry dan dedup mengikuti kebijakan backoff dan dedup (simulasi di tombol Detail).</div>` });
   }
   function connDetailBody(c) {
     var p = pctRecon(c);
@@ -118,7 +170,7 @@ async function esthinkSourcesPage(el, ctx) {
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
         ${bar('Jumlah tercatat (sumber)', c.visits == null ? 'N/A' : c.visits.toLocaleString('id-ID'))}
         ${bar('Jumlah di SIMRS', c.simrsVisits == null ? 'N/A' : c.simrsVisits.toLocaleString('id-ID'))}
-        ${bar('Tingkat rekonsiliasi', p == null ? 'N/A' : h`<span style="color:${p >= 99.5 ? 'var(--up)' : 'var(--warn)'}">${String(p.toFixed(1)).replace('.', ',') + '%'}${p >= 99.5 ? ' (≥ 99,5%)' : ' (di bawah target 99,5%)'}</span>`)}
+        ${bar('Tingkat rekonsiliasi', p == null ? 'N/A' : h`<span style="color:${p >= 99.5 ? 'var(--chart-2)' : 'var(--chart-3)'}">${String(p.toFixed(1)).replace('.', ',') + '%'}${p >= 99.5 ? ' (≥ 99,5%)' : ' (di bawah target 99,5%)'}</span>`)}
       </div>
       <h3 style="font-size:13px;font-weight:600;margin:0 0 8px">Retry &amp; deduplikasi (simulasi)</h3>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px" data-conn-sim>
@@ -135,10 +187,17 @@ async function esthinkSourcesPage(el, ctx) {
       <div style="margin-top:12px;font-size:11px;color:var(--text-300);line-height:1.6">Simulasi ini hanya mengubah tampilan lokal. Tidak ada data yang ditulis ke SIMRS, LIS, PACS, ERP, atau perangkat mana pun.</div>
     </div>`;
   }
-  function openConnDetail(key) {
+  function restoreFocus(trigger, sel) {
+    var target = trigger && trigger.isConnected ? trigger : (sel ? el.querySelector(sel) : null);
+    if (target && typeof target.focus === 'function') { try { target.focus(); } catch (e) {} }
+  }
+  function openConnDetail(key, trigger) {
     var c = CONNECTORS.filter(function (x) { return x.key === key; })[0];
     if (!c) return;
-    connDetailHandle = ui.drawer.open({ title: c.name, sub: c.vendor + ' · ' + c.protocol + ' · ' + c.mode, width: 640, body: connDetailBody(c), onClose: function () { connDetailHandle = null; } });
+    connDetailHandle = ui.drawer.open({ title: c.name, sub: c.vendor + ' · ' + c.protocol + ' · ' + c.mode, width: 640, body: connDetailBody(c), onClose: function () {
+      connDetailHandle = null;
+      restoreFocus(trigger, '[data-conn-detail="' + key + '"]');
+    } });
     if (connDetailHandle && connDetailHandle.el) {
       connDetailHandle.el.addEventListener('click', function (e) {
         var out = connDetailHandle && connDetailHandle.el.querySelector('[data-conn-sim-out]');
@@ -150,152 +209,69 @@ async function esthinkSourcesPage(el, ctx) {
       });
     }
   }
-  function openDetail(src) {
-    var hasKnown = (src.tables || []).some(function (t) { return B.BI_TABLES && B.BI_TABLES[t]; });
-    var body = h`${(src.tables || []).map(function (t) { return tablePreview(t); })}${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300)">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}`;
-    detailHandle = ui.drawer.open({ title: src.name, sub: src.detail, width: 640, body: body, onClose: function () { detailHandle = null; } });
-  }
-
-  function wizardCanNext() {
-    if (!wiz) return false;
-    if (wiz.step === 1) return !!wiz.connector;
-    if (wiz.step === 2) return ((wiz.connector === 'esopt') || wiz.test === 'ok') && !!wiz.form.name;
-    if (wiz.step === 3) return wiz.form.tables.length > 0;
-    return true;
-  }
-  function wizardFooter() {
-    return h`${wiz.step > 1 ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-act="wiz-back">Kembali</button>` : ''}<button type="button" class="btn-sm" data-source-act="wiz-next"${wizardCanNext() ? '' : ' disabled'}>${wiz.step === 4 ? 'Hubungkan & sinkron' : 'Lanjut'}</button>`;
-  }
-  function refreshWizHeader() {
-    if (!wizHandle || !wiz) return;
-    wizHandle.el.setAttribute('aria-label', 'Tambah sumber data — Langkah ' + wiz.step + ' dari 4 · ' + WSTEPS[wiz.step - 1]);
-    var sub = wizHandle.el.querySelector('[data-va3-sub]');
-    if (sub) sub.textContent = 'Langkah ' + wiz.step + ' dari 4 · ' + WSTEPS[wiz.step - 1];
-  }
-  function wizardBody() {
-    var f = wiz.form;
-    var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === wiz.connector; })[0] || null;
-    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt';
-    var stepsBar = h`<div style="display:flex;gap:6px;margin-bottom:14px">${WSTEPS.map(function (s, i) { return h`<div style="flex:1;height:4px;border-radius:2px;background:${i < wiz.step ? 'var(--cyan)' : 'var(--bg-overlay)'}" title="${s}"></div>`; })}</div>`;
-    if (wiz.step === 1) {
-      var cards = (B.BI_CONNECTORS || []).filter(function (x) { return !x.builtin; }).map(function (x) {
-        var soon = x.status === 'soon';
-        return h`<button type="button" data-source-act="wiz-connector" data-connector="${x.key}"${soon ? ' disabled' : ''} class="card px-[10px] py-[10px]" style="text-align:left;cursor:${soon ? 'not-allowed' : 'pointer'};opacity:${soon ? .5 : 1};outline:${wiz.connector === x.key ? '2px solid var(--cyan)' : 'none'}"><b style="font-size:12.5px">${x.name}</b><div style="font-size:11px;color:var(--text-300)">${soon ? 'Menyusul' : x.group}</div></button>`;
-      });
-      return h`${stepsBar}<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${cards}</div>`;
-    }
-    if (wiz.step === 2) {
-      var testBits = '';
-      if (!isEsopt && !isFile) {
-        testBits = h`<div style="grid-column:span 2;display:flex;align-items:center;gap:10px">
-          <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-act="wiz-test">${wiz.test === 'run' ? h`${icon('Loader2', 12)} Tes koneksi` : h`${icon('Lock', 12)} Tes koneksi`}</button>
-          ${wiz.test === 'ok' ? h`<span style="color:var(--up);font-size:12px">${icon('CheckCircle2', 12)} Terhubung · akses read-only terverifikasi</span>` : ''}
-          ${wiz.test === 'fail' ? h`<span style="color:var(--down);font-size:12px">Gagal terhubung. Periksa host, database, dan pengguna.</span>` : ''}
-        </div>`;
-      }
-      return h`${stepsBar}<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
-        ${ui.field({ label: 'Nama sumber', required: true, control: h`<input data-source-field="wiz-name" value="${f.name}" placeholder="${c ? c.name : ''} · mis. ERP Penjualan" class="input">` })}
-        ${isEsopt ? h`<div style="grid-column:span 2">${ui.inlineNotice({ tone: 'info', body: 'Modul ESOPT berada di platform yang sama, jadi tidak perlu kredensial. Hak akses mengikuti lisensi modul tenant.' })}</div>` : ''}
-        ${isFile ? ui.field({ label: 'Berkas', required: true, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom.', control: h`<input data-source-field="wiz-file" value="${f.file}" placeholder="mis. Target_Penjualan_2027.xlsx" class="input">` }) : ''}
-        ${!isEsopt && !isFile ? h`
-          ${ui.field({ label: 'Host', required: true, span: 1, control: h`<input data-source-field="wiz-host" value="${f.host}" placeholder="db.perusahaan.co.id" class="input">` })}
-          ${ui.field({ label: 'Port', required: true, span: 1, control: h`<input data-source-field="wiz-port" value="${f.port}" class="input">` })}
-          ${ui.field({ label: 'Nama database', required: true, span: 1, control: h`<input data-source-field="wiz-db" value="${f.db}" class="input">` })}
-          ${ui.field({ label: 'Pengguna (read-only)', required: true, span: 1, control: h`<input data-source-field="wiz-user" value="${f.user}" class="input">` })}
-          ${ui.field({ label: 'Kata sandi', hint: 'Disimpan terenkripsi; tidak pernah ditampilkan lagi.', control: h`<input type="password" data-source-field="wiz-pass" value="${f.pass}" class="input">` })}
-        ` : ''}
-        ${testBits}
-      </div>`;
-    }
-    if (wiz.step === 3) {
-      var rows = (CANDIDATE_TABLES[wiz.connector] || []).map(function (t) {
-        var on = f.tables.indexOf(t) >= 0;
-        return h`<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--border-dim);font-size:12.5px"><input type="checkbox" data-source-table="${t}"${on ? ' checked' : ''} class="input" style="width:auto;flex:none"><span style="font-family:var(--font-mono)">${t}</span></label>`;
-      });
-      return h`${stepsBar}<div><div style="font-size:12px;color:var(--text-300);margin-bottom:8px">Pilih tabel atau sheet yang akan disinkronkan. Kolom dan tipe data terbaca otomatis.</div>${rows}</div>`;
-    }
-    var freqField = f.mode === 'Terjadwal' ? ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-source-field="wiz-freq" class="select">${['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'].map(function (x) { return h`<option value="${x}"${f.freq === x ? h` selected` : ''}>${x}</option>`; })}</select>` }) : '';
-    return h`${stepsBar}<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
-      ${ui.field({ label: 'Mode', span: 1, control: h`<select data-source-field="wiz-mode" class="select"><option value="Terjadwal"${f.mode === 'Terjadwal' ? h` selected` : ''}>Terjadwal</option><option value="Manual"${f.mode === 'Manual' ? h` selected` : ''}>Manual</option></select>` })}
-      ${freqField}
-      <div style="grid-column:span 2">${ui.inlineNotice({ tone: 'info', body: 'Sinkron pertama berjalan setelah disimpan. Bila sinkron gagal 3 kali berturut-turut, Org Admin menerima notifikasi dan status sumber menjadi "Gagal".' })}</div>
+  function connectionSummary(src) {
+    var meta = simMeta(src);
+    var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === src.connector; })[0] || null;
+    var cell = function (label, value) {
+      return h`<div><div style="font-size:10.5px;color:var(--text-300);margin-bottom:3px">${label}</div><div style="font-size:12.5px;color:var(--text-100);line-height:1.45">${value}</div></div>`;
+    };
+    var sshTxt = src.ssh ? (src.ssh.host + ':' + src.ssh.port + ' · ' + src.ssh.user + ' · ' + (src.ssh.auth === 'password' ? 'Kata sandi' : 'Kunci privat')) : 'Tidak memakai SSH';
+    var modeTxt = src.mode === 'Live' ? ('Live · cache ' + cacheLabel(src.cacheSec)) : (src.mode + (src.schedule ? ' · ' + src.schedule : ''));
+    return h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
+      ${cell('Konektor', c ? c.name : src.connector)}
+      ${cell('Koneksi', src.detail)}
+      ${cell('Mode & jadwal', modeTxt)}
+      ${cell('SSH', sshTxt)}
+      ${cell('Status', SH.pill(meta.label, meta.tone))}
     </div>`;
   }
-  function runWizTest() {
-    wiz.test = 'run';
-    if (wizHandle) wizHandle.setBody(wizardBody());
-    later(function () {
-      wiz.test = (wiz.form.host && wiz.form.db && wiz.form.user) ? 'ok' : 'fail';
-      if (wizHandle) { wizHandle.setBody(wizardBody()); wizHandle.setFooter(wizardFooter()); }
-    }, 700);
+  function detailBody(src) {
+    var hasKnown = (src.tables || []).some(function (t) { return tableFor(t); });
+    var opts = WIZ && WIZ.SIM_OPTIONS ? WIZ.SIM_OPTIONS : [['ok', 'Sehat']];
+    var curKey = simMeta(src).key;
+    return h`<div>
+      ${(src.tables || []).map(function (t) { return tablePreview(t); })}
+      ${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
+      ${connectionSummary(src)}
+      ${ui.field({ label: 'Simulasikan kondisi', span: 1, hint: 'Menulis kondisi simulasi sumber ini di tabel.', control: h`<select class="select" data-source-sim>${opts.map(function (x) { return h`<option value="${x[0]}"${curKey === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+      <div style="font-size:11px;color:var(--text-300);line-height:1.5">Ringkasan koneksi tidak memuat kata sandi atau kunci rahasia.</div>
+    </div>`;
   }
-  function wizardNext() {
-    if (!wizardCanNext()) return;
-    if (wiz.step < 4) {
-      wiz.step += 1;
-      if (wizHandle) { wizHandle.setBody(wizardBody()); wizHandle.setFooter(wizardFooter()); }
-      refreshWizHeader();
-      return;
-    }
-    var f = wiz.form, isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt';
-    var src = {
-      id: B.uid ? B.uid('src') : ('src-' + Date.now()), connector: wiz.connector, name: f.name,
-      detail: isFile ? f.file : isEsopt ? 'Modul ESOPT tenant ini' : (f.host + ':' + f.port + ' / ' + f.db + ' (read-only)'),
-      tables: f.tables.slice(), mode: isFile && f.mode === 'Manual' ? 'Manual' : f.mode,
-      schedule: f.mode === 'Manual' ? 'Unggah ulang bila berubah' : f.freq,
-      lastSync: '25 Nov 2026 14:36', status: 'ok', owner: 'Org Admin'
-    };
-    if (wizHandle) wizHandle.close();
-    wizHandle = null; wiz = null;
-    studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).concat([src]) }); });
-    ui.toast('success', src.name + ' terhubung · lanjutkan ke Model Data untuk memakai tabelnya');
+  function openDetail(src, trigger) {
+    detailHandle = ui.drawer.open({ title: src.name, sub: src.detail, width: 640, body: detailBody(src), onClose: function () {
+      detailHandle = null;
+      restoreFocus(trigger, '[data-source-detail="' + src.id + '"]');
+    } });
+    detailHandle.el.addEventListener('change', function (e) {
+      var sel = e.target.closest ? e.target.closest('[data-source-sim]') : null;
+      if (!sel || !detailHandle) return;
+      if (!requireSourceEdit()) return;
+      var sid = src.id, val = sel.value;
+      var saved = studio.update(function (s) {
+        return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { sim: val }) : x; }) });
+      }) !== false;
+      if (!saved) return;
+      var cur = (studio.get().sources || []).filter(function (x) { return x.id === sid; })[0];
+      if (cur) detailHandle.setBody(detailBody(cur));
+    });
   }
+
   function openWizard(connector, step) {
-    wiz = { step: step || 1, connector: connector || null, test: 'idle', form: { name: '', host: '', port: '5432', db: '', user: '', pass: '', file: '', tables: [], mode: 'Terjadwal', freq: 'Setiap hari 02:00' } };
-    wizHandle = ui.modal.open({
-      title: 'Tambah sumber data', sub: 'Langkah ' + wiz.step + ' dari 4 · ' + WSTEPS[wiz.step - 1], width: 640,
-      body: wizardBody(), footer: wizardFooter(),
-      onClose: function () { wizHandle = null; wiz = null; }
-    });
-    wizHandle.el.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('[data-source-act]') : null;
-      if (!b || !wiz) return;
-      var act = b.getAttribute('data-source-act');
-      if (act === 'wiz-connector') { wiz.connector = b.getAttribute('data-connector'); wizHandle.setFooter(wizardFooter()); wizHandle.setBody(wizardBody()); refreshWizHeader(); }
-      else if (act === 'wiz-next') wizardNext();
-      else if (act === 'wiz-back') { wiz.step -= 1; wizHandle.setBody(wizardBody()); wizHandle.setFooter(wizardFooter()); refreshWizHeader(); }
-      else if (act === 'wiz-test') runWizTest();
-    });
-    wizHandle.el.addEventListener('input', function (e) {
-      var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
-      if (!t || !wiz) return;
-      var k = t.getAttribute('data-source-field');
-      if (k.indexOf('wiz-') === 0) {
-        wiz.form[k.slice(4)] = t.value;
-        if (k === 'wiz-file') wiz.test = t.value ? 'ok' : 'idle';
-        wizHandle.setFooter(wizardFooter());
-        if (k === 'wiz-file') wizHandle.setBody(wizardBody());
-        if (k === 'wiz-mode') wizHandle.setBody(wizardBody());
-      }
-    });
-    wizHandle.el.addEventListener('change', function (e) {
-      var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
-      if (t && wiz) {
-        var k = t.getAttribute('data-source-field');
-        if (k.indexOf('wiz-') === 0) {
-          wiz.form[k.slice(4)] = t.value;
-          if (k === 'wiz-file') wiz.test = t.value ? 'ok' : 'idle';
-          wizHandle.setFooter(wizardFooter());
-          if (k === 'wiz-file' || k === 'wiz-mode') wizHandle.setBody(wizardBody());
-        }
-        return;
-      }
-      var cb = e.target.closest ? e.target.closest('[data-source-table]') : null;
-      if (cb && wiz) {
-        var v = cb.getAttribute('data-source-table');
-        wiz.form.tables = cb.checked ? wiz.form.tables.concat([v]) : wiz.form.tables.filter(function (x) { return x !== v; });
-        wizHandle.setFooter(wizardFooter());
-      }
+    if (!WIZ) return;
+    if (!requireSourceEdit()) return;
+    var saveOk = true;
+    wizHandle = WIZ.open({
+      connector: connector || null,
+      step: step || 1,
+      libs: { B: B },
+      toast: function (kind, msg) { if (kind === 'success' && !saveOk) return; ui.toast(kind, msg); },
+      onSave: function (src) {
+        saveOk = false;
+        if (!canAction('source.edit')) { if (ui.toast) ui.toast('error', 'Peran akun aktif tidak berhak menambah atau mengubah sumber data.'); return false; }
+        saveOk = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).concat([src]) }); }) !== false;
+        return saveOk;
+      },
+      onClose: function () { wizHandle = null; }
     });
   }
 
@@ -320,7 +296,7 @@ async function esthinkSourcesPage(el, ctx) {
         <strong style="min-width:210px">${g.name}</strong><span class="badge" data-variant="secondary">${g.proto}</span>
         <span>${g.site}</span><span>Polling ${g.poll}</span><span>${g.samples}</span><span class="badge badge-up">Read-only</span></div>`;
     }) : '';
-    return ui.sectionCard({ title: 'Edge Protocol Gateway (FR-B12 · simulasi read-only)', sub: 'OPC-UA, MQTT, Modbus TCP, BACnet/IP — hanya dibaca di browser ini. Tidak ada operasi tulis yang terekspos (ADR-31).', style: 'margin-bottom:16px',
+    return ui.sectionCard({ title: 'Edge Protocol Gateway (simulasi read-only)', sub: 'OPC-UA, MQTT, Modbus TCP, BACnet/IP — hanya dibaca di browser ini. Tidak ada operasi tulis yang terekspos.', style: 'margin-bottom:16px',
       body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         ${fld('Protokol', h`<select class="select" data-gapb-gw-proto aria-label="Protokol gateway">${protoOpts}</select>`)}
         <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-gw-poll>${icon('RefreshCw', 12)} Polling read-only (simulasi)</button>
@@ -332,7 +308,7 @@ async function esthinkSourcesPage(el, ctx) {
   }
   function adapterPanel() {
     var sysOpts = ['', 'HRIS', 'Access Control', 'Leasing', 'OPEX'].map(function (v) { return h`<option value="${v}"${gapB.adSys === v ? ' selected' : ''}>${v || 'Pilih sistem…'}</option>`; });
-    return ui.sectionCard({ title: 'Adapter REST/Webhook generik (FR-B14 · simulasi)', sub: 'HRIS, Access Control, Leasing, OPEX — mapping, retry, dan dedup mengikuti FR-B05/B07/B08. Payload contoh hanya diproses di browser ini.', style: 'margin-bottom:16px',
+    return ui.sectionCard({ title: 'Adapter REST/Webhook generik (simulasi)', sub: 'HRIS, Access Control, Leasing, OPEX — mapping, retry, dan dedup sesuai kebijakan backoff dan dedup. Payload contoh hanya diproses di browser ini.', style: 'margin-bottom:16px',
       body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         ${fld('Sistem sumber', h`<select class="select" data-gapb-ad-sys aria-label="Sistem sumber adapter">${sysOpts}</select>`)}
         <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-ad-run>${icon('Webhook', 12)} Jalankan adapter (simulasi)</button>
@@ -375,19 +351,24 @@ async function esthinkSourcesPage(el, ctx) {
 
   function render() {
     if (disposed) return;
+    if (!SH.guardPage(el, 'source.edit', B)) return;
+    var editOk = canAction('source.edit');
+    var canQ = canAction('question.create');
+    var active = srcTab === 'analitik' ? 'analitik' : 'perangkat';
     var st = studio.get();
     var sources = st.sources || [];
     var rows = sources.map(function (s) {
       var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === s.connector; })[0] || null;
       var Icon = ICON[s.connector] || 'Database';
+      var meta = simMeta(s);
       return h`<tr>
-        <td><div style="display:flex;gap:8px;align-items:center">${icon(Icon, 15)}<div><div style="font-weight:600">${s.name}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
+        <td><div style="display:flex;gap:8px;align-items:center">${icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
         <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
-        <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.schedule}</div></td>
+        <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
         <td style="font-family:var(--font-mono);font-size:12px">${s.lastSync}</td>
-        <td>${s.status === 'ok' ? SH.pill('Sehat', 'ok') : SH.pill('Data > 14 hari', 'warn')}</td>
+        <td data-source-status="${meta.key}">${SH.pill(meta.label, meta.tone)}</td>
         <td>${s.owner}</td>
-        <td style="white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${icon('Eye', 12)} Tabel</button>${s.connector !== 'esthink' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
+        <td style="${STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
       </tr>`;
     });
     var catalog = (B.BI_CONNECTORS || []).map(function (c) {
@@ -395,22 +376,30 @@ async function esthinkSourcesPage(el, ctx) {
       return h`<div class="card px-[12px] py-[12px]" style="opacity:${c.status === 'soon' ? .6 : 1}">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${icon(Icon, 16)}<b style="font-size:12.5px">${c.name}</b></div>
         <div style="font-size:11px;color:var(--text-300);min-height:44px">${c.desc}</div>
-        <div style="margin-top:8px">${c.builtin ? SH.pill('Terhubung', 'ok') : c.status === 'soon' ? SH.pill('Menyusul', 'neutral') : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-connect="${c.key}">Hubungkan</button>`}</div>
+        <div style="margin-top:8px">${c.builtin ? SH.pill('Terhubung', 'ok') : c.status === 'soon' ? SH.pill('Menyusul', 'neutral') : editOk ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-connect="${c.key}">Hubungkan</button>` : ''}</div>
       </div>`;
     });
-    el.innerHTML = String(ui.esthinkPage({
-      title: 'Sumber Data & Connector', domain: 'Analytics Studio · Langkah 1',
-      subtitle: 'Semua sumber data ESTHINK di satu tempat: database, berkas, dan modul ESOPT untuk Analytics Studio. Koneksi selalu read-only.',
+    var analyticsBody = h`<div role="tabpanel" id="source-panel-analitik" data-source-panel="analitik">
+      ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Koneksi selalu read-only.', pad: false, style: 'margin-bottom:16px',
+        actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-source-add>${icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>`,
+        body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${rows}</tbody></table></div>` })}
+      ${ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${catalog}</div>` })}
+    </div>`;
+    var perangkatBody = h`<div role="tabpanel" id="source-panel-perangkat" data-source-panel="perangkat">
+      ${registrySection()}
+      ${gatewayPanel()}
+      ${adapterPanel()}
+    </div>`;
+    el.innerHTML = String(h`<div data-esthink-page-scope><style>@media (max-width:600px){[data-esthink-page-scope] button{min-height:44px}[data-esthink-page-scope] button:has(>svg:only-child){min-width:44px}}</style>${ui.esthinkPage({
+      title: 'Registry Konektor', domain: 'Analytics Studio · Langkah 1',
+      subtitle: active === 'analitik'
+        ? 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Koneksi selalu read-only.'
+        : 'Registry konektor perangkat dan sistem contoh (read-only): SIMRS, LIS, PACS, ERP, CCTV, IoT, gateway, dan adapter.',
       body: h`<div>${SH.stepBar(1)}
-        ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Koneksi selalu read-only.', pad: false, style: 'margin-bottom:16px',
-          actions: h`<div style="display:flex;gap:6px"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Model Data</button><button type="button" class="btn-sm" data-source-add>${icon('Plus', 13)} Tambah sumber analitik</button></div>`,
-          body: h`<table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th></th></tr></thead><tbody>${rows}</tbody></table>` })}
-        ${registrySection()}
-        ${gatewayPanel()}
-        ${adapterPanel()}
-        ${ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px">${catalog}</div>` })}
+        ${sourceTabsHtml(active)}
+        ${active === 'analitik' ? analyticsBody : perangkatBody}
       </div>`
-    }));
+    })}</div>`);
   }
 
   function onInput(e) {
@@ -429,13 +418,17 @@ async function esthinkSourcesPage(el, ctx) {
   }
   function onClick(e) {
     var t = e.target;
+    var subBtn = t.closest && t.closest('[data-source-tab]');
+    if (subBtn) { setSourceTab(subBtn.getAttribute('data-source-tab')); return; }
+    var stepBtn = t.closest && t.closest('[data-bi-step]');
+    if (stepBtn) { var nav = ctx.navigate || App.navigate; var stTab = stepBtn.getAttribute('data-bi-step-tab'); nav(stepBtn.getAttribute('data-bi-step'), stTab ? { _tab: stTab } : undefined); return; }
     if (t.closest && t.closest('[data-gapb-gw-poll]')) { runGwPoll(); return; }
     if (t.closest && t.closest('[data-gapb-gw-write]')) { runGwWrite(); return; }
     if (t.closest && t.closest('[data-gapb-ad-run]')) { runAdapter(); return; }
     var rst = t.closest && t.closest('[data-reg-reset]');
     if (rst) { regF = { q: '', type: 'all', status: 'all', owner: 'all' }; render(); return; }
     var cd = t.closest && t.closest('[data-conn-detail]');
-    if (cd) { openConnDetail(cd.getAttribute('data-conn-detail')); if (cd.getAttribute('data-conn-detail') === 'simrs') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-conn-detail' })); return; }
+    if (cd) { openConnDetail(cd.getAttribute('data-conn-detail'), cd); if (cd.getAttribute('data-conn-detail') === 'simrs') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-conn-detail' })); return; }
     var crt = t.closest && t.closest('[data-conn-retry]');
     if (crt) {
       var cc = CONNECTORS.filter(function (x) { return x.key === crt.getAttribute('data-conn-retry'); })[0];
@@ -443,23 +436,29 @@ async function esthinkSourcesPage(el, ctx) {
       return;
     }
     var add = t.closest && t.closest('[data-source-add]');
-    if (add) { openWizard(null, 1); return; }
+    if (add) { if (requireSourceEdit()) openWizard(null, 1); return; }
     var conn = t.closest && t.closest('[data-source-connect]');
-    if (conn) { openWizard(conn.getAttribute('data-source-connect'), 2); return; }
+    if (conn) { if (requireSourceEdit()) openWizard(conn.getAttribute('data-source-connect'), 2); return; }
     var det = t.closest && t.closest('[data-source-detail]');
     if (det) {
       var src = (studio.get().sources || []).filter(function (s) { return s.id === det.getAttribute('data-source-detail'); })[0];
-      if (src) openDetail(src);
+      if (src) openDetail(src, det);
       return;
     }
     var syn = t.closest && t.closest('[data-source-sync]');
     if (syn) {
+      if (!requireSourceEdit()) return;
       var sid = syn.getAttribute('data-source-sync');
-      studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { lastSync: '25 Nov 2026 14:35', status: 'ok' }) : x; }) }); });
-      ui.toast('success', 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
+      var curSrc = (studio.get().sources || []).filter(function (x) { return x.id === sid; })[0];
+      if (curSrc && simOf(curSrc) !== 'ok') { ui.toast('error', syncFailMessage(curSrc)); return; }
+      var savedSync = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { lastSync: '25 Nov 2026 14:35', status: 'ok' }) : x; }) }); }) !== false;
+      if (savedSync) ui.toast('success', 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
       return;
     }
-    if (t.closest && t.closest('[data-source-model]')) { if (ctx.navigate) ctx.navigate('esthink-bi-model'); else App.navigate('esthink-bi-model'); }
+    if (t.closest && t.closest('[data-source-model]')) {
+      if (!canAction('question.create')) { ui.toast('error', 'Peran akun aktif tidak berhak membuka Question.'); return; }
+      if (ctx.navigate) ctx.navigate('esthink-bi-question'); else App.navigate('esthink-bi-question');
+    }
   }
 
   el.addEventListener('click', onClick);
@@ -469,7 +468,6 @@ async function esthinkSourcesPage(el, ctx) {
 
   return function () {
     disposed = true;
-    timers.forEach(function (tm) { clearTimeout(tm); });
     studio.dispose();
     if (wizHandle) { try { wizHandle.close(); } catch (e) {} wizHandle = null; }
     if (detailHandle) { try { detailHandle.close(); } catch (e) {} detailHandle = null; }

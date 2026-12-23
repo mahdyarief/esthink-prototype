@@ -65,6 +65,7 @@
       var canManage = access.rules === 'manage';
       var scope = access.outlets || null;
       var outletOptions = access.outlets ? OUTLETS.filter(function (o) { return access.outlets.includes(o.id); }) : OUTLETS;
+      try { if (AL.syncDashboardTickets) AL.syncDashboardTickets(); } catch (e) {}
 
       if (!window.EsthinkAlertRules) {
         window.EsthinkAlertRules = (D.ALERT_RULES_LIB || []).map(function (r) { var c = clone(r); c.version = c.version || 1; return c; });
@@ -72,7 +73,7 @@
       }
 
       function allAlerts() {
-        return (D.ALERTS || []).map(function (a) {
+        var list = (D.ALERTS || []).map(function (a) {
           var live = null;
           try { live = AL.findAlert(a.id); } catch (e) {}
           var src = live || a;
@@ -81,12 +82,24 @@
           if (!o.history) o.history = [];
           if (!o.evidence) o.evidence = [];
           return o;
-        }).filter(function (a) { return AL.canSeeAlert(a, access); });
+        });
+        var dashAlerts = [];
+        try { dashAlerts = AL.dashboardAlerts ? AL.dashboardAlerts() : []; } catch (e) { dashAlerts = []; }
+        dashAlerts.forEach(function (a) {
+          var o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; });
+          o.status = normStatus(o.status);
+          if (!o.history) o.history = [];
+          if (!o.evidence) o.evidence = [];
+          list.push(o);
+        });
+        return list.filter(function (a) { return AL.canSeeAlert(a, access); });
       }
       function allRules() { return window.EsthinkAlertRules || []; }
       function deletedRules() { return window.EsthinkAlertRulesDeleted || []; }
 
       var wantedTab = (ctx.params && ctx.params._tab) || (ctx.query && ctx.query._tab) || (ctx.navId === 'esthink-rules' ? 'rules' : 'inbox');
+      var qDash = (ctx.params && ctx.params.dashboard) || (ctx.query && ctx.query.dashboard) || null;
+      var qWidget = (ctx.params && ctx.params.widget) || (ctx.query && ctx.query.widget) || null;
       var tabDefs = [];
       if (access.inbox) tabDefs.push({ id: 'inbox', label: 'Inbox' });
       if (access.rules) tabDefs.push({ id: 'rules', label: 'Alert Rules' });
@@ -97,7 +110,10 @@
         mock: 'loading',
         // inbox
         outlet: (access.outlets && access.outlets.length === 1) ? access.outlets[0] : 'all',
-        q: '', status: 'terbuka', sevTab: 'all', card: null, page: 1,
+        q: '', status: qDash ? 'all' : 'terbuka', sevTab: 'all', card: null, page: 1,
+        dashFilter: qDash ? String(qDash) : null,
+        widgetFilter: qWidget ? String(qWidget) : null,
+        actionErr: '',
         selId: (ctx.params && ctx.params.alertId) || (ctx.query && ctx.query.alertId) || null,
         resolveFor: null, note: '', busy: null,
         seenIds: {}, // filled after first read
@@ -130,7 +146,10 @@
       function loadTickets() {
         if (!tenantId) { st.tickets = []; st.ticketErr = null; return Promise.resolve(); }
         return API.Tickets.list(tenantId).then(function (d) {
-          st.tickets = d || []; st.ticketErr = null;
+          st.tickets = (d || []).filter(function (t) {
+            return !AL || typeof AL.ticketVisible !== 'function' || AL.ticketVisible(t);
+          });
+          st.ticketErr = null;
         }).catch(function (e) { st.tickets = []; st.ticketErr = e && e.message ? e.message : String(e); });
       }
       function timelineToTicket(alertId, action) {
@@ -144,7 +163,7 @@
           var live = null; try { live = AL.findAlert(a.id); } catch (e) {}
           var o = {}; Object.keys(live || a).forEach(function (k) { o[k] = (live || a)[k]; });
           o.status = normStatus(o.status); return o;
-        });
+        }).filter(function (a) { return AL.canSeeAlert(a, access); });
         var missing = rawAlerts.filter(function (a) {
           return a.severity === 'critical' && a.status !== 'resolved' && !tb[a.id] && !creating.has(tenantId + ':' + a.id);
         });
@@ -192,9 +211,23 @@
       }
 
       // ---------- inbox derived ----------
+      function dashFilterName() {
+        var id = st.dashFilter;
+        if (!id) return '';
+        var dashRules = [];
+        try { dashRules = AL.dashboardRules ? AL.dashboardRules() : []; } catch (e) { dashRules = []; }
+        var r = dashRules.find(function (x) { return String(x.dashboardId) === String(id); });
+        if (r && r.dashboardName) return r.dashboardName;
+        var al = allAlerts().find(function (a) { return String(a.dashboardId) === String(id); });
+        return (al && al.dashboardName) || '';
+      }
       function inboxDerived() {
         var alerts = allAlerts();
         var inOutlet = alerts.filter(function (a) {
+          if (st.dashFilter) {
+            if (String(a.dashboardId || '') !== st.dashFilter) return false;
+            if (st.widgetFilter && String(a.widgetId || '') !== st.widgetFilter) return false;
+          }
           return (st.outlet === 'all' || a.outletId === st.outlet) && st.seenIds[a.id];
         });
         var counts = {
@@ -206,11 +239,15 @@
         var k = st.q.trim().toLowerCase();
         var tb = ticketByAlertMap();
         var base = inOutlet.filter(function (a) {
+          if (st.dashFilter) {
+            if (String(a.dashboardId || '') !== st.dashFilter) return false;
+            if (st.widgetFilter && String(a.widgetId || '') !== st.widgetFilter) return false;
+          }
           if (st.status === 'terbuka' && !OPEN.includes(a.status)) return false;
           if (['open', 'acknowledged', 'resolved'].includes(st.status) && a.status !== st.status) return false;
           if (!k) return true;
           var tCode = (tb[a.id] && tb[a.id].code) || '';
-          return [a.id, a.rule, a.metric, a.outlet, a.zone, a.sp, tCode].some(function (x) { return String(x || '').toLowerCase().includes(k); });
+          return [a.id, a.rule, a.metric, a.outlet, a.zone, a.sp, tCode, a.dashboardName].some(function (x) { return String(x || '').toLowerCase().includes(k); });
         });
         var sevCount = function (s) { return base.filter(function (a) { return a.severity === s; }).length; };
         var rows = base.filter(function (a) { return st.sevTab === 'all' || a.severity === st.sevTab; })
@@ -269,7 +306,7 @@
               rowsHtml.push(h`<tr tabindex="0" data-action="alert-open" data-id="${a.id}" class="${st.selId === a.id ? 'selected' : ''}" style="cursor:pointer">
                 <td style="color:var(--text-300)">${offset + i + 1}</td>
                 <td><span style="font-family:var(--font-mono);font-size:10.5px;font-weight:600;color:${color};border:1px solid ${color};border-radius:999px;padding:2px 8px;white-space:nowrap">${a.id}</span></td>
-                <td><div style="font-weight:600;color:var(--text-100);font-size:12.5px">${a.rule}</div><div style="font-size:11px;color:var(--text-300)">${a.attr ? a.metric + ' · ' + a.attr : a.metric}</div></td>
+                <td><div style="font-weight:600;color:var(--text-100);font-size:12.5px">${a.rule}</div><div style="font-size:11px;color:var(--text-300)">${a.attr ? a.metric + ' · ' + a.attr : a.metric}${a.dashboardName ? ' · ' + a.dashboardName : ''}</div></td>
                 <td style="font-size:12px">${a.outlet}</td>
                 <td style="font-size:12px;color:var(--text-200)">${zonaLabel(a) || '—'}</td>
                 <td>${ui.severityBadge(a.severity)}</td>
@@ -288,6 +325,8 @@
           tbody = h`<tbody>${rowsHtml}</tbody>`;
         }
         var body = h`
+          ${st.actionErr ? h`<div style="margin-bottom:12px">${ui.inlineNotice({ tone: 'down', body: h`<span>${st.actionErr}</span>` })}</div>` : ''}
+          ${st.dashFilter && dashFilterName() ? h`<div style="margin-bottom:12px">${ui.inlineNotice({ tone: 'info', body: h`<span>Menampilkan alert dashboard <b>${dashFilterName()}</b>${st.widgetFilter ? ' · widget ' + st.widgetFilter : ''}. <button type="button" class="btn-sm-ghost" data-action="alert-clear-dash" style="padding:0;font-weight:700;text-decoration:underline">Tampilkan semua</button></span>` })}</div>` : ''}
           <div class="g4 mb-4">${cardDefs.map(function (c) {
             var tone = c[3];
             return h`<div role="button" tabindex="0" data-action="alert-card" data-id="${c[0]}" style="cursor:pointer;border-radius:12px;outline:${st.card === c[0] ? '2px solid var(--' + (tone === 'cyan' ? 'info' : tone) + ')' : 'none'}">${ui.kpiCard({ label: c[1], value: loading ? '—' : String(c[2]), tone: tone, icon: c[4], sub: c[5] })}</div>`;
@@ -376,6 +415,14 @@
         return o;
       }
 
+      function outletsLabel(o) {
+        if (o === 'all' || !o || (Array.isArray(o) && !o.length)) return 'Semua outlet';
+        var ids = Array.isArray(o) ? o : [o];
+        return ids.map(function (id) {
+          var hit = OUTLETS.find(function (x) { return x.id === id || x.name === id; });
+          return hit ? hit.name : id;
+        }).join(', ');
+      }
       function renderRules() {
         var rules = allRules();
         var k = st.rq.trim().toLowerCase();
@@ -384,6 +431,33 @@
         if (st.rpage > pages) st.rpage = pages;
         var pageRows = filtered.slice((st.rpage - 1) * PER_PAGE_RULES, st.rpage * PER_PAGE_RULES);
         var loading = st.mock === 'loading', ready = st.mock === 'ready';
+        var dashRules = [];
+        try { dashRules = AL.dashboardRules ? AL.dashboardRules() : []; } catch (e) { dashRules = []; }
+        if (k) dashRules = dashRules.filter(function (r) {
+          return [r.id, r.dashboardName, r.metricName, r.metricId].some(function (x) { return String(x || '').toLowerCase().includes(k); });
+        });
+        var dashRulesCard = '';
+        if (dashRules.length) {
+          dashRulesCard = ui.sectionCard({
+            title: 'Aturan dari Dashboard', pad: false, style: 'margin-bottom:12px',
+            actions: h`<span style="font-size:11.5px;color:var(--text-300)">${dashRules.length} aturan</span>`,
+            body: h`<div style="overflow-x:auto"><table class="table"><thead><tr><th>Dashboard</th><th>Metric</th><th>Kondisi</th><th>Target</th><th>Severity</th><th>Aksi</th></tr></thead><tbody>
+              ${dashRules.map(function (r) {
+                return h`<tr data-dashboard-rule="${r.id}" data-dashboard-id="${r.dashboardId}">
+                  <td><div style="font-weight:600;color:var(--text-100);font-size:12.5px">${r.dashboardName || r.dashboardId}</div><div style="font-family:var(--font-mono);font-size:10px;color:var(--text-300)">${r.id}</div></td>
+                  <td style="font-size:12px">${r.metricName || r.metricId || '—'}</td>
+                  <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap">${r.op} ${r.threshold}</td>
+                  <td style="font-size:12px">${outletsLabel(r.outlets)}</td>
+                  <td>${ui.severityBadge(r.severity)}</td>
+                  <td><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                    <button type="button" class="btn-sm-outline" data-action="dr-open" data-dashboard="${r.dashboardId}">${App.icon('ExternalLink', 12)} Buka dashboard</button>
+                    ${canManage ? h`<button type="button" class="btn-sm-ghost" aria-label="Hapus aturan ${r.dashboardName || r.id}" data-action="dr-del" data-dashboard="${r.dashboardId}" data-widget="${r.widgetId}">${App.icon('Trash2', 13, { style: 'color:var(--down)' })}</button>` : ''}
+                  </div></td>
+                </tr>`;
+              })}
+            </tbody></table></div>`
+          });
+        }
         var head = h`<tr><th style="width:34px">#</th><th>Nama</th><th>Metric</th><th>Target</th><th>Kondisi</th><th>Min Durasi</th><th>Jadwal</th><th>Severity</th><th>Cooldown</th><th>Channels</th><th>Domain</th><th>Aktif</th><th>Aksi</th></tr>`;
         var tbody;
         if (loading) tbody = ui.tableSkeleton({ cols: 13, rows: 5 });
@@ -429,7 +503,9 @@
         }
         var openCount = allAlerts().filter(function (a) { return a.status === 'open'; }).length;
         var body = h`
+          ${st.actionErr ? h`<div style="margin-bottom:12px">${ui.inlineNotice({ tone: 'down', body: h`<span>${st.actionErr}</span>` })}</div>` : ''}
           <div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'warn', body: h`<span><b>Suppression &amp; cooldown mencegah alert flood.</b> Kanal WhatsApp/SMS belum tersedia — in-app &amp; email adalah kanal utama.</span>` })}</div>
+          ${dashRulesCard}
           <div class="fbar" style="gap:10px">
             <div style="display:flex;align-items:center;gap:8px;background:var(--bg-overlay);border:1px solid var(--border-base);border-radius:var(--radius);padding:0 10px;width:280px">${App.icon('Search', 13, { style: 'color:var(--text-300);flex-shrink:0' })}<input class="input" data-e4r-search aria-label="Cari id, nama rule & metrik…" value="${st.rq}" placeholder="Cari id, nama rule & metrik…" style="border:none;background:transparent;padding:6px 0;font-size:12.5px;box-shadow:none;width:100%"></div>
             <button type="button" class="btn-sm" data-action="e4r-reset" ${!st.rq ? h`disabled` : ''}>${App.icon('RotateCcw', 12)} Reset</button>
@@ -476,9 +552,18 @@
       }
       function acknowledge(a) {
         st.busy = a.id;
+        st.actionErr = '';
         var at = nowWIB();
         var hist = (a.history || []).concat([[at, 'Dikonfirmasi oleh ' + me]]);
-        try { AL.patchAlert(a.id, { status: 'acknowledged', ackAt: at, ackBy: me, history: hist }); } catch (e) {}
+        try {
+          AL.patchAlert(a.id, { status: 'acknowledged', ackAt: at, ackBy: me, history: hist });
+        } catch (e) {
+          st.busy = null;
+          st.actionErr = e && e.message ? e.message : 'Gagal menyimpan perubahan alert.';
+          if (ui.toast) ui.toast('error', st.actionErr);
+          render();
+          return;
+        }
         timelineToTicket(a.id, 'Alert ' + a.id + ' dikonfirmasi oleh ' + me);
         AL.logEsthinkAudit(user, 'Alert acknowledged', a.id, 'Status Open → Acknowledged');
         if (ui.toast) ui.toast('success', a.id + ' di-acknowledge');
@@ -493,10 +578,20 @@
       function doResolve() {
         var a = findLiveAlert(st.resolveFor);
         if (!a) return;
+        st.actionErr = '';
         var at = nowWIB();
         var noteT = st.note.trim();
         var hist = (a.history || []).concat([[at, 'Resolved oleh ' + me + (noteT ? ' — ' + noteT : '')]]);
-        try { AL.patchAlert(a.id, { status: 'resolved', resolvedAt: at, resolvedBy: me, resolveNote: noteT, history: hist }); } catch (e) {}
+        try {
+          AL.patchAlert(a.id, { status: 'resolved', resolvedAt: at, resolvedBy: me, resolveNote: noteT, history: hist });
+        } catch (e) {
+          st.actionErr = e && e.message ? e.message : 'Gagal menyimpan perubahan alert.';
+          if (ui.toast) ui.toast('error', st.actionErr);
+          if (resolveHandle) { closeHandle(resolveHandle); resolveHandle = null; }
+          st.resolveFor = null; st.note = '';
+          render();
+          return;
+        }
         timelineToTicket(a.id, 'Alert ' + a.id + ' resolved ' + at + ' oleh ' + me);
         AL.logEsthinkAudit(user, 'Alert resolved', a.id, 'Status Acknowledged → Resolved' + (noteT ? ' · ' + noteT : ''));
         if (ui.toast) ui.toast('success', a.id + ' ditandai selesai');
@@ -515,13 +610,7 @@
         st.selId = null;
         if (detailHandle) { closeHandle(detailHandle); detailHandle = null; }
         if (t) { ctx.navigate('ticket-all', { ticketCode: t.code }); return; }
-        window.EsthinkAlertCreateFromAlert = {
-          module: 'ESTHINK', code: a.id, sev: a.severity, device: a.outlet, site: a.outlet,
-          metricLabel: a.rule, metric: a.metric, value: a.current, threshold: a.threshold,
-          rule: a.rule + ' · ' + a.ruleVersion, zone: zonaLabel(a),
-          started: a.createdAt, recommendation: a.recommendation
-        };
-        ctx.navigate('ticket-all', { createFromAlert: window.EsthinkAlertCreateFromAlert });
+        ctx.navigate('ticket-all', { createFromAlert: a.id });
       }
       function resetInbox() {
         st.q = ''; st.status = 'terbuka'; st.sevTab = 'all'; st.card = null; st.page = 1;
@@ -1165,6 +1254,30 @@
           render();
         }
         else if (act === 'alert-goto-rules') { st.tab = 'rules'; render(); }
+        else if (act === 'alert-clear-dash') { ctx.navigate('esthink-alerts'); }
+        else if (act === 'dr-open') { ctx.navigate('esthink-bi-dash', { open: a.getAttribute('data-dashboard') }); }
+        else if (act === 'dr-del') {
+          var drDash = a.getAttribute('data-dashboard'), drWidget = a.getAttribute('data-widget');
+          var drRules = [];
+          try { drRules = AL.dashboardRules ? AL.dashboardRules() : []; } catch (e) { drRules = []; }
+          var drRule = drRules.find(function (x) { return String(x.dashboardId) === String(drDash) && String(x.widgetId) === String(drWidget); });
+          var drName = drRule ? (drRule.dashboardName || drRule.id) : drDash;
+          ui.confirm({
+            title: 'Hapus aturan dashboard ?', danger: true, confirmLabel: 'Hapus',
+            body: h`<span>Aturan alert dari dashboard <b>${drName}</b> akan dihapus dan tidak lagi memicu alert baru. <b>Alert yang sudah tercatat sebelumnya tidak terpengaruh.</b></span>`
+          }).then(function (ok) {
+            if (!ok || disposed) return;
+            st.actionErr = '';
+            try {
+              AL.removeDashboardRule(drDash, drWidget);
+              if (ui.toast) ui.toast('success', 'Aturan dashboard dihapus');
+            } catch (e) {
+              st.actionErr = e && e.message ? e.message : 'Gagal menghapus aturan dashboard.';
+              if (ui.toast) ui.toast('error', st.actionErr);
+            }
+            render();
+          });
+        }
         else if (act === 'alert-prev') { st.page = Math.max(1, st.page - 1); render(); }
         else if (act === 'alert-next') { st.page = st.page + 1; render(); }
         else if (act === 'alert-page') { st.page = Number(a.getAttribute('data-n')); render(); }

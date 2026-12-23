@@ -16,6 +16,8 @@ exports.listTrips = listTrips;
 exports.nextCode = nextCode;
 exports.saveFinanceSettings = saveFinanceSettings;
 var _supabaseClient = require("./supabaseClient");
+var _esthinkAlerts = require("./esthinkAlerts");
+var _biStudio = require("./biStudio");
 // ============================================================================
 // AtlasOne data-access layer
 // Every operational screen talks to the DB through these helpers. All reads
@@ -32,6 +34,24 @@ async function listTenants() {
   return data;
 }
 
+function ticketVisible(ticket) {
+  try {
+    if (_esthinkAlerts && typeof _esthinkAlerts.ticketVisible === 'function') {
+      var visible = _esthinkAlerts.ticketVisible(ticket);
+      if (typeof visible === 'boolean') return visible;
+    }
+  } catch (e) {/* jatuh ke cadangan */}
+  if (!ticket || typeof ticket !== 'object') return true;
+  var aid = ticket.alertId || ticket.source_ref || '';
+  if (!aid) {
+    var m = /^\[ALERT (.+?)\]/.exec(ticket.title || '');
+    aid = m ? m[1] : '';
+  }
+  return !/^ALT-D-/i.test(String(aid || ''));
+}
+function ticketIdLooksDashboardAlert(ticketId) {
+  return /^(?:tk-)?alt-d-/i.test(String(ticketId || ''));
+}
 // ---- Generic helpers -------------------------------------------------------
 // Most operational tables share the same tenant-scoped CRUD shape.
 function tenantTable(table, {
@@ -44,6 +64,7 @@ function tenantTable(table, {
         error
       } = await _supabaseClient.supabase.from(table).select(select).eq('tenant_id', tenantId).order(order);
       if (error) throw error;
+      if (table === 'tickets' && Array.isArray(data)) return data.filter(ticketVisible);
       return data;
     },
     async create(tenantId, row) {
@@ -224,6 +245,20 @@ async function getAllSeries(tenantId) {
 
 // ---- Tickets with timeline -------------------------------------------------
 async function getTicketTimeline(ticketId) {
+  try {
+    const parent = await _supabaseClient.supabase.from('tickets').select('*').eq('id', ticketId).maybeSingle();
+    if (parent && !parent.error) {
+      if (parent.data) {
+        if (!ticketVisible(parent.data)) return [];
+      } else if (ticketIdLooksDashboardAlert(ticketId)) {
+        return [];
+      }
+    } else if (ticketIdLooksDashboardAlert(ticketId)) {
+      return [];
+    }
+  } catch (e) {
+    if (ticketIdLooksDashboardAlert(ticketId)) return [];
+  }
   const {
     data,
     error
