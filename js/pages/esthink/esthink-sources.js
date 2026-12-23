@@ -13,7 +13,9 @@ async function esthinkSourcesPage(el, ctx) {
   var SH = window.__biStudio; SH.setB(B);
   if (!SH.guardPage(el, 'source.edit', B)) return function () {};
   await App.load('js/pages/esthink/components/source-wizard.js');
-  var WIZ = window.__sourceWizard;
+  await App.load('js/pages/esthink/components/target-connections.js');
+  var WIZ = window.__sourceWizard, TC = window.__targetConnections;
+  var W = await App.lib('lib/biWarehouse.js'), P = await App.lib('lib/biPipeline.js');
   var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
 
   var ICON = { esthink: 'Boxes', esopt: 'Server', postgres: 'Database', mysql: 'Database', mssql: 'Database', file: 'FileSpreadsheet' };
@@ -226,11 +228,13 @@ async function esthinkSourcesPage(el, ctx) {
     </div>`;
   }
   function detailBody(src) {
-    var hasKnown = (src.tables || []).some(function (t) { return tableFor(t); });
+    var columns = TC.sourceColumns(P, studio.get(), src);
+    var isBranch = columns.length > 0 && !(src.tables || []).some(function (t) { return tableFor(t); });
+    var hasKnown = isBranch || (src.tables || []).some(function (t) { return tableFor(t); });
     var opts = WIZ && WIZ.SIM_OPTIONS ? WIZ.SIM_OPTIONS : [['ok', 'Sehat']];
     var curKey = simMeta(src).key;
     return h`<div>
-      ${(src.tables || []).map(function (t) { return tablePreview(t); })}
+      ${isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(t); })}
       ${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
       ${connectionSummary(src)}
       ${ui.field({ label: 'Simulasikan kondisi', span: 1, hint: 'Menulis kondisi simulasi sumber ini di tabel.', control: h`<select class="select" data-source-sim>${opts.map(function (x) { return h`<option value="${x[0]}"${curKey === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
@@ -256,14 +260,15 @@ async function esthinkSourcesPage(el, ctx) {
     });
   }
 
-  function openWizard(connector, step) {
+  function openWizard(connector, step, role) {
     if (!WIZ) return;
     if (!requireSourceEdit()) return;
     var saveOk = true;
     wizHandle = WIZ.open({
       connector: connector || null,
       step: step || 1,
-      libs: { B: B },
+      role: role,
+      libs: { B: B, W: W },
       toast: function (kind, msg) { if (kind === 'success' && !saveOk) return; ui.toast(kind, msg); },
       onSave: function (src) {
         saveOk = false;
@@ -380,9 +385,10 @@ async function esthinkSourcesPage(el, ctx) {
       </div>`;
     });
     var analyticsBody = h`<div role="tabpanel" id="source-panel-analitik" data-source-panel="analitik">
-      ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Koneksi selalu read-only.', pad: false, style: 'margin-bottom:16px',
+      ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px',
         actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-source-add>${icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>`,
         body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${rows}</tbody></table></div>` })}
+      ${TC.html(W, B)}
       ${ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${catalog}</div>` })}
     </div>`;
     var perangkatBody = h`<div role="tabpanel" id="source-panel-perangkat" data-source-panel="perangkat">
@@ -393,7 +399,7 @@ async function esthinkSourcesPage(el, ctx) {
     el.innerHTML = String(h`<div data-esthink-page-scope><style>@media (max-width:600px){[data-esthink-page-scope] button{min-height:44px}[data-esthink-page-scope] button:has(>svg:only-child){min-width:44px}}</style>${ui.esthinkPage({
       title: 'Registry Konektor', domain: 'Analytics Studio · Langkah 1',
       subtitle: active === 'analitik'
-        ? 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Koneksi selalu read-only.'
+        ? 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Sumber hanya dibaca; tujuan ditulis setelah disetujui admin.'
         : 'Registry konektor perangkat dan sistem contoh (read-only): SIMRS, LIS, PACS, ERP, CCTV, IoT, gateway, dan adapter.',
       body: h`<div>${SH.stepBar(1)}
         ${sourceTabsHtml(active)}
@@ -435,6 +441,7 @@ async function esthinkSourcesPage(el, ctx) {
       if (cc) { ui.toast('success', 'Simulasi retry ' + cc.name + ': ' + cc.retries + ' percobaan ulang dengan backoff otomatis; duplikat tetap dibuang (dedup)'); if (cc.key === 'simrs') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-conn-row-retry' })); }
       return;
     }
+    if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); }, navigate: ctx.navigate || App.navigate })) return;
     var add = t.closest && t.closest('[data-source-add]');
     if (add) { if (requireSourceEdit()) openWizard(null, 1); return; }
     var conn = t.closest && t.closest('[data-source-connect]');

@@ -322,7 +322,20 @@ const BI_SOURCES_SEED = exports.BI_SOURCES_SEED = [{
   lastSync: '3 Nov 2026 09:12',
   status: 'warn',
   owner: 'Commercial'
-}];
+}, ...[1, 2, 3].map(n => ({
+  id: 'src-cabang-' + n,
+  role: 'source',
+  unit: 'cabang',
+  connector: n === 2 ? 'mysql' : 'postgres',
+  name: 'DB Cabang ' + n,
+  detail: `cabang${n}-db.contoh.internal:${n === 2 ? 3306 : 5432} / pos (read-only)`,
+  tables: ['pos.transaksi_cabang_' + n],
+  mode: 'Terjadwal',
+  schedule: 'Setiap hari 02:00',
+  lastSync: '25 Nov 2026 02:00',
+  status: 'ok',
+  owner: 'Org Admin'
+}))];
 
 // ── Model data (dataset) ──────────────────────────────────────────────────────
 // Dimensi: diambil dari kolom tabel atau turunan tanggal. Ukuran: agregasi kolom
@@ -720,38 +733,32 @@ function tableSiteInfo(t) {
     if (names.indexOf('outlet_id') >= 0 || names.indexOf('outlet') >= 0) siteDim = 'outlet';
   }
   const hasSite = !!(siteDim || siteColumn);
-  return { mapped: !!mapped && hasSite, orgData, siteDim, siteColumn };
+  return { mapped: !!mapped && hasSite, orgData, siteDim, siteColumn, column: scopeColumnOf(t, siteDim, siteColumn) };
 }
-function rowScopeValues(info, row) {
-  const vals = [];
-  const push = v => { if (v != null && String(v).trim() !== '') vals.push(v); };
-  if (info.siteColumn) push(row[info.siteColumn]);
-  if (info.siteDim) {
-    if (info.siteDim === 'outlet') {
-      try { push(dimValue('outlet', row)); } catch (e) {}
-      push(row.outlet_id);
-      push(row.outlet);
-    } else {
-      const dd = DIM_BY_ID[info.siteDim] || BI_DIMS.find(x => x && x.id === info.siteDim);
-      if (dd && dd.from) push(row[dd.from]);
-      push(row[info.siteDim]);
-    }
-  }
-  if (!info.siteDim && !info.siteColumn) { push(row.outlet_id); push(row.outlet); }
-  return vals;
+/** Satu kolom yang menentukan outlet sebuah baris. Kolom outlet lain di baris yang sama tidak ikut membuka akses. */
+function scopeColumnOf(t, siteDim, siteColumn) {
+  if (siteColumn || !siteDim) return siteColumn;
+  if (siteDim === 'outlet') return (t.columns || []).some(c => c && c.name === 'outlet_id') ? 'outlet_id' : 'outlet';
+  const dd = DIM_BY_ID[siteDim] || BI_DIMS.find(x => x && x.id === siteDim);
+  return dd && dd.from || siteDim;
 }
 function rowAllowedByScope(info, row, keys) {
   if (info.orgData) return true;
-  if (!info.mapped) return false;
-  const vals = rowScopeValues(info, row);
-  for (let i = 0; i < vals.length; i++) if (keys.has(normOutletKey(vals[i]))) return true;
-  // bila nilai outlet_id berupa kode aplikasi (OUT-04), atau baris punya outlet_id BI (O-KMG)
-  const oid = row && row.outlet_id != null ? OUTLET_BY_ID[row.outlet_id] : null;
-  if (oid && keys.has(normOutletKey(oid.outlet))) return true;
-  return false;
+  const k = info.mapped && row ? normOutletKey(row[info.column]) : '';
+  return !!k && keys.has(k);
 }
+/** Nama kolom teks yang isinya outlet, dikenali dari nilainya. known(nilai) = kode tambahan yang juga dianggap outlet. */
+function outletColumnsOf(columns, rows, known) {
+  const keys = new Set();
+  BI_OUTLETS.forEach(o => [o.outlet_id, o.outlet].forEach(v => keys.add(normOutletKey(v))));
+  outletMasterList().forEach(o => o && [o.id, o.code, o.name].forEach(v => { const k = normOutletKey(v); if (k) keys.add(k); }));
+  return (columns || []).filter(c => c.type !== 'number' && c.type !== 'date'
+    && [...new Set((rows || []).map(r => r[c.name]))].some(v => keys.has(normOutletKey(v)) || !!known && known(v))).map(c => c.name);
+}
+exports.outletColumnsOf = outletColumnsOf;
+/** Data organisasi hanya bila ditandai dan tidak punya kolom outlet. */
 function orgDataOf(ds) {
-  return !!(ds && (ds.orgData === true || String(ds.orgData).toLowerCase() === 'true'));
+  return !!(ds && !ds.siteColumn && (ds.orgData === true || String(ds.orgData).toLowerCase() === 'true'));
 }
 exports.orgDataOf = orgDataOf;
 function encScope(v) { return encodeURIComponent(String(v)).replace(/%/g, '-'); }
@@ -1760,6 +1767,7 @@ function can(userOrAction, maybeAction) {
     case 'question.create': return canQCreate;
     case 'question.sql': return canSql;
     case 'source.edit': return canPrep;
+    case 'studio.limits': return orgAdmin;
     case 'dashboard.create': return canDash;
     case 'explore.use': return canDash;
     case 'lineage.view': return canLineageView;
@@ -2059,8 +2067,10 @@ function runQuery({
       });
       a.sum += v;
       a.n += 1;
-      a.max = Math.max(a.max, v);
-      a.min = Math.min(a.min, v);
+      if (v != null) {
+        a.max = Math.max(a.max, v);
+        a.min = Math.min(a.min, v);
+      }
     }
   }
   const val = (acc, id) => {
@@ -2068,7 +2078,7 @@ function runQuery({
       const a = acc[id];
       if (!a) return null;
       const ag = mById[id].agg;
-      return ag === 'avg' ? a.sum / a.n : ag === 'count' ? a.n : ag === 'max' ? a.max : ag === 'min' ? a.min : a.sum;
+      return ag === 'avg' ? a.sum / a.n : ag === 'count' ? a.n : ag === 'max' || ag === 'min' ? (isFinite(a[ag]) ? a[ag] : null) : a.sum;
     }
     const c = cById[id];
     if (!c) return null;
@@ -2097,10 +2107,23 @@ function runQuery({
     const by = dimSort(dims[0]);
     rows.sort((a, b) => by(a[dims[0]], b[dims[0]]));
   }
+  // Total baris tertentu dari hasil ini, dihitung dari kelompoknya, bukan dengan menjumlahkan angka yang tampil.
+  const total = list => {
+    const acc = {};
+    list.forEach(r => Object.entries((groups.get(r._k) || { _acc: {} })._acc).forEach(([id, a]) => {
+      const t = acc[id] || (acc[id] = { sum: 0, n: 0, max: -Infinity, min: Infinity });
+      t.sum += a.sum;
+      t.n += a.n;
+      t.max = Math.max(t.max, a.max);
+      t.min = Math.min(t.min, a.min);
+    }));
+    return Object.fromEntries(measures.map(id => [id, val(acc, id)]));
+  };
   return {
     rows,
     notes: [...notes],
-    denied: false
+    denied: false,
+    total
   };
 }
 function distinctValues(dimId) {
@@ -2855,6 +2878,8 @@ function syncModelTables(state) {
       if (owner && !ds.ownerEmail) ds.ownerEmail = owner;
       const fields = effectiveQuestionFields(q);
       const filters = fields.filters || {};
+      // Question yang kemudian memuat Outlet tidak lagi data organisasi.
+      if (orgDataOf(ds) && Array.isArray(fields.dims) && fields.dims.indexOf('outlet') >= 0) Object.assign(ds, { siteColumn: 'outlet_id', siteMapped: true });
       const rows = (baseT.rows || []).filter(row => {
         for (const fd of Object.keys(filters)) {
           const vals = filters[fd];
@@ -2906,6 +2931,8 @@ function syncModelTables(state) {
       type: c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text',
       label: c.label || c.name
     }));
+    // Tanda organisasi tidak berlaku untuk data yang punya kolom outlet, juga data yang tersimpan sebelum aturan ini.
+    if (orgDataOf(ds)) { const found = outletColumnsOf(tableCols, ds.modelRows); if (found.length) ds.siteColumn = found.includes('outlet_id') ? 'outlet_id' : found[0]; }
     BI_TABLES[mdlId] = {
       id: mdlId,
       source: ds.sourceId || 'src-esthink',
@@ -2920,15 +2947,27 @@ function syncModelTables(state) {
       orgData: orgDataOf(ds)
     };
     const expectedMeasures = new Set();
+    // Mart memakai dimensi acuan bersama untuk Tanggal dan Outlet, bukan salinannya sendiri.
+    const sharedDims = Array.isArray(ds.sharedDims) ? ds.sharedDims : [];
+    const sharedCols = [sharedDims.includes('tanggal') && 'date', sharedDims.includes('outlet') && 'outlet_id'];
+    BI_DIMS.forEach(d => { if (sharedDims.includes(d.id)) d.tables.push(mdlId); });
     cols.forEach((c, ci) => {
+      if (sharedCols.includes(c.name)) return;
       const slug = _slugModelCol(c.name || c.label || ('col' + ci));
       if (c.type === 'number') {
-        const mid = c.measureId || (ds.id + '__' + slug);
+        const mid = c.measureId || (ds.id + '__' + slug), agg = c.agg || 'sum';
+        let m = state.measures.find(x => x && x.id === mid);
+        // autoAgg = agregasi yang dipasang otomatis; bila berbeda dari agg, pengguna sudah mengubahnya.
+        const touched = !!m && (m.agg || 'sum') !== (m.autoAgg || 'sum');
+        if ((agg === 'none' || agg === 'ulang') && !touched) { delete c.measureId; return; }
         c.measureId = mid;
         expectedMeasures.add(mid);
-        let m = state.measures.find(x => x && x.id === mid);
+        if (m && !touched) {
+          m.agg = agg;
+          if (agg === 'sum') delete m.autoAgg; else m.autoAgg = agg;
+        }
         if (!m) {
-          m = { id: mid, label: c.label || c.name, table: mdlId, col: c.name, agg: 'sum', fmt: c.fmt || 'int', status: 'Draft' };
+          m = { id: mid, label: c.label || c.name, table: mdlId, col: c.name, agg, ...(agg === 'sum' ? {} : { autoAgg: agg }), fmt: c.fmt || 'int', status: 'Draft' };
           applyMeasureOwner(m, owner);
           state.measures.push(m);
         } else {
@@ -2961,8 +3000,9 @@ function syncModelTables(state) {
       const firstDim = cols.find(c => c.type !== 'number' && c.dimId);
       ds.siteDim = firstDim ? firstDim.dimId : 'outlet';
     }
+    if (sharedCols.includes('outlet_id')) Object.assign(ds, { siteDim: 'outlet', siteColumn: 'outlet_id', siteMapped: true, rls: true });
     if (BI_TABLES[mdlId]) {
-      BI_TABLES[mdlId].siteColumn = ds.siteColumn || (siteCol ? siteCol.name : null);
+      BI_TABLES[mdlId].siteColumn = siteCol ? siteCol.name : ds.siteColumn || null;
       BI_TABLES[mdlId].siteDim = ds.siteDim || null;
       BI_TABLES[mdlId].siteMapped = !!ds.siteMapped;
       BI_TABLES[mdlId].orgData = orgDataOf(ds);
@@ -3299,6 +3339,7 @@ function withSourceDefaults(src) {
   const out = Object.assign({}, src);
   if (out.ssh === undefined) out.ssh = null;
   if (!out.sim) out.sim = 'ok';
+  if (!out.role) out.role = 'source';
   return out;
 }
 function seedStudio() {

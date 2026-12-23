@@ -4,6 +4,9 @@
 // page handlers via CustomEvent 'et:success' with the event detail named here.
 // Reports chapter is the FR-S04 expansion scheduling surface (Epic K FR-K01-07
 // are baseline, so no K-only chapter); no real delivery or public link.
+// Menyusun alur di Data Preparation memerlukan layar minimal 1024 px. Dipakai juga
+// oleh journeys.js dan actions/studio.js.
+window.ETNarrow = window.matchMedia('(max-width:1023px)').matches;
 (window.ETChapters ||= []).push(
   {
     id: 'studio-prep',
@@ -14,12 +17,35 @@
     email: 'store@kri.test',
     prerequisite: "Masuk sebagai store@kri.test (demo-user). Pipeline awal terpilih adalah pipeline pertama yang tampil. Berkas contoh: outlet_id,tanggal,kategori,jumlah dengan baris O-KGF,2026-11-01,Elektronik,12 dan O-KMG,2026-11-01,F&B,30. Kolom outlet_id dikenali sebagai kolom site yang sah.",
     fr: ['FR-S07', 'FR-S08', 'FR-S15'],
-    outcome: 'Validasi lokal menunjukkan 2 baris valid, dataset tercatat di registri lokal, dan satu langkah Filter baris muncul pada Langkah transformasi.',
+    outcome: 'Validasi lokal menunjukkan 2 baris valid, dataset tercatat di registri lokal, dan satu langkah Filter baris muncul di alur pipeline.',
     startRoute: 'esthink-bi-prep',
     steps: [
       { instruction: 'Klik Unggah dataset (CSV/XLSX), lalu pilih berkas CSV berisi header outlet_id,tanggal,kategori,jumlah dan baris O-KGF,2026-11-01,Elektronik,12 serta O-KMG,2026-11-01,F&B,30. Tunggu hasil validasi lokal tampil dengan 2 baris valid. Berkas hanya dibaca di browser ini.', target: '[data-bi-prep-upload]', event: 'studio-prep-upload-validated' },
       { instruction: 'Klik Catat ke registri dataset pada kartu Hasil validasi lokal. Dataset tercatat sebagai contoh simulasi; mengunggah berkas yang sama lagi tidak menambah baris (idempoten).', target: '[data-bi-prep-commit]', event: 'studio-dataset-registered' },
-      { instruction: 'Pada kartu Langkah transformasi, klik Filter baris. Satu langkah filter baru harus muncul dan pratinjau sampel di bawahnya terhitung ulang.', target: '[data-bi-prep-addstep="filter"]', event: 'studio-prep-step-added' },
+      { instruction: 'Pada baris Tambah langkah, klik Filter baris. Satu langkah filter baru harus muncul di alur. Keterangan Perlu diperbaiki wajar karena syarat filternya belum diisi.', target: '[data-bi-prep-addstep="filter"]', event: 'studio-prep-step-added' },
+    ],
+  },
+  {
+    id: 'studio-cabang-mart',
+    group: 'Analytics Studio',
+    title: 'Gabungkan data tiga cabang sampai menjadi dashboard',
+    goal: 'Gabungkan penjualan dari tiga database cabang, bersihkan datanya, ringkas per outlet per hari, tampilkan di dashboard, lalu telusuri angkanya kembali ke cabang asal.',
+    role: 'Pengguna perusahaan KRI',
+    email: 'store@kri.test',
+    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Gunakan layar dengan lebar minimal 1024 px karena alur disusun di kanvas. Data ketiga cabang adalah contoh dan semua koneksi disimulasikan.',
+    fr: ['FR-S01', 'FR-S08', 'FR-S09', 'FR-S10'],
+    outcome: 'Data tiga cabang menjadi 350 transaksi bersih dan 150 baris ringkasan harian. Dashboard menampilkan pendapatan Rp168.678.000 dalam bentuk ringkas, dan Lineage Explorer menunjukkan jalurnya sampai DB Cabang 1, 2, dan 3.',
+    startRoute: 'esthink-bi-prep',
+    steps: [
+      { instruction: 'Klik Gabungkan cabang ke ODS. Alur dengan tiga sumber cabang harus muncul, dan langkah Tujuan menampilkan 350 baris.', target: '[data-bi-prep-from="cabang-ods"]', event: 'studio-flow-created' },
+      { instruction: 'Klik langkah Hapus duplikat pada alur untuk melihat jumlah baris yang dibuang. Lalu klik Uji coba. Hasilnya harus menyebut 376 baris dibaca dan 350 baris keluar, tanpa mengubah tabel tujuan.', target: '[data-bi-prep-test]', event: 'studio-flow-tested' },
+      { instruction: 'Klik Terbitkan. Status di bawah nama pipeline harus berubah menjadi Terbit versi 1.', target: '[data-bi-prep-publish]', event: 'studio-flow-published' },
+      { instruction: 'Klik Jalankan. Pesan hasil harus menyebut 350 baris ditulis ke DB Analitik. Status Sebagian berarti ada baris yang ditolak karena nilainya salah atau kode outletnya tidak dikenal.', target: '[data-bi-prep-run]', event: 'studio-flow-ran' },
+      { instruction: 'Klik ODS ke Mart Sales. Alur ini meringkas transaksi per outlet per hari, dan langkah Tujuan menampilkan 150 baris.', target: '[data-bi-prep-from="ods-sales"]', event: 'studio-flow-created' },
+      { instruction: 'Klik Terbitkan untuk alur ODS ke Mart Sales.', target: '[data-bi-prep-publish]', event: 'studio-flow-published' },
+      { instruction: 'Klik Jalankan. Pesan hasil harus menyebut 150 baris menjadi model "ODS ke Mart Sales".', target: '[data-bi-prep-run]', event: 'studio-flow-ran' },
+      { instruction: 'Klik Report Builder pada baris langkah di atas. Pilih model ODS ke Mart Sales, isi nama Sales Cabang, tambahkan visual KPI, lalu klik dua kali ukuran Pendapatan cabang. Kartu harus menampilkan Rp168,7 jt. Klik Simpan draf.', target: '[data-bi-save-draft], [data-bi-step="esthink-bi-builder"]', event: 'studio-dashboard-draft-saved' },
+      { instruction: 'Klik Publikasikan dan konfirmasi. Pada dashboard yang terbuka, klik Asal angka di kartu Pendapatan cabang. Jalurnya harus sampai ke DB Cabang 1, 2, dan 3. Terakhir, klik Ekspor lineage (CSV).', target: '[data-bi-lineage-export], [data-bi-origin], [data-bi-publish]', event: 'studio-lineage-exported' },
     ],
   },
   {
@@ -54,7 +80,7 @@
     steps: [
       { instruction: 'Pada baris Absensi staf (HRIS) berstatus Gagal tanggal 29 Nov 2026 02:00, klik Detail. Detail harus memuat error koneksi dan dampak dashboard stale.', target: '[data-bi-mon-detail="3"]', event: 'studio-pipeline-detail-opened' },
       { instruction: 'Klik Coba ulang sekarang pada detail yang terbuka. Status baris itu harus berubah Sukses dan tombol Coba ulang pada detail itu hilang.', target: '[data-bi-mon-retry="3"]', event: 'studio-pipeline-retried' },
-      { instruction: 'Buka halaman Lineage Explorer dari Analytics Studio. Halaman ini menunjukkan kolom Sumber, Tabel, Dataset, Metrik, dan Widget.', route: 'esthink-bi-lineage' },
+      { instruction: 'Buka halaman Lineage Explorer dari Analytics Studio. Halaman ini menunjukkan kolom Sumber, Tabel & pipeline, Dataset, Metrik, dan Widget.', route: 'esthink-bi-lineage' },
       { instruction: 'Pada kolom Metrik, klik simpul Pendapatan. Jalur terkaitnya tersorot dan varian lineage lain meredup.', target: '[data-bi-lineage-node="m:pendapatan"]', event: 'studio-lineage-highlighted' },
       { instruction: 'Klik Ekspor lineage (CSV). Berkas lineage.csv dengan kolom dari dan ke harus terunduh dari browser.', target: '[data-bi-lineage-export]', event: 'studio-lineage-exported' },
     ],
@@ -96,3 +122,15 @@
     ],
   },
 );
+
+// Di layar sempit bab pertama menguji pipeline yang sudah ada, bukan menambah langkah.
+if (window.ETNarrow) {
+  const prep = window.ETChapters.find((c) => c.id === 'studio-prep');
+  Object.assign(prep, {
+    title: 'Unggah dataset, catat ke registri, uji pipeline',
+    goal: 'Unggah CSV contoh dari browser, catat baris valid ke registri dataset lokal, lalu uji pipeline terpilih tanpa mengubah tabel tujuannya.',
+    outcome: 'Validasi lokal menunjukkan 2 baris valid, dataset tercatat di registri lokal, dan uji coba pipeline menampilkan jumlah baris yang dibaca dan keluar.',
+    steps: prep.steps.slice(0, 2).concat({ instruction: 'Klik Uji coba. Hasilnya menampilkan jumlah baris yang dibaca dan keluar, dan tabel tujuan tidak diubah. Menambah langkah memerlukan layar minimal 1024 px.', target: '[data-bi-prep-test]', event: 'studio-flow-tested' }),
+  });
+  window.ETChapters.find((c) => c.id === 'studio-cabang-mart').steps[0].instruction = 'Bab ini memerlukan layar minimal 1024 px karena alur disusun di kanvas. Buka bab ini di laptop atau layar yang lebih lebar.';
+}

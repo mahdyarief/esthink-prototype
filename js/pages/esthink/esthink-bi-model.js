@@ -101,7 +101,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var siteDimDef = (B.BI_DIMS || []).find(function (d) { return d.id === ds.siteDim; });
     var siteLabel = siteDimDef ? siteDimDef.label : 'Site';
     function total(id) { var r = B.runQuery({ measures: [id], from: rg.from, to: rg.to, measureDefs: measureDefs, calcDefs: calcDefs }); return r.rows[0] ? r.rows[0][id] : undefined; }
-    function srcName(id) { var s = (st.sources || []).find(function (x) { return x.id === id; }); return s ? s.name : id; }
+    function srcName(id) { var s = (st.sources || []).find(function (x) { return x.id === id; }); return s ? s.name : (ds.location && ds.location.connId === id ? ds.location.connName : id); }
 
     // ── tables in model ──
     var tableCards = ds.tables.map(function (t) {
@@ -184,6 +184,26 @@ App.page('esthink-bi-model', async function (el, ctx) {
         pad: false,
         style: 'margin-bottom:16px',
         body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Nama tampilan</th><th>Tipe</th><th>Deskripsi</th></tr></thead><tbody>${colRows}</tbody></table></div>`
+      });
+    }
+
+    // ── lokasi data hasil pipeline ──
+    var locationCard = '';
+    if (ds.location) {
+      var cell = function (label, value) {
+        return h`<div><div style="font-size:10.5px;color:var(--text-300);margin-bottom:3px">${label}</div><div style="font-size:12.5px;color:var(--text-100);line-height:1.45;overflow-wrap:anywhere">${value || '—'}</div></div>`;
+      };
+      var shared = ds.sharedDims || [];
+      var refs = [shared.indexOf('outlet') >= 0 && 'Outlet', shared.indexOf('tanggal') >= 0 && 'Tanggal'].filter(Boolean);
+      locationCard = ui.sectionCard({
+        title: 'Lokasi data',
+        sub: 'Model ini diisi oleh pipeline di Data Preparation',
+        style: 'margin-bottom:16px',
+        body: h`<div data-bi-model-location style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+          ${cell('Database', ds.location.connName)}${cell('Skema', ds.location.schema)}${cell('Tabel', ds.location.table)}${cell('Butir data', ds.grain)}
+          ${cell('Waktu data', (ds.health && ds.health.dataAt) || ds.refreshedAt)}${cell('Versi pipeline', ds.pipelineVersion ? 'v' + ds.pipelineVersion : '')}
+          <div data-bi-model-refs>${cell('Tabel acuan bersama', refs.join(', ') || 'Tidak ada')}</div>
+        </div>`
       });
     }
 
@@ -320,7 +340,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       domain: 'Analytics Studio · Langkah 3',
       subtitle: 'Satukan tabel dari berbagai sumber: tentukan peran field, relasi, ukuran hitung, dan siapa boleh melihat baris mana.',
       actions: actions,
-      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar(3)}${originCard}${freshCard}${columnsCard}${tablesCard}${relCard}<div class="g2" style="align-items:start;margin-bottom:16px">${dimsCard}${measCard}</div>${calcsCard}${usageCard}${securityCard}</div>`
+      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar(3)}${originCard}${locationCard}${freshCard}${columnsCard}${tablesCard}${relCard}<div class="g2" style="align-items:start;margin-bottom:16px">${dimsCard}${measCard}</div>${calcsCard}${usageCard}${securityCard}</div>`
     }));
   }
 

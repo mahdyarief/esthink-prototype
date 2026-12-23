@@ -206,6 +206,7 @@
         '.bi-prep-settings .input,.bi-prep-settings .select{width:100%!important;max-width:100%!important;box-sizing:border-box}' +
         '.bi-mon-row{grid-template-columns:minmax(0,1fr)!important}' +
         '.bi-mon-row>*{min-width:0!important}' +
+        '.bi-mon button,.bi-mon a,.bi-mon select,.bi-lineage button,.bi-lineage a,.bi-lineage select,.bi-lineage input,[data-bi-health-monitor]{min-height:44px}' +
         '[data-bi-card]{grid-column:span 12 / span 12!important}' +
         '[data-bi-card][data-bi-vis="kpi"]{grid-column:span 6 / span 6!important}' +
         '[data-bi-card][data-bi-vis="kpi"] [data-bi-card-body]>div>div:first-child{font-size:20px!important;overflow-wrap:anywhere}' +
@@ -336,7 +337,7 @@
         : function (a, b) { return ((a[m] == null ? Infinity : a[m]) - (b[m] == null ? Infinity : b[m])); });
     }
     if (visual.topN > 0 && !(visual.legend || []).length) rows = rows.slice(0, visual.topN);
-    return { rows: rows, notes: res.notes };
+    return { rows: rows, notes: res.notes, total: res.total(rows), cut: rows.length < res.rows.length };
   }
 
   // Pivot: rows per axis value, columns per legend value (first measure).
@@ -356,8 +357,9 @@
   function hint(children) {
     return h`<div style="min-height:60px;display:grid;place-items:center;font-size:12px;color:var(--text-300);text-align:center"><div>${children}</div></div>`;
   }
-  function dataTable(B, rows, dims, ms, pickAttr) {
-    var totals = ms.map(function (m) { return m.fmt === 'pct' ? null : rows.reduce(function (s, r) { return s + (r[m.id] || 0); }, 0); });
+  function dataTable(B, data, dims, ms, pickAttr) {
+    var rows = data.rows;
+    var totals = ms.map(function (m) { var t = data.total[m.id]; return m.fmt === 'pct' ? null : t == null && m.agg === 'sum' ? 0 : t; });
     var head = dims.map(function (d) { return h`<th>${dimName(B, d)}</th>`; }).concat(ms.map(function (m) { return h`<th style="text-align:right">${m.label}</th>`; }));
     var body = rows.map(function (r) {
       var cells = dims.map(function (d) { return h`<td style="font-weight:500">${B.dimLabel(d, r[d])}</td>`; })
@@ -365,7 +367,7 @@
       var rowAttr = dims.length && pickAttr ? h` data-bi-pick-dim="${dims[0]}" data-bi-pick-value="${String(r[dims[0]])}" style="cursor:pointer"` : '';
       return h`<tr${rowAttr}>${cells}</tr>`;
     });
-    var totalRow = dims.length ? h`<tr style="font-weight:700;background:var(--bg-overlay)"><td colspan="${dims.length}">Total</td>${totals.map(function (t, i) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px">${t == null ? '' : B.fmtValue(t, ms[i].fmt)}</td>`; })}</tr>` : '';
+    var totalRow = dims.length ? h`<tr style="font-weight:700;background:var(--bg-overlay)"><td colspan="${dims.length}">${data.cut ? 'Total ' + rows.length + ' baris yang tampil' : 'Total'}</td>${totals.map(function (t, i) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px">${t == null ? '' : B.fmtValue(t, ms[i].fmt)}</td>`; })}</tr>` : '';
     return h`<div style="max-height:320px;overflow:auto"><table class="table dtable"><thead><tr>${head}</tr></thead><tbody>${body}${totalRow}</tbody></table></div>`;
   }
   function matrixTable(B, rows, axis, legend, m, pickAttr) {
@@ -477,7 +479,7 @@
       return { html: funnelBody(B, stages, m0.fmt, height, pickFor, function (k) { return axis ? dimOf(k) : 1; }), notes: notes };
     }
     if (visual.type === 'denah') return { html: denahBody(B, rows, axis, m0, visual.alert, height, hasPick, dimOf), notes: notes };
-    if (visual.type === 'table') return { html: dataTable(B, rows, visual.axis || [], (visual.values || []).map(M), hasPick), notes: notes };
+    if (visual.type === 'table') return { html: dataTable(B, data, visual.axis || [], (visual.values || []).map(M), hasPick), notes: notes };
     if (visual.type === 'matrix') return { html: matrixTable(B, rows, axis, legend, m0, hasPick), notes: notes };
     if (visual.type === 'heatmap') return { html: heatmapGrid(B, rows, axis, legend, m0, height), notes: notes };
 
@@ -506,7 +508,7 @@
         cdata = p.data;
         seriesMeta = p.series.map(function (s) { return { key: s, name: B.dimLabel(legend, s), fmt: m0.fmt }; });
       }
-      spec.chartType = visual.type === 'hbar' ? 'bar' : visual.type === 'combo' ? 'combo' : visual.type;
+      spec.chartType = visual.type === 'hbar' || visual.type === 'stacked' ? 'bar' : visual.type === 'combo' ? 'combo' : visual.type;
       spec.horizontal = visual.type === 'hbar';
       spec.stacked = visual.type === 'stacked';
       spec.categories = cdata.map(function (r) { return String(lbl(r[axis])); });
@@ -803,100 +805,20 @@
   }
 
 
-  // ── StudioPlus screens (HEAD StudioPlus.jsx: DataPrep / PipelineMonitor /
-  // Lineage / Explore). One mount fn so the four thin page files stay small.
-  var PIPE_SEED = [{ id: 'pl-energi', name: 'Energi per outlet (Retail)', table: 'energy', schedule: 'Setiap hari 03:00', steps: [{ kind: 'aggregate', by: 'outlet_id', sum: 'kwh' }] }];
-  var RUNS = [
-    { pipe: 'Energi per outlet (Retail)', at: '30 Nov 2026 03:00', dur: '42 dtk', input: 180, output: 6, rej: 0, status: 'Sukses' },
-    { pipe: 'Energi per outlet (Retail)', at: '29 Nov 2026 03:00', dur: '39 dtk', input: 174, output: 6, rej: 0, status: 'Sukses' },
-    { pipe: 'Target penjualan bulanan', at: '29 Nov 2026 09:14', dur: '12 dtk', input: 72, output: 68, rej: 4, status: 'Sukses dengan penolakan' },
-    { pipe: 'Absensi staf (HRIS)', at: '29 Nov 2026 02:00', dur: '—', input: 0, output: 0, rej: 0, status: 'Gagal', error: 'Koneksi PostgreSQL HRIS timeout setelah 30 dtk' },
-    { pipe: 'Absensi staf (HRIS)', at: '28 Nov 2026 02:00', dur: '1 mnt 4 dtk', input: 540, output: 540, rej: 0, status: 'Sukses' }
-  ];
-  function applySteps(rows, steps) {
-    var out = rows, rejected = 0;
-    (steps || []).forEach(function (s) {
-      if (s.kind === 'filter' && s.col && s.val !== '') { var before = out.length; out = out.filter(function (r) { return String(r[s.col]) === String(s.val); }); rejected += before - out.length; }
-      if (s.kind === 'derive' && s.name && s.a && s.b) out = out.map(function (r) { var n = Object.assign({}, r); n[s.name] = Number(r[s.b]) ? Math.round(Number(r[s.a]) / Number(r[s.b]) * 100) / 100 : null; return n; });
-      if (s.kind === 'aggregate' && s.by && s.sum) {
-        var g = new Map();
-        out.forEach(function (r) { var k = r[s.by]; var cur = g.get(k) || {}; cur[s.by] = k; cur[s.sum] = (cur[s.sum] || 0) + (Number(r[s.sum]) || 0); cur.rows = (cur.rows || 0) + 1; g.set(k, cur); });
-        out = Array.from(g.values());
-      }
-    });
-    return { out: out, rejected: rejected };
-  }
-  function parseNumericText(v) {
-    if (typeof v === 'number') return isFinite(v) ? v : null;
-    var s = String(v == null ? '' : v).trim();
-    if (!s) return null;
-    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
-    else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');
-    var n = Number(s);
-    return isFinite(n) ? n : null;
-  }
-  function isDateValue(v) { var s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(s); }
-  function buildModelTableFromRows(colNames, rawMatrix) {
-    var cols = colNames.map(function (n) { return { name: String(n), label: String(n), type: 'text' }; });
-    cols.forEach(function (c, j) {
-      var values = rawMatrix.map(function (r) { return r[j]; }).filter(function (v) { return v != null && String(v).trim() !== ''; });
-      var allNum = values.length > 0 && values.every(function (v) { return parseNumericText(v) !== null; });
-      var allDate = values.length > 0 && values.every(isDateValue);
-      if (allDate) c.type = 'date';
-      else if (allNum) c.type = 'number';
-      else c.type = 'text';
-    });
-    var rows = rawMatrix.map(function (raw) {
-      var o = {};
-      cols.forEach(function (c, j) {
-        if (c.type === 'number') o[c.name] = parseNumericText(raw[j]);
-        else o[c.name] = String(raw[j] == null ? '' : raw[j]).trim();
-      });
-      return o;
-    });
-    var dateCol = cols.find(function (c) { return c.type === 'date'; });
-    var range = { from: DEFAULT_RANGE.from, to: DEFAULT_RANGE.to };
-    if (dateCol) {
-      var dates = rows.map(function (r) { return String(r[dateCol.name] || '').slice(0, 10); }).filter(function (v) { return v !== ''; }).sort();
-      if (dates.length) range = { from: dates[0], to: dates[dates.length - 1] };
-    }
-    var siteCol = null;
-    for (var ci = 0; ci < cols.length; ci++) {
-      if (/outlet|site|cabang|toko/i.test(cols[ci].name)) { siteCol = cols[ci].name; break; }
-    }
-    return { cols: cols, rows: rows, range: range, siteColumn: siteCol };
-  }
-  function modelTableFromObjects(keys, rowObjects) {
-    var cols = keys.map(function (k) { return String(k); });
-    var matrix = (rowObjects || []).map(function (r) { return cols.map(function (k) { return r ? r[k] : ''; }); });
-    return buildModelTableFromRows(cols, matrix);
-  }
-  function modelTableFromUpload(headers, piiCols, validRows, preferredSite) {
-    var keepIdx = [];
-    (headers || []).forEach(function (_h, i) { if (!(piiCols && piiCols[i])) keepIdx.push(i); });
-    var cols = keepIdx.map(function (i) { return String(headers[i] || '').trim(); });
-    var matrix = (validRows || []).map(function (r) {
-      return keepIdx.map(function (i) { return r && r.vals ? r.vals[i] : r[i]; });
-    });
-    var built = buildModelTableFromRows(cols, matrix);
-    if (preferredSite != null) {
-      var pref = String(headers[preferredSite] == null ? '' : headers[preferredSite]).trim();
-      if (pref && built.cols.some(function (c) { return c.name === pref; })) built.siteColumn = pref;
-    }
-    return built;
-  }
-  function fmtRunAt(d) {
-    try {
-      var tanggal = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-      var jam = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      return tanggal + ' ' + jam;
-    } catch (e) { return 'baru saja'; }
-  }
+  // ── Lineage dan Explore. Data Preparation ada di components/pipeline-canvas.js,
+  // Pipeline Monitor di components/pipeline-monitor.js.
   function lineageNodeType(id) {
     var p = String(id == null ? '' : id).split(':')[0];
     return ({ s: 'source', t: 'table', d: 'dataset', m: 'metric', w: 'widget', q: 'question', p: 'pipeline' })[p] || 'other';
   }
-  function safePipelineSlug(id) { return String(id == null ? '' : id).replace(/[^A-Za-z0-9_-]/g, '-') || 'pipeline'; }
+  function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csvText(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n'); }
+  function downloadText(name, text, type) {
+    var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); var url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
   function hashQueryParams() {
     try {
       var h = location.hash || '';
@@ -913,35 +835,16 @@
   function mountStudioPlus(el, ctx, mode) {
     if (el[studioCleanup]) el[studioCleanup]();
     var B = ctx._B; B_ref = B;
-    var studio = createStudio(B, function () { if (!suppress) render(); });
-    var suppress = false, destroyed = false;
-    var sel = null, upload = null, focus = null;
+    var studio = createStudio(B, function () { render(); });
+    var destroyed = false;
+    var focus = null;
     var initialQuery = hashQueryParams();
     if (initialQuery.node) focus = String(initialQuery.node);
-    if (initialQuery.pipe && !sel) sel = String(initialQuery.pipe);
     var dsId = null, rowDim = 'outlet', colDim = '', measure = 'pendapatan', outlets = [];
     var sqlSim = null, sqlAudit = []; // FR-S13: simulasi SQL read-only lokal (sesi halaman saja)
-    function update(fn) {
-      suppress = true;
-      var r;
-      try { r = studio.update(fn); } finally { suppress = false; }
-      return r;
-    }
-    function setPipes(fn) {
-      update(function (s) {
-        var pipes = s.pipelines || clone(PIPE_SEED);
-        var next = fn(clone(pipes));
-        return Object.assign({}, s, { pipelines: next });
-      });
-    }
-    function patchPipe(patchFn) {
-      var st0 = studio.get(); var id = sel;
-      setPipes(function (ps) { return ps.map(function (x) { return x.id === id ? patchFn(x) : x; }); });
-      void st0;
-    }
     function scopeGuardRender() {
       var scope = studioScopeKeyOf(null);
-      if (scope !== cacheScope) { cache = null; cacheScope = scope; uploadRes = null; rawGrid = null; upload = null; registered = []; committedKeys = {}; sqlSim = null; sqlAudit = []; monSeedRuns = clone(RUNS); monStatus = 'semua'; monPipe = 'semua'; monDetail = -1; runNotice = ''; lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; pipeQueryApplied = false; }
+      if (scope !== cacheScope) { cache = null; cacheScope = scope; sqlSim = null; sqlAudit = []; lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; }
     }
     function gotoRoute(navId, params) {
       try {
@@ -952,258 +855,16 @@
     function allowed(action) {
       try { return !!(B && typeof B.can === 'function' && B.can(action)); } catch (e) { return false; }
     }
-    function fmtNum(v) { return v == null ? '—' : (typeof v === 'number' ? v.toLocaleString('id-ID') : String(v)); }
     function etOk(detail) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); } catch (e) {} }
 
-    // ── Paket S: unggahan lokal nyata (CSV/XLSX), registri, monitor, lineage ──
-    // Semua status di bawah adalah state halaman lokal (simulasi) dan hilang saat unmount.
-    var MAX_FILE_BYTES = 50 * 1024 * 1024; // contoh pilot: 50 MB per berkas
-    var MAX_ROWS_SAMPLE = 10000; // contoh kuota simulasi: baris diproses per unggahan
-    var uploadRes = null, uploadErr = '', rawGrid = null, siteColIdx = -1, committedKeys = {}, registered = [], regNotice = '';
-    var monSeedRuns = clone(RUNS), monStatus = 'semua', monPipe = 'semua', monDetail = -1, lineageData = null;
-    var runNotice = '', lineageQ = '', lineageKind = 'semua', lineageStatus = 'semua', pipeQueryApplied = false;
-    function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1024 * 1024 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
-    function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-    function csvText(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n'); }
-    function downloadText(name, text, type) {
-      var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
-      var a = document.createElement('a'); var url = URL.createObjectURL(blob);
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-    }
-    function hashStr(s) { var x = 5381; for (var i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) >>> 0; return x.toString(36); }
-    function parseCsvText(text) {
-      var rows = [], row = [], cur = '', q = false, i, c;
-      text = String(text || '').replace(/^\uFEFF/, '');
-      for (i = 0; i < text.length; i++) {
-        c = text[i];
-        if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
-        else if (c === '"') q = true;
-        else if (c === ',' || c === ';' || c === '\t') { row.push(cur.trim()); cur = ''; }
-        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur.trim()); cur = ''; rows.push(row); row = []; }
-        else cur += c;
-      }
-      row.push(cur.trim()); rows.push(row);
-      return rows;
-    }
-    function isPiiHeader(name) { return /nik|ktp|no[_ ]?ktp|email|telepon|no[_ ]?hp|nomor[_ ]?hp|password|kata[_ ]?sandi|token|gaji/i.test(String(name || '')); }
-    function knownSites() {
-      var out = [];
-      (B.BI_OUTLETS || []).forEach(function (o) { if (o.outlet_id) out.push(String(o.outlet_id)); if (o.outlet) out.push(String(o.outlet)); });
-      return out;
-    }
-    function autoSiteCol(headers) {
-      for (var i = 0; i < headers.length; i++) if (/outlet|site|cabang|toko/i.test(headers[i]) && !isPiiHeader(headers[i])) return i;
-      return -1;
-    }
-    function validateGrid(grid, sIdx) {
-      var res = { headers: [], piiCols: [], valid: [], errors: [], total: 0, fileError: '' };
-      var rows = (grid || []).filter(function (r) { return r && r.some(function (c) { return String(c || '').trim() !== ''; }); });
-      if (!rows.length) { res.fileError = 'Tidak ada baris terbaca di berkas ini.'; return res; }
-      res.headers = rows[0].map(function (c) { return String(c || '').trim(); });
-      if (res.headers.some(function (x) { return !x; })) res.fileError = 'Ada judul kolom yang kosong. Perbaiki baris judul lalu unggah lagi.';
-      var seenH = {}, dupH = '';
-      res.headers.forEach(function (x) { var k = x.toLowerCase(); if (seenH[k]) dupH = x; seenH[k] = 1; });
-      if (dupH && !res.fileError) res.fileError = 'Judul kolom ganda: ' + dupH + '. Setiap judul harus unik.';
-      res.piiCols = res.headers.map(function (x) { return isPiiHeader(x); });
-      if (rows.length - 1 > MAX_ROWS_SAMPLE) { res.fileError = 'Jumlah baris melebihi kuota contoh simulasi (' + MAX_ROWS_SAMPLE.toLocaleString('id-ID') + ' baris diproses per unggahan). Pecah berkas menjadi beberapa bagian.'; return res; }
-      var known = knownSites().map(function (x) { return x.toLowerCase(); });
-      var dataRows = rows.slice(1);
-      var numericCols = res.headers.map(function (_x, ci) {
-        if (res.piiCols[ci]) return false;
-        var vals = dataRows.map(function (cells) { return String(cells[ci] == null ? '' : cells[ci]).trim(); }).filter(function (v) { return v !== ''; });
-        if (!vals.length) return false;
-        var numCount = vals.filter(function (v) { return parseNumericText(v) !== null; }).length;
-        return numCount > vals.length / 2;
-      });
-      var seenKey = {};
-      dataRows.forEach(function (cells, ri) {
-        var lineNo = ri + 2;
-        res.total++;
-        var vals = res.headers.map(function (_x, ci) { return String(cells[ci] == null ? '' : cells[ci]).trim(); });
-        var fail = '';
-        if (cells.length !== res.headers.length) fail = 'Jumlah kolom tidak sama dengan judul (' + cells.length + ' vs ' + res.headers.length + ')';
-        else if (sIdx >= 0 && !vals[sIdx]) fail = 'Kolom site kosong';
-        else if (sIdx >= 0 && known.length && known.indexOf(vals[sIdx].toLowerCase()) < 0) fail = 'Site tidak dikenal: ' + vals[sIdx];
-        if (!fail) {
-          for (var nc = 0; nc < numericCols.length; nc++) {
-            if (numericCols[nc] && vals[nc] !== '' && parseNumericText(vals[nc]) === null) {
-              fail = 'Nilai bukan angka pada kolom ' + res.headers[nc] + ': ' + vals[nc];
-              break;
-            }
-          }
-        }
-        var key = vals.filter(function (_v, ci) { return !res.piiCols[ci]; }).join('|').toLowerCase();
-        if (!fail && (seenKey[key] || committedKeys[key])) fail = 'Duplikat — baris ini sudah pernah diimpor (idempoten), tidak dicatat dua kali';
-        if (fail) res.errors.push({ line: lineNo, reason: fail, vals: vals });
-        else { seenKey[key] = 1; res.valid.push({ line: lineNo, vals: vals, key: key }); }
-      });
-      return res;
-    }
-    function revalidate() {
-      if (!rawGrid || !uploadRes) return;
-      var v = validateGrid(rawGrid, siteColIdx);
-      uploadRes.headers = v.headers; uploadRes.piiCols = v.piiCols; uploadRes.valid = v.valid; uploadRes.errors = v.errors; uploadRes.total = v.total; uploadRes.fileError = v.fileError;
-    }
-    function handleUpload(file) {
-      var scopeAtStart = studioScopeKeyOf(null);
-      uploadErr = ''; regNotice = '';
-      if (!/\.(csv|xlsx)$/i.test(file.name || '')) { uploadErr = 'Format tidak didukung. Gunakan berkas .csv atau .xlsx.'; uploadRes = null; rawGrid = null; render(); return; }
-      if (file.size > MAX_FILE_BYTES) { uploadErr = 'Ukuran berkas ' + fmtSize(file.size) + ' melebihi batas contoh pilot ' + fmtSize(MAX_FILE_BYTES) + ' per berkas. Berkas tidak dibaca.'; uploadRes = null; rawGrid = null; render(); return; }
-      upload = { name: file.name, size: file.size };
-      uploadRes = { name: file.name, size: file.size, fmt: /\.xlsx$/i.test(file.name) ? 'XLSX (sheet pertama)' : 'CSV', headers: [], piiCols: [], valid: [], errors: [], total: 0, fileError: '' };
-      render();
-      var parsed;
-      if (/\.xlsx$/i.test(file.name)) {
-        parsed = Promise.resolve().then(function () { return App.lib('lib/xlsxRead.js'); }).then(function (lib) { return lib.readXLSX(file); });
-      } else {
-        parsed = Promise.resolve().then(function () { return file.text(); }).then(parseCsvText);
-      }
-      parsed.then(function (grid) {
-        if (destroyed) return;
-        if (studioScopeKeyOf(null) !== scopeAtStart) { uploadRes = null; rawGrid = null; upload = null; cache = null; cacheScope = studioScopeKeyOf(null); render(); return; }
-        rawGrid = grid; siteColIdx = autoSiteCol(grid && grid[0] ? grid[0] : []);
-        revalidate(); render();
-        if (uploadRes && uploadRes.valid.length) etOk('studio-prep-upload-validated');
-      }).catch(function (e) {
-        if (destroyed) return;
-        if (studioScopeKeyOf(null) !== scopeAtStart) { cache = null; cacheScope = studioScopeKeyOf(null); render(); return; }
-        uploadErr = 'Berkas gagal dibaca: ' + ((e && e.message) || 'format tidak terbaca'); uploadRes = null; rawGrid = null; render();
-      });
-    }
-    function staleDashboardsFor(pipeName) {
-      var n = String(pipeName || '');
-      if (/energi/i.test(n)) return ['Dashboard Energi Outlet'];
-      if (/absensi|hris|staf/i.test(n)) return ['Dashboard Kehadiran Staf'];
-      if (/target|penjualan/i.test(n)) return ['Dashboard Target Penjualan'];
-      return ['Dashboard terkait ' + n];
-    }
-
-
-    function renderPrep() {
-      scopeGuardRender();
-      if (!guardPage(el, 'prep.view', B)) return;
-      var canPrepEdit = B && typeof B.can === 'function' ? !!B.can('prep.edit') : false;
-      var st = studio.get();
-      var pipes = st.pipelines && st.pipelines.length ? st.pipelines : PIPE_SEED;
-      if (!sel || !pipes.some(function (x) { return x.id === sel; })) sel = pipes[0].id;
-      var p = pipes.find(function (x) { return x.id === sel; }) || pipes[0];
-      var table = B.BI_TABLES[p.table];
-      var cols = table ? table.columns.map(function (c) { return c.name; }) : [];
-      var applied = applySteps(table ? table.rows || [] : [], p.steps || []);
-      var outCols = applied.out[0] ? Object.keys(applied.out[0]) : cols;
-      var STEP_KINDS = [['filter', 'Filter baris', 'Filter'], ['aggregate', 'Agregasi', 'Group'], ['derive', 'Kolom turunan', 'Calculator']];
-      var colOpts = function (cur) { return [h`<option value="">kolom…</option>`].concat(cols.map(function (c) { return h`<option value="${c}"${cur === c ? h` selected` : ''}>${c}</option>`; })); };
-      var stepHtml = (p.steps || []).map(function (s, i) {
-        var meta = STEP_KINDS.find(function (k) { return k[0] === s.kind; }) || STEP_KINDS[0];
-        var ctrl = '';
-        if (s.kind === 'filter') ctrl = h`<select aria-label="Kolom filter" data-bi-prep-step="${i}" data-bi-prep-field="col" class="select">${colOpts(s.col || '')}</select><span style="font-size:12px">=</span><input aria-label="Nilai filter" data-bi-prep-step="${i}" data-bi-prep-field="val" value="${s.val || ''}" placeholder="nilai" class="input" style="width:140px">`;
-        else if (s.kind === 'derive') ctrl = h`<input aria-label="Nama kolom" data-bi-prep-step="${i}" data-bi-prep-field="name" value="${s.name || ''}" placeholder="nama kolom" class="input" style="width:130px"><span style="font-size:12px">=</span><select aria-label="Pembilang" data-bi-prep-step="${i}" data-bi-prep-field="a" class="select">${colOpts(s.a || '')}</select><span style="font-size:12px">÷</span><select aria-label="Penyebut" data-bi-prep-step="${i}" data-bi-prep-field="b" class="select">${colOpts(s.b || '')}</select>`;
-        else ctrl = h`<span style="font-size:12px">kelompokkan per</span><select aria-label="Kelompok" data-bi-prep-step="${i}" data-bi-prep-field="by" class="select">${colOpts(s.by || '')}</select><span style="font-size:12px">jumlahkan</span><select aria-label="Kolom dijumlahkan" data-bi-prep-step="${i}" data-bi-prep-field="sum" class="select">${colOpts(s.sum || '')}</select>`;
-        return h`<div class="card px-[12px] py-[10px]" style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${i + 1}</span>${icon(meta[2], 13, { style: 'color:var(--cyan)' })}<span style="font-size:12px;font-weight:600;min-width:110px">${meta[1]}</span>${ctrl}<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" aria-label="Hapus langkah" data-bi-prep-delstep="${i}" style="margin-left:auto;color:var(--down)">${icon('Trash2', 12)}</button></div>`;
-      });
-      var tableOpts = Object.values(B.BI_TABLES || {}).map(function (t) { return h`<option value="${t.id}"${p.table === t.id ? h` selected` : ''}>${t.label}</option>`; });
-      var schedOpts = ['Manual', 'Setiap jam', 'Setiap hari 03:00', 'Saat data baru masuk'].map(function (x) { return h`<option value="${x}"${p.schedule === x ? h` selected` : ''}>${x}</option>`; });
-      var addBtns = canPrepEdit ? STEP_KINDS.map(function (k) { return h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-addstep="${k[0]}">${icon(k[2], 12)} ${k[1]}</button>`; }) : [];
-      el.innerHTML = String(ui.esthinkPage({
-        title: 'Data Preparation', domain: 'Analytics Studio',
-        subtitle: 'Unggah dataset dan susun langkah transformasi tanpa coding: filter, kolom turunan, agregasi. Pratinjau sampel langsung.',
-        body: h`<div>${ui.inlineNotice({ tone: 'info', body: 'Hasil pipeline menjadi dataset di dalam tenant ESTHINK dan tercatat di lineage. Tidak ada penulisan balik ke sistem sumber.' })}
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0">
-            <select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${pipes.map(function (x) { return h`<option value="${x.id}"${p.id === x.id ? h` selected` : ''}>${x.name}</option>`; })}</select>
-            ${canPrepEdit ? h`<button type="button" class="btn-sm" data-bi-prep-run>${icon('Play', 12)} Jalankan</button>` : ''}
-            ${canPrepEdit ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-new>${icon('Plus', 12)} Pipeline baru</button>` : ''}
-            <a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${icon('Activity', 12)} Pipeline Monitor</a>
-            <a href="#/esthink-bi-model" class="btn-sm" data-bi-next-step="esthink-bi-model" aria-label="Langkah berikutnya: Model & Metrik">${icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a>
-            ${canPrepEdit ? h`<label class="btn-sm-outline" data-variant="outline" data-size="sm" style="cursor:pointer">${icon('Upload', 12)} Unggah dataset (CSV/XLSX)<input type="file" accept=".csv,.xlsx" data-bi-prep-upload style="display:none" aria-label="Unggah dataset CSV atau XLSX, dibaca lokal"></label>` : ''}
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-template>${icon('Download', 12)} Unduh template</button>
-            ${uploadErr ? h`<span role="alert" style="font-size:11.5px;color:var(--down)">${uploadErr}</span>` : ''}
-          </div>
-          ${runNotice ? h`<div role="status" aria-live="polite" data-bi-prep-run-notice style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--border-base);border-radius:var(--radius);background:var(--bg-overlay)"><span>${runNotice}</span><a href="#/esthink-bi-pipeline" style="color:var(--cyan)">Lihat di Pipeline Monitor</a></div>` : ''}
-          ${uploadRes ? (function () {
-            var u = uploadRes, scrubbed = u.headers.filter(function (_x, i) { return u.piiCols[i]; });
-            var siteOptsU = [h`<option value="-1"${siteColIdx < 0 ? h` selected` : ''}>— tanpa kolom site —</option>`].concat(u.headers.map(function (hh, ci) { return h`<option value="${ci}"${siteColIdx === ci ? h` selected` : ''}>${hh}</option>`; }));
-            var shownValid = u.valid.slice(0, 5).map(function (r) { return h`<tr>${u.headers.map(function (_c, ci) { return u.piiCols[ci] ? '' : h`<td style="font-family:var(--font-mono);font-size:11.5px">${r.vals[ci]}</td>`; })}</tr>`; });
-            var shown = u.fileError ? h`<div role="alert" style="font-size:12px;color:var(--down)">${u.fileError}</div>`
-              : h`<div style="font-size:12px"><b>${u.valid.length} baris valid</b> · ${u.errors.length} baris ditolak · ${u.total} baris data terbaca. ${u.errors.length ? 'Baris yang ditolak tidak dicatat; unduh alasannya untuk diperbaiki.' : ''}</div>
-                ${u.piiCols.some(Boolean) ? h`<div style="font-size:11.5px;color:var(--warn);margin-top:4px">Kolom yang tampak seperti data pribadi (${scrubbed.join(', ')}) dihilangkan dari hasil dan tidak ikut tercatat.</div>` : ''}
-                <div style="overflow-x:auto;margin-top:8px"><table class="table dtable"><thead><tr>${u.headers.map(function (c, ci) { return u.piiCols[ci] ? '' : h`<th>${c}</th>`; })}</tr></thead><tbody>${shownValid}</tbody></table></div>
-                ${u.valid.length < 1 ? '' : h`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm" data-bi-prep-commit>${icon('Check', 12)} Catat ke registri dataset</button>${u.errors.length ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-errors>${icon('Download', 12)} Unduh alasan penolakan (${u.errors.length})</button>` : ''}</div>`}`;
-            return ui.sectionCard({ title: 'Hasil validasi lokal', sub: u.name + ' · ' + fmtSize(u.size) + ' · ' + u.fmt + ' · batas contoh pilot 50 MB/berkas, ' + MAX_ROWS_SAMPLE.toLocaleString('id-ID') + ' baris per unggahan · dibaca hanya di browser ini', body: h`<div><label style="font-size:11px;color:var(--text-300)">Kolom site untuk pemetaan<select aria-label="Kolom site" data-bi-prep-sitecol class="select" style="display:block;margin-top:4px">${siteOptsU}</select></label><div style="margin-top:8px">${shown}</div>${regNotice ? h`<div role="status" style="font-size:12px;color:var(--up);margin-top:6px">${regNotice}</div>` : ''}</div>` });
-          })() : ''}
-          ${registered.length ? ui.sectionCard({ title: 'Dataset tercatat (registri lokal)', sub: 'Contoh simulasi — hanya tersimpan selama halaman ini terbuka', style: 'margin-top:14px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Nama dataset</th><th>Pemilik</th><th>Versi</th><th>Segar sampai</th><th>Baris tercatat</th></tr></thead><tbody>${registered.map(function (r) { return h`<tr><td style="font-weight:500">${r.name}</td><td>${r.owner}</td><td>${r.version}</td><td>${r.fresh}</td><td style="font-family:var(--font-mono)">${r.rows}</td></tr>`; })}</tbody></table></div>` }) : ''}
-          ${ui.sectionCard({ title: 'Pengaturan pipeline', body: h`<div class="bi-prep-settings" style="display:grid;grid-template-columns:2fr 1.5fr 1.5fr;gap:0 8px">
-            ${ui.field({ label: 'Nama', span: 1, control: h`<input aria-label="Nama pipeline" data-bi-prep-name value="${p.name}" class="input">` })}
-            ${ui.field({ label: 'Tabel sumber', span: 1, control: h`<select aria-label="Tabel sumber" data-bi-prep-table class="select">${tableOpts}</select>` })}
-            ${ui.field({ label: 'Jadwal', span: 1, control: h`<select aria-label="Jadwal" data-bi-prep-schedule class="select">${schedOpts}</select>` })}
-          </div>` })}
-          ${ui.sectionCard({ title: 'Langkah transformasi', sub: 'Dijalankan berurutan dari atas', style: 'margin-top:14px', body: h`<div style="display:grid;gap:8px">${(p.steps || []).length ? stepHtml : h`<div style="font-size:12px;color:var(--text-300)">Belum ada langkah. Tambahkan dari tombol di bawah.</div>`}<div style="display:flex;gap:6px;flex-wrap:wrap">${addBtns}</div></div>` })}
-          ${ui.sectionCard({ title: 'Pratinjau sampel', sub: applied.out.length + ' baris keluar · ' + applied.rejected + ' baris tersaring', style: 'margin-top:14px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr>${outCols.map(function (c) { return h`<th>${c}</th>`; })}</tr></thead><tbody>${applied.out.slice(0, 8).map(function (r) { return h`<tr>${outCols.map(function (c) { return h`<td style="font-family:var(--font-mono);font-size:11.5px">${fmtNum(r[c])}</td>`; })}</tr>`; })}</tbody></table></div>` })}
-        </div>`
-      }));
-    }
-
-    function renderPipeline() {
-      scopeGuardRender();
-      if (!guardPage(el, 'pipeline.view', B)) return;
-      var canPipeEdit = B && typeof B.can === 'function' ? !!B.can('prep.edit') : false;
-      var st = studio.get();
-      var allRuns = monSeedRuns.concat(Array.isArray(st.pipelineRuns) ? st.pipelineRuns : []);
-      var savedPipes = st.pipelines && st.pipelines.length ? st.pipelines : clone(PIPE_SEED);
-      if (!pipeQueryApplied && initialQuery.pipe) {
-        pipeQueryApplied = true;
-        var qPipe = savedPipes.find(function (x) { return x && (x.id === initialQuery.pipe || x.name === initialQuery.pipe); });
-        if (qPipe) monPipe = qPipe.name;
-      }
-      var shown = allRuns.filter(function (r) { return (monStatus === 'semua' || (monStatus === 'gagal' ? r.status === 'Gagal' : r.status !== 'Gagal')) && (monPipe === 'semua' || r.pipe === monPipe); });
-      var failed = allRuns.filter(function (r) { return r.status === 'Gagal'; }).length;
-      var rejected = allRuns.reduce(function (a, r) { return a + (Number(r.rej) || 0); }, 0);
-      var pipeNames = [];
-      savedPipes.forEach(function (p2) { if (p2 && p2.name && pipeNames.indexOf(p2.name) < 0) pipeNames.push(p2.name); });
-      allRuns.forEach(function (r) { if (r && r.pipe && pipeNames.indexOf(r.pipe) < 0) pipeNames.push(r.pipe); });
-      if (monPipe !== 'semua' && pipeNames.indexOf(monPipe) < 0) monPipe = 'semua';
-      var rows = shown.map(function (r) {
-        var idx = allRuns.indexOf(r);
-        var col = r.status === 'Gagal' ? '#B91C1C' : (r.rej ? '#B45309' : '#047857');
-        var detail = '';
-        if (monDetail === idx) {
-          var prepHref = '#/esthink-bi-prep' + (r.pipeId ? '?pipe=' + encodeURIComponent(r.pipeId) : '');
-          detail = h`<div style="grid-column:1/-1;font-size:11.5px;background:var(--bg-overlay);border-radius:6px;padding:8px 10px">${r.error ? h`<div style="color:var(--text-100)">${r.error}</div>` : ''}${r.status === 'Gagal' ? h`<div style="margin-top:4px;color:var(--text-200)">Kegagalan eksekusi ini tercatat pada riwayat monitor. Perbaiki sumber atau langkah pipeline lalu jalankan ulang.</div>` : h`<div>Eksekusi selesai tanpa error. ${r.rej ? r.rej + ' baris ditolak — rincian alasan tersedia dari unduhan penolakan pada unggahan.' : ''}</div>`}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${canPipeEdit ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-retry="${idx}">${icon('RotateCcw', 12)} Coba ulang sekarang</button>` : ''}${r.rej > 0 ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-errors="${idx}">${icon('Download', 12)} Unduh alasan penolakan</button>` : ''}<a href="${prepHref}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-open-prep>${icon('ArrowLeft', 12)} Buka di Data Preparation</a></div></div>`;
-        }
-        return h`<div class="card px-[14px] py-[11px] bi-mon-row" style="border-left:3px solid ${col};display:grid;grid-template-columns:1.6fr 1.2fr 0.8fr 1.4fr 1.2fr 0.7fr;gap:10px;align-items:center;font-size:12px"><span style="font-weight:600">${r.pipe}</span><span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${r.at}</span><span style="color:var(--text-300)">${r.dur}</span><span style="font-family:var(--font-mono)">in ${r.input} · out ${r.output} · tolak ${r.rej}</span><span style="color:${col};font-weight:700">${r.status}${r.error ? h`<div style="font-size:10.5px;font-weight:400;color:var(--text-300)">${r.error}</div>` : ''}</span><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-mon-detail="${idx}" aria-expanded="${monDetail === idx ? 'true' : 'false'}">${monDetail === idx ? 'Tutup' : 'Detail'} ${icon('ChevronRight', 12)}</button>${detail}</div>`;
-      });
-      var savedHtml = ui.sectionCard({
-        title: 'Pipeline tersimpan', sub: savedPipes.length + ' pipeline · dibaca dari Data Preparation', style: 'margin:14px 0',
-        body: h`<div style="display:grid;gap:4px">${savedPipes.map(function (px) {
-          var tbLabel = (B.BI_TABLES || {})[px.table] ? B.BI_TABLES[px.table].label : px.table;
-          var lastRun = null;
-          allRuns.forEach(function (rr) { if (rr && (rr.pipeId === px.id || rr.pipe === px.name)) lastRun = rr; });
-          return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border-dim)"><b style="font-weight:600">${px.name}</b><span style="color:var(--text-300)">${tbLabel} · ${(px.steps || []).length} langkah</span><span style="margin-left:auto;color:var(--text-300)">${lastRun ? lastRun.status : 'Belum dijalankan'}</span><a href="#/esthink-bi-prep?pipe=${encodeURIComponent(px.id)}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-to-prep-pipe="${px.id}">${icon('ArrowLeft', 12)} Buka di Data Preparation</a></div>`;
-        })}</div>`
-      });
-      el.innerHTML = String(ui.esthinkPage({
-        title: 'Pipeline Monitor', domain: 'Analytics Studio',
-        subtitle: 'Riwayat eksekusi pipeline, jumlah baris masuk/keluar/ditolak, dan kegagalan',
-        body: h`<div>${failed > 0 ? ui.inlineNotice({ tone: 'warn', body: failed + ' eksekusi gagal pada riwayat ini. Periksa detail untuk penyebabnya.' }) : ui.inlineNotice({ tone: 'info', body: 'Tidak ada eksekusi gagal pada riwayat ini. Semua pipeline yang ditampilkan berhasil.' })}
-          <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:14px 0">
-            <label style="font-size:11px;color:var(--text-300)">Status<select aria-label="Filter status pipeline" data-bi-mon-status class="select" style="display:block;margin-top:4px">${[['semua', 'Semua status'], ['gagal', 'Gagal saja'], ['ok', 'Berhasil']].map(function (o) { return h`<option value="${o[0]}"${monStatus === o[0] ? h` selected` : ''}>${o[1]}</option>`; })}</select></label>
-            <label style="font-size:11px;color:var(--text-300)">Pipeline<select aria-label="Filter nama pipeline" data-bi-mon-pipe class="select" style="display:block;margin-top:4px">${[h`<option value="semua"${monPipe === 'semua' ? h` selected` : ''}>Semua pipeline</option>`].concat(pipeNames.map(function (n) { return h`<option value="${n}"${monPipe === n ? h` selected` : ''}>${n}</option>`; }))}</select></label>
-            <a href="#/esthink-bi-prep" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-to-prep>${icon('ArrowLeft', 12)} Data Preparation</a>
-            <a href="#/esthink-bi-model" class="btn-sm" data-bi-next-step="esthink-bi-model" aria-label="Langkah berikutnya: Model & Metrik" style="margin-left:auto">${icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a>
-            <span style="font-size:11.5px;color:var(--text-300)">${shown.length} eksekusi ditampilkan · ${failed} gagal</span>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0">
-            ${ui.kpiCard({ label: 'Eksekusi', value: allRuns.length, icon: 'Play' })}
-            ${ui.kpiCard({ label: 'Gagal', value: failed, tone: failed ? 'down' : 'up' })}
-            ${ui.kpiCard({ label: 'Baris ditolak', value: rejected, tone: 'warn', sub: 'alasan dapat diunduh dari detail' })}
-          </div>
-          ${savedHtml}
-          <div style="display:grid;gap:8px">${shown.length ? rows : h`<div style="font-size:12px;color:var(--text-300)">Tidak ada eksekusi yang cocok dengan filter. Ubah filter status atau pipeline.</div>`}</div>
-        </div>`
-      }));
-    }
-
+    var lineageData = null;
+    var lineageQ = '', lineageKind = 'semua', lineageStatus = 'semua';
+    var LINEAGE_PAGE_ACTION = { 'esthink-admin': 'source.edit', 'esthink-bi-model': 'model.edit', 'esthink-bi-metric': 'metric.create', 'esthink-bi-dash': 'dashboard.create', 'esthink-bi-question': 'question.create', 'esthink-bi-prep': 'prep.view' };
     function lineageOpenTarget(nodeId, st) {
+      var to = lineageTargetOf(nodeId, st);
+      return to && allowed(LINEAGE_PAGE_ACTION[to.href.slice(2).split('?')[0]]) ? to : null;
+    }
+    function lineageTargetOf(nodeId, st) {
       var parts = String(nodeId || '').split(':');
       var p = parts[0];
       var rest = parts.slice(1).join(':');
@@ -1226,7 +887,8 @@
       }
       if (p === 'w') return { href: '#/esthink-bi-dash?open=' + encodeURIComponent(parts[1] || ''), label: 'Buka Dashboard' };
       if (p === 'q') return { href: '#/esthink-bi-question?open=' + encodeURIComponent(rest), label: 'Buka Question' };
-      if (p === 'p') return { href: '#/esthink-bi-prep?pipe=' + encodeURIComponent(rest), label: 'Buka Data Preparation' };
+      // Pipeline milik akun lain tidak ada di Data Preparation akun ini.
+      if (p === 'p' && (st.pipelineRuns || []).some(function (r) { return r && r.pipeId === rest; })) return { href: '#/esthink-bi-prep?pipe=' + encodeURIComponent(rest), label: 'Buka Data Preparation' };
       return null;
     }
     function renderLineage() {
@@ -1235,7 +897,10 @@
       var canLineageExport = B && typeof B.can === 'function' ? !!B.can('lineage.export') : false;
       var st = studio.get(); lineageData = { nodes: [], edges: [] };
       var N = [], E = [];
-      (st.sources || []).forEach(function (s) { N.push({ id: 's:' + s.id, col: 0, label: s.name, status: '' }); (s.tables || []).forEach(function (t) { E.push(['s:' + s.id, 't:' + t]); }); });
+      var chained = (st.datasets || []).filter(function (d) { return d && d.lineage; });
+      var viaPipeline = {}; // tabel hasil pipeline tersambung lewat rantainya, bukan langsung dari sumber
+      chained.forEach(function (d) { (d.tables || []).forEach(function (t) { viaPipeline[t] = true; }); });
+      (st.sources || []).forEach(function (s) { N.push({ id: 's:' + s.id, col: 0, label: s.name, status: '' }); (s.tables || []).forEach(function (t) { if ((B.BI_TABLES || {})[t] && !viaPipeline[t]) E.push(['s:' + s.id, 't:' + t]); }); });
       Object.values(B.BI_TABLES || {}).forEach(function (t) { N.push({ id: 't:' + t.id, col: 1, label: t.label, status: '' }); });
       (st.questions || []).forEach(function (q) { if (q && q.id) N.push({ id: 'q:' + q.id, col: 1, label: q.name || q.id, status: '' }); });
       (st.datasets || []).forEach(function (d) {
@@ -1259,6 +924,15 @@
       (st.measures || []).forEach(function (m) { N.push({ id: 'm:' + m.id, col: 3, label: m.label, status: m.status || 'Certified' }); var ds = (st.datasets || []).find(function (d) { return (d.tables || []).indexOf(m.table) >= 0; }) || (st.datasets || [])[0]; if (ds) E.push(['d:' + ds.id, 'm:' + m.id]); E.push(['t:' + m.table, 'm:' + m.id]); });
       (st.calcs || []).forEach(function (c) { N.push({ id: 'm:' + c.id, col: 3, label: c.label, calc: true, status: c.status || 'Certified' }); E.push(['m:' + c.a, 'm:' + c.id]); E.push(['m:' + c.b, 'm:' + c.id]); });
       (st.dashboards || []).forEach(function (d) { (d.visuals || []).forEach(function (v, i) { var wid = v && v.id ? v.id : i; var id = (B.lineageNodeId ? B.lineageNodeId('widget', wid, d.id) : ('w:' + d.id + ':' + wid)); N.push({ id: id, col: 4, label: (v.title || autoTitle(v, st.measures, st.calcs, B)) + ' · ' + String(d.name).split('·')[0].trim(), status: d.status || 'Terbit' }); (v.values || []).forEach(function (m) { E.push(['m:' + m, id]); }); }); });
+      chained.forEach(function (d) {
+        d.lineage.nodes.forEach(function (n) {
+          var old = N.find(function (x) { return x.id === n.id; });
+          if (!old) N.push({ id: n.id, col: n.type === 'source' ? 0 : 1, label: n.label, note: n.note || '', status: '' });
+          else if (n.type === 'table') { old.label = n.label; old.note = old.note || n.note || ''; N.splice(N.indexOf(old), 1); N.push(old); } // urut sesuai rantai
+          else if (n.type === 'pipeline' && old.label !== n.label && String(old.note).indexOf(n.label) < 0) old.note = [old.note, 'Model ' + d.name + ' memakai ' + n.label].filter(Boolean).join('. ');
+        });
+        d.lineage.edges.forEach(function (e) { if (!E.some(function (x) { return x[0] === e[0] && x[1] === e[1]; })) E.push(e); });
+      });
       lineageData = { nodes: N, edges: E };
       var related = null;
       if (focus) {
@@ -1275,16 +949,18 @@
         if (q && String(n.label || '').toLowerCase().indexOf(q) < 0 && String(n.id || '').toLowerCase().indexOf(q) < 0) return false;
         return true;
       });
+      // Jalur yang tersorot naik ke atas kolom supaya terlihat tanpa menggulir.
+      if (related) filtered = filtered.filter(function (n) { return related.has(n.id); }).concat(filtered.filter(function (n) { return !related.has(n.id); }));
       var openTarget = focus ? lineageOpenTarget(focus, st) : null;
-      var COLS = [['Sumber', 'Database'], ['Tabel', 'Table2'], ['Dataset', 'Layers'], ['Metrik', 'Sigma'], ['Widget', 'LayoutDashboard']];
+      var COLS = [['Sumber', 'Database'], ['Tabel & pipeline', 'Table2'], ['Dataset', 'Layers'], ['Metrik', 'Sigma'], ['Widget', 'LayoutDashboard']];
       var colsHtml = COLS.map(function (cc, ci) {
         var nodes = filtered.filter(function (n) { return n.col === ci; }).map(function (n) {
           var on = !related || related.has(n.id);
-          return h`<button type="button" data-bi-lineage-node="${n.id}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid ${n.id === focus ? 'var(--cyan)' : 'var(--border-dim)'};background:${n.id === focus ? 'var(--bg-overlay)' : 'var(--bg-surface)'};opacity:${on ? 1 : 0.25};cursor:pointer;font-size:11.5px;color:var(--text-100)">${n.label}${n.calc ? h`<span style="font-size:9.5px;color:var(--text-300)"> · turunan</span>` : ''}</button>`;
+          return h`<button type="button" data-bi-lineage-node="${n.id}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid ${n.id === focus ? 'var(--cyan)' : 'var(--border-dim)'};background:${n.id === focus ? 'var(--bg-overlay)' : 'var(--bg-surface)'};opacity:${on ? 1 : 0.25};cursor:pointer;font-size:11.5px;color:var(--text-100)">${n.label}${n.calc ? h`<span style="font-size:9.5px;color:var(--text-300)"> · turunan</span>` : ''}${n.note ? h`<div data-bi-lineage-note style="font-size:10px;color:var(--text-300);margin-top:2px;overflow-wrap:anywhere">${n.note}</div>` : ''}</button>`;
         });
         return h`<div><div style="font-size:10.5px;font-weight:700;color:var(--text-300);letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px">${icon(cc[1], 11)} ${cc[0]}</div><div style="display:grid;gap:6px">${nodes}</div></div>`;
       });
-      var kindOpts = [['semua', 'Semua jenis'], ['source', 'Sumber'], ['table', 'Tabel'], ['dataset', 'Dataset'], ['metric', 'Metrik'], ['widget', 'Widget']].map(function (o2) { return h`<option value="${o2[0]}"${kindFilter === o2[0] ? h` selected` : ''}>${o2[1]}</option>`; });
+      var kindOpts = [['semua', 'Semua jenis'], ['source', 'Sumber'], ['table', 'Tabel'], ['pipeline', 'Pipeline'], ['dataset', 'Dataset'], ['metric', 'Metrik'], ['widget', 'Widget']].map(function (o2) { return h`<option value="${o2[0]}"${kindFilter === o2[0] ? h` selected` : ''}>${o2[1]}</option>`; });
       var statusOpts = [['semua', 'Semua status'], ['Certified', 'Certified'], ['Reviewed', 'Reviewed'], ['Draft', 'Draft'], ['Terbit', 'Terbit']].map(function (o3) { return h`<option value="${o3[0]}"${statusFilter === o3[0] ? h` selected` : ''}>${o3[1]}</option>`; });
       var toolbar = h`<div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         ${focus ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-lineage-clear>Hapus sorotan</button>` : ''}
@@ -1302,8 +978,8 @@
         : h`<div class="card px-[12px] py-[12px]" style="font-size:12px;color:var(--text-300)">Tidak ada simpul yang cocok dengan pencarian atau filter.</div>`;
       el.innerHTML = String(ui.esthinkPage({
         title: 'Lineage Explorer', domain: 'Analytics Studio',
-        subtitle: 'Telusuri asal angka: sumber → tabel → dataset → metrik → widget. Klik satu simpul untuk menyorot jalurnya.',
-        body: h`<div>${toolbar}${bodyHtml}</div>`
+        subtitle: 'Telusuri asal angka: sumber → tabel & pipeline → dataset → metrik → widget. Klik satu simpul untuk menyorot jalurnya.',
+        body: h`<div class="bi-lineage">${toolbar}${bodyHtml}</div>`
       }));
     }
     function biIsDataAnalyst() {
@@ -1478,176 +1154,17 @@
 
     function render() {
       if (destroyed) return;
-      if (mode === 'prep') renderPrep();
-      else if (mode === 'pipeline') renderPipeline();
-      else if (mode === 'lineage') renderLineage();
+      if (mode === 'lineage') renderLineage();
       else renderExplore();
-    }
-    function runSelectedPipeline() {
-      scopeGuardRender();
-      var stR = studio.get();
-      var pipesR = stR.pipelines && stR.pipelines.length ? clone(stR.pipelines) : clone(PIPE_SEED);
-      if (!sel || !pipesR.some(function (x) { return x && x.id === sel; })) sel = pipesR[0] ? pipesR[0].id : null;
-      var pR = pipesR.find(function (x) { return x && x.id === sel; }) || pipesR[0];
-      if (!pR) { try { ui.toast('error', 'Pipeline tidak ditemukan'); } catch (e) {} return; }
-      var tbl = B.BI_TABLES[pR.table];
-      if (!tbl) { try { ui.toast('error', 'Tabel sumber pipeline tidak ditemukan'); } catch (e) {} return; }
-      var appliedR = applySteps(tbl.rows || [], pR.steps || []);
-      var outRows = appliedR.out || [];
-      var outKeys = outRows[0] ? Object.keys(outRows[0]).filter(function (k) { return k !== '_k'; }) : (tbl.columns || []).map(function (c) { return c.name; });
-      var model = modelTableFromObjects(outKeys, outRows);
-      var ownerSlug = 'anon';
-      try {
-        var ownerEmail = ((window.App && window.App.state && window.App.state.auth) || {}).email;
-        ownerSlug = String(ownerEmail || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'anon';
-      } catch (e) {}
-      var dsId = 'ds-pipe-' + safePipelineSlug(pR.id) + '-' + ownerSlug;
-      var tableId = 'mdl_' + dsId;
-      var sourceId = tbl.source || ((stR.sources || [])[0] && stR.sources[0].id) || 'src-esthink';
-      var runRec = {
-        pipe: pR.name || 'Pipeline', pipeId: pR.id, at: fmtRunAt(new Date()), dur: '1 dtk',
-        input: (tbl.rows || []).length, output: outRows.length, rej: appliedR.rejected || 0,
-        status: 'Sukses', datasetId: dsId
-      };
-      update(function (s) {
-        var dsList = clone(s.datasets || []);
-        var exIdx = dsList.findIndex(function (d) { return d && d.id === dsId; });
-        var exDs = exIdx >= 0 ? dsList[exIdx] : null;
-        var rec = {
-          id: dsId, name: pR.name || 'Hasil pipeline', desc: '', domain: 'Retail & F&B',
-          siteDim: 'outlet', siteColumn: model.siteColumn, siteMapped: !!model.siteColumn,
-          range: model.range, version: exDs ? ((exDs.version || 1) + 1) : 1,
-          status: 'Terbit', updated: '25 Nov 2026', owner: 'Pipeline',
-          tables: [tableId], sourceId: sourceId, origin: 'pipeline', pipelineId: pR.id,
-          rls: !!model.siteColumn, certified: false,
-          rows: model.rows.length, modelRows: model.rows, modelColumns: model.cols
-        };
-        if (exIdx >= 0) dsList[exIdx] = Object.assign({}, exDs, rec); else dsList.push(rec);
-        var sources = clone(s.sources || []);
-        var srcRec = sources.find(function (x) { return x && x.id === sourceId; });
-        if (srcRec && (srcRec.tables || []).indexOf(tableId) < 0) srcRec.tables = (srcRec.tables || []).concat([tableId]);
-        var runs = Array.isArray(s.pipelineRuns) ? s.pipelineRuns.slice() : [];
-        runs.push(runRec);
-        return Object.assign({}, s, { pipelines: clone(pipesR), datasets: dsList, sources: sources, pipelineRuns: runs });
-      });
-      runNotice = 'Pipeline "' + pR.name + '" dijalankan · ' + outRows.length + ' baris keluaran menjadi model "' + pR.name + '".';
-      render();
-      try { ui.toast('success', 'Pipeline "' + pR.name + '" dijalankan · 1 baris eksekusi ditambahkan ke Pipeline Monitor'); } catch (e) {}
-      etOk('studio-prep-run');
-    }
-    function runsNow() {
-      var stNow = studio.get();
-      return monSeedRuns.concat(Array.isArray(stNow.pipelineRuns) ? stNow.pipelineRuns : []);
     }
     function onClick(e) {
       var t = e.target;
       var nextBtn = t.closest && t.closest('[data-bi-next-step]');
       if (nextBtn) { e.preventDefault(); gotoRoute(nextBtn.getAttribute('data-bi-next-step')); return; }
-      var newPipe = t.closest && t.closest('[data-bi-prep-new]');
-      if (newPipe) { if (!allowed('prep.edit')) return; var id = 'pl-' + Date.now().toString(36); setPipes(function (ps) { return ps.concat([{ id: id, name: 'Pipeline baru', table: 'transactions', schedule: 'Manual', steps: [] }]); }); sel = id; render(); return; }
-      if (t.closest && t.closest('[data-bi-prep-run]')) { if (!allowed('prep.edit')) return; runSelectedPipeline(); return; }
-      var addStep = t.closest && t.closest('[data-bi-prep-addstep]');
-      if (addStep) { if (!allowed('prep.edit')) return; var kind = addStep.getAttribute('data-bi-prep-addstep'); patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).concat([{ kind: kind }]) }); }); render(); if (kind === 'filter') etOk('studio-prep-step-added'); return; }
-      var delStep = t.closest && t.closest('[data-bi-prep-delstep]');
-      if (delStep) { if (!allowed('prep.edit')) return; var di = +delStep.getAttribute('data-bi-prep-delstep'); patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).filter(function (_s, j) { return j !== di; }) }); }); render(); return; }
       var nodeBtn = t.closest && t.closest('[data-bi-lineage-node]');
-      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); if (focus && nid === 'm:pendapatan') etOk('studio-lineage-highlighted'); return; }
+      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); var again = el.querySelector('[data-bi-lineage-node="' + nid.replace(/["\\]/g, '\\$&') + '"]'); if (again) again.focus(); if (focus && nid === 'm:pendapatan') etOk('studio-lineage-highlighted'); return; }
       if (t.closest && t.closest('[data-bi-lineage-clear]')) { focus = null; render(); return; }
       if (t.closest && t.closest('[data-bi-lineage-reset]')) { lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; render(); return; }
-      var eT = t.closest && t.closest('[data-bi-prep-template]');
-      if (eT) { downloadText('template-dataset.csv', csvText([['outlet_id', 'tanggal', 'kategori', 'jumlah'], ['O-KGF', '2026-11-01', 'Elektronik', '12'], ['O-KMG', '2026-11-01', 'F&B', '30']]), 'text/csv;charset=utf-8'); return; }
-      var eC = t.closest && t.closest('[data-bi-prep-commit]');
-      if (eC) {
-        if (!allowed('prep.edit')) return;
-        scopeGuardRender();
-        if (!uploadRes || !uploadRes.valid.length) { regNotice = 'Tidak ada baris valid untuk dicatat.'; render(); return; }
-        var validRows = uploadRes.valid.slice();
-        var model = modelTableFromUpload(uploadRes.headers, uploadRes.piiCols, validRows, siteColIdx);
-        var regName = uploadRes.name.replace(/\.(csv|xlsx)$/i, '').replace(/[_-]+/g, ' ');
-        var uploadOwnerSlug = 'anon';
-        try {
-          var uploadOwnerEmail = ((window.App && window.App.state && window.App.state.auth) || {}).email;
-          uploadOwnerSlug = String(uploadOwnerEmail || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'anon';
-        } catch (e) {}
-        var slug = 'imp-' + hashStr(uploadRes.name + '|' + validRows.map(function (r) { return r.key; }).join('|')) + '-' + uploadOwnerSlug;
-        var kept = validRows.length;
-        var saved = false;
-        try {
-          saved = update(function (s) {
-            var dsList = clone(s.datasets || []);
-            var exIdx = dsList.findIndex(function (d) { return d && d.id === slug; });
-            var exDs = exIdx >= 0 ? dsList[exIdx] : null;
-            var tableId = 'mdl_' + slug;
-            var sourceId = 'src-up-' + slug;
-            var sources = clone(s.sources || []);
-            var srcRec = sources.find(function (x) { return x && x.id === sourceId; });
-            if (!srcRec) {
-              srcRec = { id: sourceId, connector: 'file', name: 'Unggahan ' + (regName || 'dataset'), detail: uploadRes.name + ' · dibaca lokal', tables: [tableId], mode: 'Manual', schedule: 'Unggah ulang bila berubah', lastSync: 'baru saja (simulasi)', status: 'ok', owner: 'Pengunggah (simulasi)' };
-              sources.push(srcRec);
-            } else if ((srcRec.tables || []).indexOf(tableId) < 0) srcRec.tables = (srcRec.tables || []).concat([tableId]);
-            var rec = {
-              id: slug, name: regName || 'Dataset unggahan', desc: '', domain: 'Unggahan lokal',
-              siteDim: 'outlet', siteColumn: model.siteColumn || null, siteMapped: !!model.siteColumn,
-              range: model.range, version: exDs ? (exDs.version || 1) : 1, status: 'Terbit',
-              owner: 'Pengunggah (simulasi)', updated: 'baru saja (simulasi)',
-              tables: [tableId], sourceId: sourceId, origin: 'upload', rls: !!model.siteColumn, certified: false,
-              rows: model.rows.length, modelRows: model.rows, modelColumns: model.cols, fileName: uploadRes.name
-            };
-            if (exIdx >= 0) dsList[exIdx] = Object.assign({}, exDs, rec); else dsList.push(rec);
-            return Object.assign({}, s, { datasets: dsList, sources: sources });
-          });
-        } catch (e) { saved = false; }
-        if (!saved) {
-          uploadErr = 'Penyimpanan penuh atau tidak tersedia — unggahan dibatalkan dan tidak dicatat. Kosongkan ruang penyimpanan lalu coba lagi.';
-          regNotice = '';
-          render();
-          try { if (ui && typeof ui.toast === 'function') ui.toast('error', 'Penyimpanan penuh — unggahan dibatalkan dan tidak dicatat.'); } catch (e) {}
-          return;
-        }
-        uploadRes.valid.forEach(function (r) { committedKeys[r.key] = 1; });
-        var same = registered.filter(function (r) { return r.slug === slug; })[0];
-        if (same) same.rows += 0;
-        else registered.push({ slug: slug, name: regName || 'Dataset unggahan', owner: 'Pengunggah (simulasi)', version: 'v1', fresh: 'Segar — baru saja (simulasi)', rows: validRows.length });
-        regNotice = kept + ' baris dicatat ke registri dataset lokal (simulasi). Unggah berkas yang sama lagi tidak menambah baris.';
-        revalidate();
-        render(); etOk('studio-dataset-registered'); return;
-      }
-      var eE = t.closest && t.closest('[data-bi-prep-errors]');
-      if (eE) {
-        var rowsE = [['baris', 'alasan']].concat((uploadRes ? uploadRes.errors : []).map(function (x) { return [x.line, x.reason]; }));
-        downloadText('alasan-penolakan.csv', csvText(rowsE)); return;
-      }
-      var mD = t.closest && t.closest('[data-bi-mon-detail]');
-      if (mD) { var mi = +mD.getAttribute('data-bi-mon-detail'); monDetail = monDetail === mi ? -1 : mi; render(); if (monDetail === mi && mi === 3) etOk('studio-pipeline-detail-opened'); return; }
-      var mR = t.closest && t.closest('[data-bi-mon-retry]');
-      if (mR) {
-        if (!allowed('prep.edit')) return;
-        var ri = +mR.getAttribute('data-bi-mon-retry');
-        var applyRetry = function (run) {
-          if (!run) return;
-          run.status = 'Sukses'; run.error = null; run.dur = run.dur && run.dur !== '—' ? run.dur : '18 dtk';
-          if (run.input === 0) { run.input = 180; run.output = 175; }
-          run.at = fmtRunAt(new Date());
-        };
-        if (ri < monSeedRuns.length) applyRetry(monSeedRuns[ri]);
-        else {
-          var uidx = ri - monSeedRuns.length;
-          update(function (s) {
-            var arr = Array.isArray(s.pipelineRuns) ? s.pipelineRuns.slice() : [];
-            if (arr[uidx]) arr[uidx] = Object.assign({}, arr[uidx]);
-            applyRetry(arr[uidx]);
-            return Object.assign({}, s, { pipelineRuns: arr });
-          });
-        }
-        monDetail = -1; render(); if (ri === 3) etOk('studio-pipeline-retried'); return;
-      }
-      var mE = t.closest && t.closest('[data-bi-mon-errors]');
-      if (mE) {
-        var ei = +mE.getAttribute('data-bi-mon-errors'); var er = runsNow()[ei];
-        var rowsM = [['baris', 'pipeline', 'alasan']];
-        for (var k2 = 1; k2 <= (er ? er.rej : 0); k2++) rowsM.push([k2, er.pipe, 'Contoh simulasi: baris ditolak saat eksekusi pipeline']);
-        downloadText('alasan-penolakan-pipeline.csv', csvText(rowsM)); return;
-      }
       var eL = t.closest && t.closest('[data-bi-lineage-export]');
       if (eL) {
         if (!allowed('lineage.export')) { try { ui.toast('error', 'Peran Anda tidak dapat mengekspor lineage.'); } catch (e) {} return; }
@@ -1686,19 +1203,9 @@
     }
     function onChange(e) {
       var t = e.target;
-      if (t.matches && t.matches('[data-bi-prep-pipe]')) { sel = t.value; render(); return; }
-      if (t.matches && t.matches('[data-bi-prep-name]')) { if (!allowed('prep.edit')) return; patchPipe(function (x) { return Object.assign({}, x, { name: t.value }); }); return; }
-      if (t.matches && t.matches('[data-bi-prep-table]')) { if (!allowed('prep.edit')) return; patchPipe(function (x) { return Object.assign({}, x, { table: t.value, steps: [] }); }); render(); return; }
-      if (t.matches && t.matches('[data-bi-prep-schedule]')) { if (!allowed('prep.edit')) return; patchPipe(function (x) { return Object.assign({}, x, { schedule: t.value }); }); return; }
-      if (t.matches && t.matches('[data-bi-prep-upload]')) { if (!allowed('prep.edit')) { t.value = ''; return; } var f = t.files && t.files[0]; if (f) handleUpload(f); t.value = ''; return; }
       scopeGuardRender();
-      if (t.matches && t.matches('[data-bi-prep-sitecol]')) { if (!allowed('prep.edit')) return; siteColIdx = +t.value; revalidate(); render(); return; }
-      if (t.matches && t.matches('[data-bi-mon-status]')) { monStatus = t.value; monDetail = -1; render(); return; }
-      if (t.matches && t.matches('[data-bi-mon-pipe]')) { monPipe = t.value; monDetail = -1; render(); return; }
       if (t.matches && t.matches('[data-bi-lineage-kind]')) { lineageKind = t.value; render(); return; }
       if (t.matches && t.matches('[data-bi-lineage-status]')) { lineageStatus = t.value; render(); return; }
-      var stepEl = t.closest && t.closest('[data-bi-prep-step]');
-      if (stepEl) { if (!allowed('prep.edit')) return; var idx = +stepEl.getAttribute('data-bi-prep-step'); var fld = stepEl.getAttribute('data-bi-prep-field'); var v = t.value; patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).map(function (y, j) { return j === idx ? Object.assign({}, y, Object.assign({}, Object.fromEntries([[fld, v]]))) : y; }) }); }); render(); return; }
       if (t.matches && t.matches('[data-bi-explore-ds]')) {
         var st0 = studio.get(); var d = (st0.datasets || []).find(function (x) { return x.id === t.value; });
         dsId = t.value;
@@ -1721,9 +1228,6 @@
         if (linp) { linp.focus(); try { linp.setSelectionRange(linp.value.length, linp.value.length); } catch (err) {} }
         return;
       }
-      var stepEl = t.closest && t.closest('[data-bi-prep-step]');
-      if (stepEl) { if (!allowed('prep.edit')) return; var idx = +stepEl.getAttribute('data-bi-prep-step'); var fld = stepEl.getAttribute('data-bi-prep-field'); var v = t.value; patchPipe(function (x) { return Object.assign({}, x, { steps: (x.steps || []).map(function (y, j) { return j === idx ? Object.assign({}, y, Object.assign({}, Object.fromEntries([[fld, v]]))) : y; }) }); }); return; }
-      if (t.matches && t.matches('[data-bi-prep-name]')) { if (!allowed('prep.edit')) return; patchPipe(function (x) { return Object.assign({}, x, { name: t.value }); }); }
     }
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
@@ -1772,6 +1276,8 @@
     openCalcModal: openCalcModal,
     visualCardHtml: visualCardHtml,
     mountStudioPlus: mountStudioPlus,
-    BI_COLORS: BI_COLORS
+    BI_COLORS: BI_COLORS,
+    csvText: csvText,
+    downloadText: downloadText
   };
 })();

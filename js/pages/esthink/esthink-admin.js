@@ -38,7 +38,7 @@
   function errMsg(e) { return (e && e.message) || String(e); }
 
   App.page('esthink-admin', async function (el, ctx) {
-    var D, H, S, B, SH, WIZ = null;
+    var D, H, S, B, W, P, SH, TC, WIZ = null;
     try {
       D = await App.lib('lib/esthinkData.js');
       H = await App.lib('lib/esthinkHealth.js');
@@ -48,6 +48,10 @@
       SH = window.__biStudio; SH.setB(B);
       await App.load('js/pages/esthink/components/source-wizard.js');
       WIZ = window.__sourceWizard;
+      await App.load('js/pages/esthink/components/target-connections.js');
+      TC = window.__targetConnections;
+      W = await App.lib('lib/biWarehouse.js');
+      P = await App.lib('lib/biPipeline.js');
     } catch (e) {
       el.innerHTML = String(ui.errorState({ message: errMsg(e) }));
       return function () {};
@@ -65,15 +69,18 @@
       { id: 'outlets', label: 'Site & Domain Pack' },
       { id: 'zones', label: 'Zona & Service Point' },
       { id: 'license', label: 'Lisensi & Kuota' },
+      { id: 'studio', label: 'Batas Studio' },
       { id: 'audit', label: 'Audit Log', menu: 'audit' }
     ];
     var tabDefs = ALL_TAB_DEFS.filter(function (d) {
       if (d.id === 'sources' && !canSourceEdit) return false;
+      if (d.id === 'studio' && !canAction('studio.limits')) return false;
       return (!d.menu || !allowed || (typeof allowed.has === 'function' ? allowed.has(d.menu) : true));
     });
     function normTab(id) {
       if (id === 'camera') return 'mapping';
       if (id === 'sources' && !canSourceEdit) return 'sources';
+      if (id === 'studio') return 'studio'; // tanpa hak, tabnya menampilkan "Tidak ada akses"
       return tabDefs.some(function (d) { return d.id === id; }) ? id : (tabDefs[0] ? tabDefs[0].id : 'import');
     }
     var explicitTab = (ctx.params && ctx.params._tab) || (ctx.query && ctx.query._tab) || '';
@@ -638,7 +645,7 @@
         ${srcTab === 'analitik' ? analyticsBody : deviceBody}`;
 
       var subtitle = srcTab === 'analitik'
-        ? 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Koneksi selalu read-only.'
+        ? 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Sumber hanya dibaca; tujuan ditulis setelah disetujui admin.'
         : 'Collector & Source perangkat di satu tempat. Koneksi selalu read-only.';
       el.innerHTML = String(h`<div data-esthink-page-scope><style>@media (max-width:600px){[data-esthink-page-scope] button{min-height:44px}[data-esthink-page-scope] button:has(>svg:only-child){min-width:44px}}</style>${pageShell('Sumber Data & Connector', subtitle, actions, body)}</div>`);
     }
@@ -671,7 +678,8 @@
         </div>`;
       });
       return h`<div style="margin-top:16px">
-        ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Koneksi selalu read-only.', pad: false, style: 'margin-bottom:16px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${rows}</tbody></table></div>`, actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-admin-action="analytics-model">Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-admin-action="analytics-add">${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>` })}
+        ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${rows}</tbody></table></div>`, actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-admin-action="analytics-model">Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-admin-action="analytics-add">${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>` })}
+        ${TC.html(W, B)}
         ${ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${catalog}</div>` })}
       </div>`;
     }
@@ -708,11 +716,13 @@
       </div>`;
     }
     function analyticsDetailBody(src) {
-      var hasKnown = (src.tables || []).some(function (t) { return analyticsTableFor(t); });
+      var columns = TC.sourceColumns(P, studio.get(), src);
+      var isBranch = columns.length > 0 && !(src.tables || []).some(function (t) { return analyticsTableFor(t); });
+      var hasKnown = isBranch || (src.tables || []).some(function (t) { return analyticsTableFor(t); });
       var opts = WIZ && WIZ.SIM_OPTIONS ? WIZ.SIM_OPTIONS : [['ok', 'Sehat']];
       var curKey = simMeta(src).key;
       return h`<div>
-        ${(src.tables || []).map(function (t) { return analyticsTablePreview(t); })}
+        ${isBranch ? columns : (src.tables || []).map(function (t) { return analyticsTablePreview(t); })}
         ${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
         ${analyticsConnectionSummary(src)}
         ${ui.field({ label: 'Simulasikan kondisi', span: 1, hint: 'Menulis kondisi simulasi sumber ini di tabel.', control: h`<select class="select" data-source-sim>${opts.map(function (x) { return h`<option value="${x[0]}"${curKey === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
@@ -740,14 +750,15 @@
         if (cur) hnd.setBody(analyticsDetailBody(cur));
       });
     }
-    function openWizard(connector, step) {
+    function openWizard(connector, step, role) {
       if (!WIZ) return;
       if (!requireSourceEdit()) return;
       var saveOk = true;
       wizHandle = WIZ.open({
         connector: connector || null,
         step: step || 1,
-        libs: { B: B },
+        role: role,
+        libs: { B: B, W: W },
         toast: function (kind, msg) { if (kind === 'success' && !saveOk) return; toast(kind, msg); },
         onSave: function (src) {
           saveOk = false;
@@ -1100,6 +1111,7 @@
     var HELPER_TABS = {
       outlets: { file: 'js/pages/esthink/components/admin-outlets.js', global: 'AdminOutletsTab' },
       zones: { file: 'js/pages/esthink/components/admin-zones.js', global: 'AdminZonesTab' },
+      studio: { file: 'js/pages/esthink/components/admin-studio-limits.js', global: 'AdminStudioLimitsTab' },
       license: { file: 'js/pages/esthink/components/admin-license.js', global: 'AdminLicenseTab' },
       audit: { file: 'js/pages/esthink/components/admin-audit.js', global: 'AdminAuditTab' }
     };
@@ -1111,7 +1123,7 @@
     }
     function helperEnv() {
       return {
-        libs: { D: D, S: S }, tenantName: ctx.tenantName || null, role: role,
+        libs: { D: D, S: S, B: B, W: W, SH: SH }, tenantName: ctx.tenantName || null, role: role,
         isDisposed: function () { return disposed; },
         pageShell: pageShell, toast: toast, track: track, closeHandle: closeHandle, navigateTo: navigateTo
       };
@@ -1156,6 +1168,7 @@
       if (tabBtn && st.tab === 'mapping') { mapSt.mapTab = tabBtn.getAttribute('data-va3-tab'); render(); return; }
       var subBtn = e.target.closest ? e.target.closest('[data-source-tab]') : null;
       if (subBtn && st.tab === 'sources') { setSourceTab(subBtn.getAttribute('data-source-tab')); return; }
+      if (st.tab === 'sources' && TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); }, navigate: navigateTo })) return;
       var b = e.target.closest ? e.target.closest('[data-admin-action]') : null;
       if (!b) return;
       var act = b.getAttribute('data-admin-action');

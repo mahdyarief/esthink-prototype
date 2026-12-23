@@ -8,7 +8,7 @@
   var ROLES = ['Organization Admin', 'Outlet Manager', 'Operations', 'Commercial', 'CX Manager', 'Executive Viewer', 'Data Analyst'];
   var INTERVALS = [[30, '30 detik'], [60, '1 menit'], [300, '5 menit']];
 
-  function mount(el, ctx, intel) {
+  function mount(el, ctx, intel, P) {
     var B = ctx._B, SH = ctx._SH;
     var clone = SH.clone;
     var destroyed = false, destroys = [], pendingMounts = [], tvTimer = null;
@@ -162,6 +162,17 @@
         tone: kind === 'ok' ? 'ok' : kind === 'failed' ? 'bad' : 'warn',
         text: (fr && fr.text) || ''
       };
+    }
+    var HEALTH = { ok: ['Data normal', 'ok', 'CheckCircle2'], sebagian: ['Sebagian', 'warn', 'AlertTriangle'], gagal: ['Run gagal', 'bad', 'AlertTriangle'] };
+    // Hanya dataset hasil pipeline yang punya health; dataset lain tidak mendapat bilah.
+    function healthBar(health) {
+      if (!health) return '';
+      var m = HEALTH[health.kind];
+      return h`<div class="card px-[10px] py-[8px]" data-bi-dash-health="${health.kind}" role="status" style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        ${icon(m[2], 14)} ${SH.pill(m[0], m[1])}
+        <span style="font-size:12px;color:var(--text-200);min-width:0;overflow-wrap:anywhere">${P.healthText(health)}</span>
+        ${!tv && canDo('pipeline.view') ? h`<a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-health-monitor style="margin-left:auto">${icon('Activity', 12)} Lihat Pipeline Monitor</a>` : ''}
+      </div>`;
     }
     function activeDashDs() {
       var st = studio.get();
@@ -349,6 +360,9 @@
       if (!revoked && isQ && typeof B.freshness === 'function') { try { fresh = B.freshness(ds, st); } catch (e) { fresh = null; } }
       var failSrc = [];
       if (!revoked && typeof B.failingSources === 'function') { try { failSrc = B.failingSources(st, dash) || []; } catch (e) { failSrc = []; } }
+      // Hasil pipeline sudah tersimpan, jadi sumbernya yang mati tidak menghapus angka terakhir.
+      var health = (!revoked && ds.health) || null;
+      if (health) failSrc = failSrc.filter(function (x) { return x.id !== ds.sourceId; });
       var failNames = failSrc.map(function (x) { return x.name; }).filter(Boolean);
       var failMsg = (fresh && fresh.text) || (failSrc[0] && failSrc[0].reason) || 'Query gagal.';
       var fm = isQ ? freshMeta(fresh) : null;
@@ -444,7 +458,7 @@
           ui.toast('error', 'Ekspor dibatalkan: ' + (failMsg || 'data gagal dimuat.'));
           return;
         }
-        var lines = [];
+        var lines = health && health.kind !== 'ok' ? ['"' + P.healthText(health).replace(/"/g, '""') + '"'] : [];
         (dash.visuals || []).filter(function (v) { return v.type !== 'text'; }).forEach(function (v) {
           var dims2 = flat(v) ? [] : (v.axis || []).concat(v.legend || []);
           var r = q(st, filters, dims2, v.values || []);
@@ -547,7 +561,7 @@
 
       if (tv) {
         var siteText = revoked ? 'Model tidak tersedia' : (effectiveSite === 'all' ? 'Semua ' + String(SH.dimName(B, ds.siteDim)).toLowerCase() : effectiveSite);
-        el.innerHTML = String(h`<div role="dialog" aria-label="Mode layar ${dash.name}" style="position:fixed;inset:0;zIndex:2000;background:var(--bg-base,#f4f6fa);overflow:auto;padding:14px 20px">
+        el.innerHTML = String(h`<div role="dialog" aria-label="Mode layar ${dash.name}" style="position:fixed;inset:0;z-index:2000;background:var(--bg-base,#f4f6fa);overflow:auto;padding:14px 20px">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
             ${icon('MonitorPlay', 18, { style: 'color:var(--cyan)' })}
             <div style="font-size:18px;font-weight:700;color:var(--text-100)">${dash.name}</div>
@@ -557,7 +571,7 @@
             </span>
             <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-exit>${icon('X', 12)} Keluar (Esc)</button>
           </div>
-          ${crossTag}${breachTv || (uncAlertNote ? alertBlockedCard : '')}${staleNotice}${revokedNotice}
+          ${healthBar(health)}${crossTag}${breachTv || (uncAlertNote ? alertBlockedCard : '')}${staleNotice}${revokedNotice}
           <div data-bi-tv-grid>${grid}</div>
         </div>`);
         if (!revoked) { linkOriginButtons(dash); mountCards(cardSpecs); }
@@ -607,6 +621,7 @@
         actions: actions,
         body: h`<div>
           ${freshBar}
+          ${healthBar(health)}
           ${revoked ? revokedNotice : slicerCard}
           ${crossTag}
           ${staleNotice}
@@ -1040,5 +1055,7 @@
     };
   }
 
-  window.__biDashViewer = { mount: mount };
+  window.__biDashViewer = {
+    mount: async function (el, ctx, intel) { return mount(el, ctx, intel, await App.lib('lib/biPipeline.js')); }
+  };
 })();

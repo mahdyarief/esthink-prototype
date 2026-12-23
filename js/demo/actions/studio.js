@@ -48,6 +48,30 @@
     return el ? el.getAttribute('data-status') || '' : '';
   };
 
+  // Teks angka pada satu langkah kanvas, misalnya "350 baris".
+  var nodeTxt = function (sel) { return txt('[data-bi-node]' + sel + ' small'); };
+  // Pesan hasil di Data Preparation, bila memuat semua potongan yang diminta.
+  var noticeHas = function (needles) { return ok('[data-bi-prep-notice]', needles); };
+  // Lapisan tujuan membedakan alur ini dari pipeline bawaan yang juga Terbit versi 1.
+  var published = function (layer) {
+    return function () {
+      var t = txt('[data-bi-prep-version]');
+      return /^Terbit · versi 1 /.test(t) && t.indexOf('DB Analitik, ' + layer) >= 0 ? t : '';
+    };
+  };
+  var litNodes = function () {
+    return Array.from(document.querySelectorAll('[data-bi-lineage-node]')).filter(function (n) { return n.style.opacity === '1'; })
+      .map(function (n) { return (n.textContent || '').trim().replace(/\s+/g, ' '); });
+  };
+  var REVENUE = 'Rp168,7 jt';
+  var cardRevenue = function () {
+    var cards = Array.from(document.querySelectorAll('[data-bi-card]'));
+    var hit = cards.map(function (c) { return (c.textContent || '').replace(/\s+/g, ' '); }).find(function (t) { return t.indexOf('Pendapatan cabang') >= 0; }) || '';
+    var m = /Rp\s?[\d.,]+\s?jt/.exec(hit);
+    return m && m[0].replace(/\s+/g, ' ') === REVENUE ? m[0] : '';
+  };
+  var dashRevenue = '';
+
   Object.assign(window.ETActions || (window.ETActions = {}), {
     // ---- J3: studio-prep ----
     'studio-prep': [
@@ -68,13 +92,89 @@
             ? 'Dataset tercatat: 2 baris dicatat ke registri dataset lokal (simulasi).'
             : '';
         }),
-      step('Satu langkah Filter baris baru muncul pada Langkah transformasi',
-        async function (a) { await a.click('[data-bi-prep-addstep="filter"]'); },
+      window.ETNarrow
+        ? step('Uji coba menampilkan jumlah baris tanpa mengubah tabel tujuan',
+          async function (a) { await a.click('[data-bi-prep-test]'); },
+          function () { return noticeHas(['Tabel tujuan tidak diubah', 'baris dibaca', 'baris keluar']); })
+        : step('Satu langkah Filter baris baru muncul di alur dan terpilih',
+          async function (a) { await a.click('[data-bi-prep-addstep="filter"]'); },
+          function () {
+            var t = nodeTxt('[data-kind="filter"][aria-pressed="true"]');
+            return t ? 'Langkah Filter baris muncul di alur dengan keterangan: ' + t + '.' : '';
+          }),
+    ],
+
+    // ---- studio-cabang-mart ----
+    'studio-cabang-mart': [
+      step('Alur tiga cabang muncul dan langkah Tujuan menampilkan 350 baris',
+        async function (a) {
+          await a.wait('[data-bi-prep-pipe]');
+          if (document.querySelector('[data-bi-flow-narrow]')) throw new Error('Menyusun alur memerlukan layar minimal 1024 px. Buka bab ini di layar yang lebih lebar.');
+          await a.click('[data-bi-prep-from="cabang-ods"]');
+        },
         function () {
-          var dels = document.querySelectorAll('[data-bi-prep-delstep]');
-          return dels.length >= 2 && pageHas('Filter baris')
-            ? 'Langkah Filter baris ditambahkan pada Langkah transformasi.'
-            : '';
+          var t = nodeTxt('[data-kind="target"]'), n = document.querySelectorAll('[data-bi-node][data-kind="source"]').length;
+          return n === 3 && t === '350 baris' ? n + ' sumber cabang, Tujuan: ' + t + '.' : '';
+        }),
+      step('Uji coba: 376 baris dibaca, 350 baris keluar, tabel tujuan tidak diubah',
+        async function (a) {
+          await a.click('[data-bi-node][data-kind="dedup"]');
+          await a.click('[data-bi-prep-test]');
+        },
+        function () {
+          var d = nodeTxt('[data-kind="dedup"][aria-pressed="true"]');
+          var t = noticeHas(['Tabel tujuan tidak diubah', '376 baris dibaca', '350 baris keluar']);
+          return d === '15 dibuang' && t ? 'Hapus duplikat: ' + d + '. ' + t : '';
+        }),
+      step('Alur cabang terbit sebagai versi 1',
+        async function (a) { await a.click('[data-bi-prep-publish]'); }, published('ODS')),
+      step('350 baris ditulis ke DB Analitik',
+        async function (a) { await a.click('[data-bi-prep-run]'); },
+        function () { return noticeHas(['350 baris keluaran', 'DB Analitik']); }),
+      step('Alur ringkasan muncul dan langkah Tujuan menampilkan 150 baris',
+        async function (a) { await a.click('[data-bi-prep-from="ods-sales"]'); },
+        function () {
+          var s = nodeTxt('[data-kind="source"]'), t = nodeTxt('[data-kind="target"]');
+          return s === '350 baris' && t === '150 baris' ? 'Sumber: ' + s + ', Tujuan: ' + t + '.' : '';
+        }),
+      step('Alur ringkasan terbit sebagai versi 1',
+        async function (a) { await a.click('[data-bi-prep-publish]'); }, published('Mart')),
+      step('150 baris menjadi model ODS ke Mart Sales',
+        async function (a) { await a.click('[data-bi-prep-run]'); },
+        function () { return noticeHas(['150 baris keluaran', 'model "ODS ke Mart Sales"']); }),
+      step('Kartu Pendapatan cabang menampilkan ' + REVENUE + ' dan draf tersimpan',
+        async function (a) {
+          await a.click('[data-bi-step="esthink-bi-builder"]');
+          var ds = await a.wait('[data-bi-dataset]');
+          var opt = Array.from(ds.options).find(function (o) { return o.textContent.indexOf('ODS ke Mart Sales') >= 0; });
+          if (!opt) throw new Error('Model ODS ke Mart Sales tidak ada di pilihan model.');
+          await a.select('[data-bi-dataset]', opt.value);
+          await a.fill('[data-bi-name]', 'Sales Cabang');
+          await a.click('[data-bi-add-type="kpi"]');
+          // Enter pada field sama dengan klik dua kali.
+          var field = await a.wait('[data-bi-field][title^="Pendapatan cabang"]');
+          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          await a.click('[data-bi-save-draft]');
+        },
+        function () {
+          var v = cardRevenue();
+          return v ? 'Kartu Pendapatan cabang: ' + v + '. Draf tersimpan.' : '';
+        }),
+      step('Dashboard menampilkan ' + REVENUE + ' dan jalurnya sampai DB Cabang 1, 2, dan 3',
+        async function (a) {
+          dashRevenue = '';
+          await a.click('[data-bi-publish]');
+          await a.click('[data-bi-pub-ok]');
+          await a.wait('[data-bi-origin]');
+          dashRevenue = cardRevenue();
+          await a.click('[data-bi-origin]');
+          await a.wait('[data-bi-lineage-clear]');
+          await a.click('[data-bi-lineage-export]');
+        },
+        function () {
+          var lit = litNodes(), p = preview('lineage.csv', 'Pratinjau unduhan lineage');
+          var branches = lit.filter(function (t) { return /^DB Cabang [123]$/.test(t); });
+          return dashRevenue && branches.length === 3 && p ? 'Dashboard: ' + dashRevenue + '. Asal angka: ' + branches.join(', ') + '. ' + p : '';
         }),
     ],
 

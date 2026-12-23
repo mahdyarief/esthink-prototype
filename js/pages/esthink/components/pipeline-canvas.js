@@ -1,0 +1,692 @@
+// pipeline-canvas.js — kanvas Data Preparation: susun langkah, lihat pengaruhnya,
+// uji, terbitkan, dan jalankan pipeline. Hitungan dan aturan ada di lib/biPipeline.js (P)
+// dan lib/biWarehouse.js (W); berkas ini hanya menggambar dan meneruskan perubahan.
+(function () {
+  'use strict';
+  var App = window.App, h = App.h, ui = App.ui;
+  // Simbol yang sama dengan shared/bi-studio.js, supaya dua layar tidak terpasang di wadah yang sama.
+  var CLEANUP = Symbol.for('esthink.studio.cleanup');
+  var NODE_W = 138, NODE_H = 60, GAP_X = 28, GAP_Y = 14, PAD = 12;
+  var SMALL = '(max-width:1023px)';
+  var PREVIEW_ROWS = 8;
+  var SCHEDULES = ['Manual', 'Setiap jam', 'Setiap hari 03:00', 'Saat data baru masuk'];
+  var LAYER = { raw: 'Raw', ods: 'ODS', mart: 'Mart' };
+  var MODES = [['ganti', 'Ganti seluruh isi'], ['tambah', 'Tambah baris baru'], ['upsert', 'Tambah atau perbarui']];
+  var OPS = [['=', 'sama dengan'], ['!=', 'tidak sama dengan'], ['>', 'lebih dari'], ['<', 'kurang dari'], ['antara', 'antara'], ['berisi', 'berisi teks'], ['kosong', 'kosong'], ['terisi', 'terisi']];
+  var TYPES = [['text', 'Teks'], ['number', 'Angka'], ['date', 'Tanggal']];
+  var FNS = [['sum', 'Jumlahkan'], ['avg', 'Rata-rata'], ['min', 'Terkecil'], ['max', 'Terbesar'], ['count', 'Hitung baris'], ['distinct', 'Hitung nilai unik']];
+  var FMTS = [['', 'Tanpa format'], ['int', 'Angka'], ['idr', 'Rupiah'], ['pct', 'Persen']];
+  var RULES = [['tidakKosong', 'Kolom tidak kosong'], ['unik', 'Kunci unik'], ['master', 'Ada di master outlet'], ['rentang', 'Rentang nilai'], ['jumlahBaris', 'Jumlah baris'], ['semuaSumber', 'Semua sumber masuk']];
+  var ACTS = [['hentikan', 'Hentikan'], ['peringatkan', 'Peringatkan']];
+  var RULE_INIT = { tidakKosong: { col: '' }, unik: { cols: [] }, master: { col: '' }, rentang: { col: '', min: '', max: '' }, jumlahBaris: { min: 1, max: '' }, semuaSumber: {} };
+  var ITEM_INIT = {
+    conds: { col: '', op: '=', val: '' }, cols: { col: '', type: 'number' }, pairs: ['', ''], on: { left: '', right: '' },
+    by: { col: '', as: '' }, aggs: { fn: 'sum', col: '', as: '', label: '', fmt: 'int' }, rules: { rule: 'tidakKosong', col: '', act: 'hentikan' }
+  };
+  var DEAD = ['down', 'tunnel', 'timeout'];
+
+  (function injectCss() {
+    if (document.getElementById('bi-flow-css')) return;
+    var s = document.createElement('style');
+    s.id = 'bi-flow-css';
+    s.textContent =
+      '.bi-flow-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}' +
+      '.bi-flow-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:14px;align-items:start;margin-top:14px}' +
+      '.bi-flow-box{position:relative;overflow-x:auto;background:radial-gradient(var(--border-base) 1px,transparent 1px) 0 0/16px 16px}' +
+      '.bi-node{display:flex;flex-direction:column;justify-content:center;gap:3px;text-align:left;padding:6px 8px;border:1px solid var(--border-base);border-radius:8px;background:var(--bg-elevated);color:var(--text-100);cursor:pointer;min-width:0}' +
+      '.bi-flow-box .bi-node{position:absolute;width:' + NODE_W + 'px;height:' + NODE_H + 'px}' +
+      '.bi-node[data-state=galat]{border-color:var(--down)}.bi-node[data-state=peringatan]{border-color:var(--warn)}' +
+      '.bi-node[aria-pressed=true]{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}' +
+      '.bi-node:focus-visible,.bi-upload-btn:focus-within{outline:2px solid var(--cyan);outline-offset:2px}' +
+      '.bi-node b{display:flex;gap:6px;align-items:center;font-size:11.5px;font-weight:600;min-width:0}.bi-node b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.bi-node small{display:flex;gap:4px;align-items:center;font-size:11.5px;color:var(--text-300)}' +
+      '.bi-flow-f{display:block;min-width:0;font-size:11px;color:var(--text-300)}.bi-flow-f>.input,.bi-flow-f>.select{display:block;width:100%;margin-top:4px}' +
+      '.bi-flow-c{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--text-200);padding:3px 0}.bi-flow-c input{width:16px;height:16px;flex:none;margin-top:1px}' +
+      '.bi-flow-g{display:grid;gap:10px}.bi-flow-g fieldset{border:0;padding:0;margin:0;min-width:0}.bi-flow-g legend{font-size:11px;color:var(--text-300);padding:0;margin-bottom:4px}' +
+      '.bi-flow-item{display:flex;gap:6px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border-dim)}.bi-flow-item>div{flex:1;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:end}' +
+      '.bi-flow-item>[data-bi-node-del-item]{margin-top:20px}' +
+      '.bi-flow-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0 10px;overflow-wrap:anywhere}' +
+      '.bi-flow-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.bi-flow-list .bi-node{width:100%;min-height:56px}' +
+      '@media(max-width:1023px){.bi-flow-cols{grid-template-columns:minmax(0,1fr)}}' +
+      '@media(max-width:600px){.bi-flow .select,.bi-flow .input,.bi-flow-row>*,.bi-flow button,.bi-flow a[class*=btn]{min-height:44px}.bi-flow-row>.select{width:100%}}';
+    document.head.appendChild(s);
+  })();
+
+  var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
+  var num = function (n) { return Number(n || 0).toLocaleString('id-ID'); };
+  var icon = function (n, s, a) { return App.icon(n, s || 12, a); };
+  var contentOf = function (p) { return JSON.stringify([p.name, p.schedule, p.nodes, p.target]); };
+  var firstLayer = function (schemas) { return schemas.filter(function (s) { return s !== 'raw'; })[0] || ''; };
+  var tableName = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '') || 'tabel_baru'; };
+
+  function mount(el, ctx) {
+    if (el[CLEANUP]) el[CLEANUP]();
+    var B = ctx.B, W = ctx.W, P = ctx.P, SH = ctx.SH;
+    var KIND = Object.fromEntries(P.KINDS.map(function (k) { return [k.kind, k]; }));
+    var media = window.matchMedia(SMALL);
+    var suppress = false, destroyed = false, timer = 0, pointerDown = false, waiting = false, focusNext = '';
+    var scope = scopeKey();
+    var work = null, savedText = '', nodeId = null, calc = null, notice = null, tested = false;
+    var studio = SH.createStudio(B, function () { if (!suppress) { calc = null; if (work && !dirty()) reload(); schedule(); } });
+    var upload = window.__datasetUpload.create({ B: B, P: P, update: update, render: render, allowed: allowed, etOk: etOk });
+    var wanted = new URLSearchParams((location.hash.split('?')[1]) || '').get('pipe');
+
+    // ── Pembantu ──────────────────────────────────────────────────────────────
+    function scopeKey() { return JSON.stringify(B.currentAccountInfo()); }
+    function allowed(action) { return !!B.can(action); }
+    function editable() { return allowed('prep.edit') && !media.matches; }
+    function etOk(detail) { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); }
+    function quiet(fn) { suppress = true; try { return fn(); } finally { suppress = false; } }
+    function update(fn) { return quiet(function () { return studio.update(fn) !== false; }); }
+    function say(tone, text, link) { notice = { tone: tone, text: text, link: link }; }
+    function nodeOf(id) { return work.nodes.find(function (n) { return n.id === id; }); }
+    function targetNode() { return work.nodes.find(function (n) { return n.kind === 'target'; }); }
+    function dirty() { return !!work && contentOf(work) !== savedText; }
+
+    // ── Salinan kerja ─────────────────────────────────────────────────────────
+    function load(id) {
+      var list = P.pipelinesOf(studio.get());
+      work = clone(list.find(function (p) { return p.id === id; }) || list[0]);
+      savedText = contentOf(work); calc = null; nodeId = null; tested = false;
+    }
+    function reload() { var keep = nodeId; load(work.id); nodeId = keep; }
+    function change(fn) { var next = clone(work); fn(next); setWork(next); }
+    function setWork(next) { work = next; calc = null; notice = null; tested = false; }
+    /** Simpan ke akun, lalu catat jumlah pipeline untuk kuota organisasi. */
+    function persist(fn) {
+      if (!update(fn)) return false;
+      var q = quiet(function () { return W.setPipelineCount(P.pipelinesOf(studio.get()).length); });
+      if (!q.ok) ui.toast('error', 'Pemakaian kuota pipeline belum tercatat. ' + q.reason);
+      return true;
+    }
+    function saveWork() {
+      if (!persist(function (s) { return P.savePipeline(s, work); })) {
+        say('down', 'Draf gagal disimpan. Penyimpanan penuh atau tidak tersedia. Perubahan masih ada di layar ini.');
+        return false;
+      }
+      reload();
+      return true;
+    }
+    /** Simpan otomatis saat berpindah. Hanya untuk akun yang membuat perubahannya. */
+    function autosave() {
+      if (!dirty() || scope !== scopeKey() || !allowed('prep.edit')) return true;
+      if (!work.name.trim()) work.name = JSON.parse(savedText)[0];
+      return saveWork();
+    }
+    function nameMissing() {
+      if (work.name.trim()) return false;
+      say('down', 'Nama pipeline wajib diisi.'); focusNext = '[data-bi-prep-name]';
+      return true;
+    }
+
+    // ── Hitungan ──────────────────────────────────────────────────────────────
+    function calcNow() {
+      if (calc) return calc;
+      var st = studio.get(), res = P.runPipelineGraph(st, work), nodes = Object.assign({}, res.nodes);
+      // Langkah yang belum terhubung ke tujuan tetap dihitung supaya pratinjaunya ada.
+      work.nodes.forEach(function (n) { if (!nodes[n.id]) nodes = Object.assign({}, P.runPipelineGraph(st, work, { untilNode: n.id }).nodes, nodes); });
+      calc = { res: res, nodes: nodes, issues: P.validate(st, work), info: {}, at: {} };
+      work.nodes.forEach(infoOf);
+      layout();
+      return calc;
+    }
+    function infoOf(n) {
+      if (calc.info[n.id]) return calc.info[n.id];
+      var r = calc.nodes[n.id], ups = n.inputs.map(nodeOf).filter(Boolean).map(infoOf);
+      var own = calc.issues.filter(function (i) { return i.nodeId === n.id; }), isSource = n.kind === 'source';
+      var waits = ups.some(function (u) { return u.stops; });
+      var bad = own.some(function (i) { return i.level === 'galat'; }) || (r.error && !(isSource && calc.res.status !== 'Gagal'));
+      return (calc.info[n.id] = {
+        r: r, own: own, waits: waits, stops: waits || (!isSource && !!r.error),
+        depth: ups.length ? 1 + Math.max.apply(null, ups.map(function (u) { return u.depth; })) : 0,
+        state: bad ? 'galat' : own.length || r.error || r.warnings.length ? 'peringatan' : 'ok',
+        text: waits ? 'Belum dihitung' : r.error ? (isSource ? (!n.config.table ? 'Belum diatur' : DEAD.indexOf((sourceInfo(n.config.connId) || {}).sim) >= 0 ? 'Tidak terbaca' : 'Belum terisi') : n.kind === 'check' && r.in ? 'Dihentikan' : 'Perlu diperbaiki')
+          : r.rejected ? num(r.rejected) + ' ditolak' : r.removed ? num(r.removed) + ' dibuang' : num(r.out) + ' baris'
+      });
+    }
+    function layout() {
+      var cols = [];
+      work.nodes.forEach(function (n) { var d = calc.info[n.id].depth; (cols[d] = cols[d] || []).push(n); });
+      var tall = Math.max.apply(null, cols.map(function (c) { return c.length; }));
+      cols.forEach(function (c, x) {
+        c.forEach(function (n, y) { calc.at[n.id] = { x: PAD + x * (NODE_W + GAP_X), y: PAD + (y + (tall - c.length) / 2) * (NODE_H + GAP_Y) }; });
+      });
+      calc.order = [].concat.apply([], cols);
+      calc.w = 2 * PAD + cols.length * (NODE_W + GAP_X) - GAP_X;
+      calc.h = 2 * PAD + tall * (NODE_H + GAP_Y) - GAP_Y;
+    }
+    function firstBad() {
+      var bad = calcNow().order.find(function (n) { return calc.info[n.id].state === 'galat'; });
+      return (bad || targetNode()).id;
+    }
+
+    // ── Nama langkah dan sumber ───────────────────────────────────────────────
+    function sourceInfo(connId) { return (studio.get().sources || []).concat(W.targets()).find(function (s) { return s.id === connId; }); }
+    function baseTitle(n) {
+      if (n.kind === 'target') return (work.target.connId !== 'esthink' && work.target.table) || 'Tujuan';
+      if (n.kind !== 'source' || !n.config.table) return KIND[n.kind].label;
+      var conn = sourceInfo(n.config.connId), t = B.BI_TABLES[n.config.table];
+      return conn && conn.unit === 'cabang' ? conn.name : (t && t.label) || n.config.table;
+    }
+    function titleOf(n) {
+      var base = baseTitle(n), same = work.nodes.filter(function (x) { return baseTitle(x) === base; });
+      return same.length > 1 ? base + ' ' + (same.indexOf(n) + 1) : base;
+    }
+    /** Katalog sumber, ditambah tabel yang akan ditulis pipeline lain milik akun ini. */
+    function catalog(cfg) {
+      var out = P.sourceCatalog(studio.get());
+      var add = function (connId, table) {
+        var conn = out.find(function (c) { return c.connId === connId; });
+        if (!conn) { var s = sourceInfo(connId); conn = { connId: connId, name: s ? s.name : connId, sim: (s && s.sim) || 'ok', tables: [] }; out.push(conn); }
+        if (table && !conn.tables.some(function (t) { return t.table === table; })) conn.tables.push({ table: table, label: table + ' (belum terisi)', columns: [] });
+      };
+      P.pipelinesOf(studio.get()).forEach(function (p) { if (p.id !== work.id && p.target.connId !== 'esthink' && p.target.layer) add(p.target.connId, p.target.layer + '.' + p.target.table); });
+      if (cfg.connId) add(cfg.connId, cfg.table);
+      return out;
+    }
+
+    // ── Kontrol ───────────────────────────────────────────────────────────────
+    function options(list, value) { return list.map(function (o) { return h`<option value="${o[0]}"${String(o[0]) === String(value == null ? '' : value) ? ' selected' : ''}${o[2] ? ' disabled' : ''}>${o[1]}</option>`; }); }
+    /** attr = nama atribut bila bukan jalur config. */
+    function select(label, path, value, list, attr) {
+      return h`<label class="bi-flow-f">${label}<select class="select" ${App.raw(attr || 'data-bi-node-field')}="${path}">${options(list, value)}</select></label>`;
+    }
+    function text(label, path, value, opt) {
+      var o = opt || {};
+      return h`<label class="bi-flow-f">${label}<input class="input" type="${o.type || 'text'}"${o.type === 'number' ? ' min=1' : ''} ${App.raw(o.attr || 'data-bi-node-field')}="${path}" value="${value == null ? '' : value}" placeholder="${o.hint || ''}" autocomplete="off"></label>`;
+    }
+    function check(label, path, on, opt) {
+      var o = opt || {};
+      return h`<label class="bi-flow-c"><input type="checkbox" class="input" ${App.raw(o.attr || 'data-bi-node-field')}="${path}"${o.value != null ? h` value="${o.value}"` : ''}${on ? ' checked' : ''}${o.off ? ' disabled' : ''}><span>${label}${o.note ? h`<span style="display:block;font-size:11px;color:var(--text-300)">${o.note}</span>` : ''}</span></label>`;
+    }
+    function colText(c) { return c.label && c.label !== c.name ? c.label + ' (' + c.name + ')' : c.name; }
+    function colList(cols, value, empty) {
+      var out = [['', empty || 'Pilih kolom']].concat(cols.map(function (c) { return [c.name, colText(c)]; }));
+      return value && !cols.some(function (c) { return c.name === value; }) ? out.concat([[value, value + ' (tidak ada di data)']]) : out;
+    }
+    /** Centang beberapa kolom. Kolom terpilih yang sudah hilang tetap tampil supaya bisa dilepas. */
+    function colChecks(legend, path, chosen, cols, attr) {
+      var gone = chosen.filter(function (k) { return !cols.some(function (c) { return c.name === k; }); }).map(function (k) { return { name: k, label: k, gone: true }; });
+      return h`<fieldset><legend>${legend}</legend><div class="bi-flow-checks">${cols.concat(gone).map(function (c) {
+        return check(c.gone ? c.name + ' (tidak ada di data)' : colText(c), path, chosen.indexOf(c.name) >= 0, { value: c.name, attr: attr });
+      })}</div></fieldset>`;
+    }
+    function items(legend, path, list, addLabel, row) {
+      return h`<fieldset><legend>${legend}</legend>${list.map(function (x, i) {
+        return h`<div class="bi-flow-item"><div>${row(x, path + '.' + i)}</div><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-node-del-item="${path}.${i}" aria-label="Hapus ${addLabel} ${i + 1}">${icon('Trash2')}</button></div>`;
+      })}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-node-add-item="${path}">${icon('Plus')} Tambah ${addLabel}</button></fieldset>`;
+    }
+    var note = function (t) { return h`<div style="font-size:11.5px;color:var(--text-300)">${t}</div>`; };
+
+    // ── Pengaturan per langkah ────────────────────────────────────────────────
+    var FORM = {
+      source: function (c) {
+        var cat = catalog(c), conn = cat.find(function (x) { return x.connId === c.connId; });
+        var table = conn && conn.tables.find(function (t) { return t.table === c.table; }), pii = table ? table.columns.filter(function (x) { return x.pii; }) : [];
+        var why = rawBlocked(c);
+        return [
+          select('Koneksi', 'connId', c.connId, [['', 'Pilih koneksi']].concat(cat.map(function (x) { return [x.connId, x.name + (DEAD.indexOf(x.sim) >= 0 ? ' (tidak terbaca)' : '')]; }))),
+          select('Tabel', 'table', c.table, [['', 'Pilih tabel']].concat(conn ? conn.tables.map(function (t) { return [t.table, t.label]; }) : [])),
+          pii.length ? h`<div data-bi-node-pii style="font-size:12px">${pii.map(function (x) { return h`<div style="display:flex;gap:6px;align-items:center">${icon('ShieldCheck', 13, { style: 'color:var(--up);flex:none' })}<span><b>${x.name}</b>: data pribadi, dihapus sebelum disimpan</span></div>`; })}</div>` : '',
+          check('Simpan salinan asli ke Raw', 'saveRaw', c.saveRaw && !why, { off: !!why, note: why || 'Kolom data pribadi tetap dihapus lebih dulu.' }),
+          c.saveRaw && !why ? text('Masa simpan Raw (hari)', 'rawDays', c.rawDays, { type: 'number' }) : ''
+        ];
+      },
+      filter: function (c, cols) {
+        return [
+          c.conds.length > 1 ? select('Baris disimpan bila', 'logic', c.logic, [['dan', 'Semua kondisi terpenuhi'], ['atau', 'Salah satu kondisi terpenuhi']]) : '',
+          items('Kondisi', 'conds', c.conds, 'kondisi', function (x, p) {
+            return [select('Kolom', p + '.col', x.col, colList(cols, x.col)), select('Operator', p + '.op', x.op, OPS),
+              x.op === 'kosong' || x.op === 'terisi' ? '' : text(x.op === 'antara' ? 'Dari' : 'Nilai', p + '.val', x.val),
+              x.op === 'antara' ? text('Sampai', p + '.val2', x.val2) : ''];
+          })];
+      },
+      columns: function (c, cols) {
+        return [colChecks('Kolom yang disimpan', 'keep', c.keep.map(function (k) { return k.col; }), cols),
+          c.keep.length ? h`<fieldset><legend>Nama baru</legend><div class="bi-flow-g">${c.keep.map(function (k, i) { return text(k.col, 'keep.' + i + '.as', k.as, { hint: k.col }); })}</div></fieldset>` : ''];
+      },
+      cast: function (c, cols) {
+        return [items('Kolom', 'cols', c.cols, 'kolom', function (x, p) { return [select('Kolom', p + '.col', x.col, colList(cols, x.col)), select('Tipe baru', p + '.type', x.type, TYPES)]; }),
+          select('Bila nilai tidak sesuai', 'onError', c.onError, [['tolak', 'Tolak baris'], ['kosong', 'Kosongkan nilai']])];
+      },
+      clean: function (c, cols) {
+        return [colChecks('Kolom teks', 'cols', c.cols, cols.filter(function (x) { return x.type === 'text'; })), check('Buang spasi di awal dan akhir', 'trim', c.trim),
+          select('Huruf', 'letter', c.letter, [['', 'Biarkan'], ['atas', 'Huruf besar'], ['bawah', 'Huruf kecil']]), note('Karakter yang tidak terlihat selalu dibuang.')];
+      },
+      dedup: function (c, cols) {
+        return [colChecks('Baris dianggap sama bila kolom ini sama', 'keys', c.keys, cols),
+          select('Urutkan menurut', 'order', c.order, colList(cols, c.order, 'Urutan masuk')),
+          select('Baris yang disimpan', 'keep', c.keep, [['terakhir', 'Yang terbaru'], ['pertama', 'Yang pertama']])];
+      },
+      fill: function (c, cols) {
+        return [select('Kolom', 'col', c.col, colList(cols, c.col)), select('Isi dengan', 'how', c.how, [['nilai', 'Nilai tertentu'], ['nol', 'Nol'], ['sebelumnya', 'Nilai baris sebelumnya']]),
+          c.how === 'nilai' ? text('Nilai pengganti', 'value', c.value) : ''];
+      },
+      map: function (c, cols) {
+        return [select('Kolom kode', 'col', c.col, colList(cols, c.col)), text('Simpan ke kolom', 'as', c.as, { hint: c.col || 'kolom yang sama' }),
+          items('Pasangan kode', 'pairs', c.pairs, 'pasangan', function (x, p) { return [text('Dari', p + '.0', x[0]), text('Menjadi', p + '.1', x[1])]; }),
+          select('Kode di luar daftar', 'onMiss', c.onMiss, [['tolak', 'Tolak baris'], ['default', 'Isi nilai bawaan']]), c.onMiss === 'default' ? text('Nilai bawaan', 'value', c.value) : ''];
+      },
+      join: function (c, cols, n) {
+        var side = function (i) { return cols.filter(function (x) { return x.input === i; }); }, names = n.inputs.map(function (i) { return titleOf(nodeOf(i)); });
+        return [note('Kiri: ' + (names[0] || 'belum dipilih') + '. Kanan: ' + (names[1] || 'belum dipilih') + '.'),
+          select('Jenis', 'type', c.type, [['left', 'Left: semua baris kiri'], ['inner', 'Inner: hanya yang cocok']]),
+          items('Kolom kunci', 'on', c.on, 'kunci', function (x, p) { return [select('Kiri', p + '.left', x.left, colList(side(0), x.left)), select('Kanan', p + '.right', x.right, colList(side(1), x.right))]; })];
+      },
+      union: function (c) { return [text('Nama kolom asal baris', 'tag', c.tag, { hint: 'kosongkan bila tidak perlu' }), note('Kolom dipasangkan menurut nama.')]; },
+      aggregate: function (c, cols) {
+        return [items('Kelompokkan menurut', 'by', c.by, 'kelompok', function (x, p) { return [select('Kolom', p + '.col', x.col, colList(cols, x.col)), text('Nama kolom hasil', p + '.as', x.as, { hint: x.col })]; }),
+          items('Perhitungan', 'aggs', c.aggs, 'perhitungan', function (x, p) {
+            return [select('Hitungan', p + '.fn', x.fn, FNS), x.fn === 'count' ? h`<span></span>` : select('Kolom', p + '.col', x.col, colList(cols, x.col)),
+              text('Nama kolom hasil', p + '.as', x.as), text('Label', p + '.label', x.label, { hint: x.as }), select('Format', p + '.fmt', x.fmt, FMTS)];
+          })];
+      },
+      derive: function (c, cols) {
+        return [text('Nama kolom baru', 'as', c.as), select('Kolom pertama', 'a', c.a, colList(cols, c.a)), select('Operasi', 'op', c.op, [['+', 'ditambah'], ['-', 'dikurangi'], ['*', 'dikali'], ['/', 'dibagi']]),
+          check('Pakai angka tetap', 'bIsNumber', c.bIsNumber), c.bIsNumber ? text('Angka', 'b', c.b) : select('Kolom kedua', 'b', c.b, colList(cols, c.b))];
+      },
+      site: function (c, cols) {
+        var org = c.mode === 'organisasi';
+        return [org ? '' : select('Kolom outlet', 'col', c.col, colList(cols, c.col)),
+          check('Data ini berisi data tingkat organisasi, bukan per outlet.', 'mode', org), org ? '' : note('Kode atau nama outlet dicocokkan ke master outlet. Baris yang tidak dikenal ditolak.')];
+      },
+      check: function (c, cols) {
+        return [items('Aturan', 'rules', c.rules, 'aturan', function (x, p) {
+          return [select('Aturan', p + '.rule', x.rule, RULES), select('Bila tidak lolos', p + '.act', x.act, ACTS),
+            'col' in x ? select('Kolom', p + '.col', x.col, colList(cols, x.col)) : '',
+            x.cols ? h`<div style="grid-column:1/-1">${colChecks('Kolom kunci', p + '.cols', x.cols, cols)}</div>` : '',
+            'min' in x || 'max' in x ? [text('Minimal', p + '.min', x.min), text('Maksimal', p + '.max', x.max, { hint: 'tanpa batas' })] : ''];
+        }), note('Hentikan: run berhenti dan tabel tujuan tidak berubah. Peringatkan: run lanjut dengan catatan.')];
+      },
+      target: function (_c, cols) {
+        var T = work.target, opts = W.targetOptions(), cur = opts.find(function (o) { return o.connId === T.connId; }), off = opts.filter(function (o) { return o.disabled; });
+        return [
+          select('Simpan ke', '', T.connId, opts.map(function (o) { return [o.connId, o.name + (o.disabled ? ' (' + o.reason + ')' : ''), o.disabled]; }), 'data-bi-target-conn'),
+          off.length ? h`<div data-bi-target-blocked style="font-size:12px;color:var(--text-200)">${off.map(function (o) { return h`<div>${o.name}: ${o.reason}.</div>`; })}<a href="#/esthink-admin?_tab=sources" style="color:var(--cyan)">Buka Sumber Data</a></div>` : '',
+          T.connId === 'esthink' ? text('Nama dataset', '', T.table, { attr: 'data-bi-target-table' }) : [
+            select('Lapisan', '', T.layer, ((cur && cur.schemas) || [T.layer]).filter(function (s) { return s !== 'raw'; }).map(function (s) { return [s, LAYER[s] || s]; }), 'data-bi-target-layer'),
+            text('Nama tabel', '', T.table, { attr: 'data-bi-target-table' }),
+            select('Cara tulis', '', T.mode, MODES, 'data-bi-target-mode'),
+            colChecks('Kolom kunci' + (T.mode === 'ganti' ? ' (opsional)' : ''), '', T.keys || [], cols, 'data-bi-target-keys')],
+          text('Satu baris mewakili', '', T.grain, { attr: 'data-bi-target-grain', hint: 'contoh: per outlet per hari' })];
+      }
+    };
+    function rawBlocked(c) {
+      if (work.target.connId === 'esthink') return 'Hanya tersedia bila tujuan pipeline adalah DB Analitik.';
+      var t = W.targets().find(function (x) { return x.id === work.target.connId; });
+      if (W.targets().some(function (x) { return x.id === c.connId; })) return 'Tabel ini sudah berada di DB Analitik.';
+      return t && t.schemas.indexOf('raw') < 0 ? t.name + ' tidak mengizinkan skema Raw.' : '';
+    }
+    function inputsHtml(n) {
+      if (n.kind === 'source') return '';
+      var k = KIND[n.kind], others = calc.order.filter(function (x) { return x !== n && x.kind !== 'target'; });
+      return h`<fieldset><legend>Masukan dari${k.max > 1 ? ' (' + k.min + (k.max > k.min ? ' sampai ' + k.max : '') + ')' : ''}</legend>${others.length ? others.map(function (x) {
+        var on = n.inputs.indexOf(x.id) >= 0, r = on ? { ok: true } : P.setInputs(work, n.id, k.max === 1 ? [x.id] : n.inputs.concat([x.id]));
+        return check(titleOf(x), x.id, on, { attr: 'data-bi-node-input', off: !r.ok, note: r.ok ? '' : r.reason });
+      }) : note('Belum ada langkah lain. Tambahkan Sumber lebih dulu.')}</fieldset>`;
+    }
+    function panelHtml(n) {
+      var own = calc.info[n.id].own;
+      return ui.sectionCard({
+        title: n.kind === 'target' ? 'Tujuan' : KIND[n.kind].label, sub: titleOf(n) !== KIND[n.kind].label ? titleOf(n) : '',
+        actions: n.kind === 'target' ? '' : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-prep-delstep="${n.id}" style="color:var(--down)">${icon('Trash2')} Hapus langkah</button>`,
+        body: h`<div data-bi-node-panel="${n.id}" class="bi-flow-g">${own.map(issueLine)}${FORM[n.kind](n.config, P.columnsAt(studio.get(), work, n.id), n)}${inputsHtml(n)}</div>`
+      });
+    }
+    function pipeCard() {
+      return ui.sectionCard({ title: 'Pipeline', style: 'margin-top:14px', body: h`<div class="bi-prep-settings bi-flow-g">${text('Nama pipeline', '', work.name, { attr: 'data-bi-prep-name' })}${select('Jadwal', '', work.schedule, SCHEDULES.map(function (s) { return [s, s]; }), 'data-bi-prep-schedule')}</div>` });
+    }
+
+    // ── Gambar ────────────────────────────────────────────────────────────────
+    function stateIcon(state) { return state === 'galat' ? icon('XCircle', 12, { style: 'color:var(--down);flex:none' }) : state === 'peringatan' ? icon('AlertTriangle', 12, { style: 'color:var(--warn);flex:none' }) : ''; }
+    function nodeButton(n, at) {
+      var i = calc.info[n.id], from = n.inputs.map(nodeOf).filter(Boolean).map(titleOf).join(', '), r = i.r;
+      var label = titleOf(n) + ', ' + KIND[n.kind].label + ', ' + i.text + (i.state === 'ok' ? '' : ', ' + i.state) + (from ? ', masukan dari ' + from : '');
+      return h`<button type="button" class="bi-node" data-bi-node="${n.id}" data-kind="${n.kind}" data-state="${i.state}" aria-pressed="${n.id === nodeId ? 'true' : 'false'}" aria-label="${label}" title="${titleOf(n)}"${at ? h` style="left:${at.x}px;top:${at.y}px"` : ''}>
+        <b>${icon(KIND[n.kind].icon, 13, { style: 'color:var(--cyan);flex:none' })}<span>${titleOf(n)}</span></b>
+        <small data-bi-node-in="${r.in}" data-bi-node-out="${r.out}" data-bi-node-rejected="${r.rejected}">${stateIcon(i.state)}${i.text}</small></button>`;
+    }
+    function canvasHtml() {
+      var at = calc.at, lines = [];
+      work.nodes.forEach(function (n) {
+        n.inputs.forEach(function (id) {
+          if (!at[id]) return;
+          var x1 = at[id].x + NODE_W, y1 = at[id].y + NODE_H / 2, x2 = at[n.id].x - 5, y2 = at[n.id].y + NODE_H / 2, m = (x1 + x2) / 2;
+          lines.push(h`<path d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}" marker-end="url(#bi-flow-arrow)"/>`);
+        });
+      });
+      return h`<div class="card" style="padding:0;overflow:hidden"><div class="bi-flow-box" data-bi-canvas-flow role="group" aria-label="Alur pipeline ${work.name}"><div style="position:relative;width:${calc.w}px;height:${calc.h}px">
+        <svg width="${calc.w}" height="${calc.h}" aria-hidden="true" style="position:absolute;inset:0;fill:none;stroke:var(--text-300);stroke-width:1.5"><defs><marker id="bi-flow-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:var(--text-300);stroke:none"/></marker></defs>${lines}</svg>
+        ${calc.order.map(function (n) { return nodeButton(n, at[n.id]); })}</div></div>${emptyHtml()}</div>`;
+    }
+    function emptyHtml() {
+      return work.nodes.length > 1 ? '' : h`<div data-bi-flow-empty>${ui.emptyState({ icon: 'Database', title: 'Belum ada langkah', hint: media.matches ? 'Susun alur di layar yang lebih lebar.' : 'Tambahkan Sumber, lalu centang sumber itu di "Masukan dari" pada Tujuan.' })}</div>`;
+    }
+    function checksHtml(list) {
+      return h`<ul data-bi-prep-checks style="list-style:none;margin:8px 0 0;padding:0;font-size:12px;display:grid;gap:4px">${list.map(function (c) {
+        return h`<li style="display:flex;gap:6px;align-items:flex-start">${c.ok ? icon('CheckCircle2', 13, { style: 'color:var(--up);flex:none;margin-top:2px' }) : stateIcon(c.act === 'hentikan' ? 'galat' : 'peringatan')}<span>${c.ok ? 'Lolos' : c.act === 'hentikan' ? 'Hentikan' : 'Peringatan'} · ${c.text.replace(/: lolos$/, '')}</span></li>`;
+      })}</ul>`;
+    }
+    function cell(v) { return v == null || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('id-ID') : String(v); }
+    function previewHtml(n) {
+      var i = calc.info[n.id], r = i.r, reasons = Object.keys(r.reasons), checks = calc.res.checks.filter(function (c) { return c.nodeId === n.id; });
+      var count = function (label, v) { return h`<span>${label} <b style="color:var(--text-100)">${v}</b></span>`; };
+      return ui.sectionCard({
+        title: 'Pratinjau setelah ' + titleOf(n),
+        body: h`<div data-bi-node-preview="${n.id}">
+          <div style="display:flex;gap:4px 16px;flex-wrap:wrap;font-size:12px;color:var(--text-300)">${n.kind === 'source' ? '' : count('Masuk', num(r.in))}${count('Keluar', num(r.out))}${count('Dibuang', num(r.removed))}${count('Ditolak', num(r.rejected))}</div>
+          ${reasons.length ? h`<ul data-bi-node-reasons style="margin:8px 0 0;padding-left:18px;font-size:12px">${reasons.map(function (k) { return h`<li>${k}: ${num(r.reasons[k])} baris</li>`; })}</ul>` : ''}
+          ${r.dropped.length ? h`<div style="font-size:12px;margin-top:8px">Kolom data pribadi dihapus sebelum disimpan: ${r.dropped.join(', ')}</div>` : ''}
+          ${r.error ? h`<div role="alert" style="font-size:12px;color:var(--down);margin-top:8px">${r.error}</div>` : ''}
+          ${i.waits ? h`<div style="font-size:12px;margin-top:8px">Belum dihitung karena langkah sebelumnya berhenti.</div>` : ''}
+          ${r.warnings.map(function (w) { return h`<div style="font-size:12px;margin-top:8px;display:flex;gap:6px">${stateIcon('peringatan')}<span>${w}</span></div>`; })}
+          ${checks.length ? checksHtml(checks) : ''}
+          ${r.sample.length ? h`<div style="overflow-x:auto;margin-top:10px"><table class="table dtable"><thead><tr>${r.columns.map(function (c) { return h`<th>${c.label}</th>`; })}</tr></thead><tbody>${r.sample.slice(0, PREVIEW_ROWS).map(function (row) {
+            return h`<tr>${r.columns.map(function (c) { return h`<td style="font-family:var(--font-mono);font-size:11.5px;white-space:nowrap">${cell(row[c.name])}</td>`; })}</tr>`;
+          })}</tbody></table></div>${r.out > PREVIEW_ROWS ? note(PREVIEW_ROWS + ' dari ' + num(r.out) + ' baris') : ''}` : r.error || i.waits ? '' : h`<div style="font-size:12px;margin-top:10px;color:var(--text-300)">Tidak ada baris yang keluar dari langkah ini.</div>`}
+        </div>`
+      });
+    }
+    function issueLine(i) { return h`<div style="display:flex;gap:6px;font-size:12px;align-items:flex-start">${stateIcon(i.level)}<span><b>${i.level === 'galat' ? 'Galat' : 'Peringatan'}:</b> ${i.text}</span></div>`; }
+    function issuesHtml() {
+      var list = calc.issues;
+      if (!list.length) return '';
+      var bad = list.filter(function (i) { return i.level === 'galat'; }).length;
+      return h`<div data-bi-prep-issues style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--border-base);border-left:3px solid ${bad ? 'var(--down)' : 'var(--warn)'};border-radius:var(--radius);background:var(--bg-elevated)">
+        <div style="font-size:12px;font-weight:600;margin-bottom:4px">${bad ? bad + ' galat harus diperbaiki sebelum terbit' : list.length + ' peringatan'}</div>
+        <ul style="list-style:none;margin:0;padding:0;display:grid;gap:4px">${list.map(function (i) {
+          var n = i.nodeId && nodeOf(i.nodeId);
+          return h`<li style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">${issueLine(i)}${n ? h`<button type="button" data-bi-issue-node="${n.id}" style="font-size:12px;color:var(--cyan);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline">Buka ${titleOf(n)}</button>` : ''}</li>`;
+        })}</ul></div>`;
+    }
+    function statusText() {
+      var T = work.target, v = work.version, opt = W.targetOptions().find(function (o) { return o.connId === T.connId; });
+      var draft = dirty() || work.status !== 'Terbit';
+      return [draft ? 'Draf' : 'Terbit', v ? (draft ? 'versi terbit ' : 'versi ') + v : 'belum pernah terbit', work.schedule,
+        (opt ? opt.name : T.connId) + (T.layer ? ', ' + (LAYER[T.layer] || T.layer) : ''), MODES.find(function (m) { return m[0] === T.mode; })[1]]
+        .concat(dirty() ? ['perubahan belum disimpan'] : []).join(' · ');
+    }
+    function damageHtml() {
+      var text = W.damageNotice();
+      return text ? h`<div data-bi-prep-damage style="margin-bottom:12px">${ui.inlineNotice({ tone: 'warn', body: text })}</div>` : '';
+    }
+    function noticeHtml() {
+      if (!notice) return '';
+      var tone = { up: ['CheckCircle2', 'var(--up)'], down: ['XCircle', 'var(--down)'], warn: ['AlertTriangle', 'var(--warn)'] }[notice.tone];
+      return h`<div role="${notice.tone === 'down' ? 'alert' : 'status'}" data-bi-prep-notice="${notice.tone}"${notice.link ? h` data-bi-prep-run-notice` : ''} style="font-size:12px;margin-bottom:12px;padding:9px 12px;border:1px solid var(--border-base);border-left:3px solid ${tone[1]};border-radius:var(--radius);background:var(--bg-elevated)">
+        <div style="display:flex;gap:8px;align-items:flex-start">${icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="#/esthink-bi-pipeline" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
+        ${tested && calc.res.checks.length ? checksHtml(calc.res.checks) : ''}</div>`;
+    }
+    function button(attr, ic, label, cls) { return h`<button type="button" class="${cls || 'btn-sm-outline'}" data-variant="outline" data-size="${cls ? 'xs' : 'sm'}" ${App.raw(attr)}>${icon(ic)} ${label}</button>`; }
+    function view() {
+      var can = allowed('prep.edit'), edit = editable(), small = media.matches, pipes = P.pipelinesOf(studio.get()), n = nodeOf(nodeId), i = calc.info[n.id];
+      return ui.esthinkPage({
+        title: 'Data Preparation', domain: 'Analytics Studio',
+        subtitle: 'Gabungkan, bersihkan, dan ringkas data tanpa kode. Koneksi dan run di prototipe ini adalah simulasi.',
+        body: h`<div class="bi-flow">${SH.stepBar(2)}
+          <div class="bi-flow-row"><select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${options(pipes.map(function (p) { return [p.id, p.id === work.id ? work.name : p.name]; }), work.id)}</select>
+            ${can ? button('data-bi-prep-test', 'ListChecks', 'Uji coba') : ''}${edit ? [button('data-bi-prep-save', 'Save', 'Simpan draf'), button('data-bi-prep-publish', 'Send', 'Terbitkan')] : ''}
+            ${can ? h`<button type="button" class="btn-sm" data-bi-prep-run${work.published ? '' : ' disabled aria-describedby=bi-run-why'}>${icon('Play')} Jalankan</button>` : ''}
+            ${can && !work.published ? h`<span id="bi-run-why" style="font-size:12px;color:var(--text-300)">Terbitkan dulu sebelum menjalankan.</span>` : ''}</div>
+          <div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-bottom:10px">${statusText()}</div>
+          <div class="bi-flow-row">${edit ? [button('data-bi-prep-new', 'Plus', 'Pipeline baru')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', t.name); })) : ''}
+            ${upload.controlsHtml()}
+            <a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${icon('Activity')} Pipeline Monitor</a>
+            <a href="#/esthink-bi-model" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model">${icon('ArrowRight')} Langkah berikutnya: Model &amp; Metrik</a></div>
+          ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">Menyusun alur memerlukan layar lebih lebar (minimal 1024 px).</div>` : ''}
+          ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}
+          ${edit ? h`<div class="bi-flow-row" role="group" aria-label="Tambah langkah"><span style="font-size:12px;color:var(--text-300)">Tambah ${n.kind === 'target' ? 'sebelum' : 'setelah'} ${titleOf(n)}:</span>${P.KINDS.filter(function (k) { return k.kind !== 'target'; }).map(function (k) { return button('data-bi-prep-addstep="' + k.kind + '"', k.icon, k.label, 'btn-xs-outline'); })}</div>` : ''}
+          ${small ? h`<ol class="bi-flow-list" data-bi-flow-list aria-label="Langkah pipeline">${calc.order.map(function (x) { return h`<li>${nodeButton(x)}${x === n ? h`<div style="margin-top:8px">${previewHtml(x)}</div>` : ''}</li>`; })}</ol>${emptyHtml()}`
+            : h`${canvasHtml()}<div class="bi-flow-cols"><div>${previewHtml(n)}</div><div>${edit ? [panelHtml(n), pipeCard()] : i.own.map(issueLine)}</div></div>`}
+        </div>`
+      });
+    }
+
+    /** Pemilih untuk kontrol yang sama setelah digambar ulang. */
+    function keyOf(a) {
+      if (!a || !el.contains(a)) return '';
+      return Array.from(a.attributes).filter(function (x) { return x.name.indexOf('data-bi-') === 0 || (x.name === 'value' && a.type === 'checkbox'); })
+        .map(function (x) { return '[' + x.name + '="' + CSS.escape(x.value) + '"]'; }).join('');
+    }
+    function render() {
+      if (destroyed) return;
+      clearTimeout(timer); timer = 0; waiting = false;
+      if (scope !== scopeKey()) { scope = scopeKey(); work = null; notice = null; }
+      if (!SH.guardPage(el, 'prep.view', B)) return;
+      if (!work) load(wanted);
+      calcNow();
+      if (!nodeOf(nodeId)) nodeId = firstBad();
+      var a = document.activeElement, had = el.contains(a), key = keyOf(a), caret = null;
+      try { caret = [a.selectionStart, a.selectionEnd]; } catch (e) { /* bukan kolom teks */ }
+      var box = el.querySelector('[data-bi-canvas-flow]'), left = box ? box.scrollLeft : 0;
+      el.innerHTML = String(view());
+      box = el.querySelector('[data-bi-canvas-flow]');
+      if (box) {
+        var x = calc.at[nodeId].x;
+        box.scrollLeft = x < left ? x - PAD : x + NODE_W > left + box.clientWidth ? x + NODE_W + PAD - box.clientWidth : left;
+      }
+      if (had) {
+        var same = !focusNext && key ? el.querySelector(key) : null;
+        var to = (focusNext && el.querySelector(focusNext)) || same || el.querySelector('[data-bi-node="' + CSS.escape(nodeId) + '"]');
+        if (to) to.focus({ preventScroll: true });
+        if (same && caret && caret[0] != null) { try { same.setSelectionRange(caret[0], caret[1]); } catch (e) { /* tipe tanpa kursor */ } }
+      }
+      focusNext = '';
+    }
+    /** Gambar ulang setelah fokus selesai berpindah. */
+    function schedule() { clearTimeout(timer); timer = setTimeout(render, 0); }
+
+    // ── Tindakan ──────────────────────────────────────────────────────────────
+    function create(template) {
+      if (!autosave()) return;
+      var p = P.fromTemplate(template);
+      if (!persist(function (s) { return P.savePipeline(s, p); })) { say('down', 'Pipeline gagal dibuat. Penyimpanan penuh atau tidak tersedia.'); return; }
+      load(p.id);
+      say('up', 'Pipeline "' + p.name + '" dibuat sebagai draf.');
+      if (template !== 'kosong') etOk('studio-flow-created');
+    }
+    function saveDraft() {
+      if (!dirty()) { say('up', 'Tidak ada perubahan yang perlu disimpan.'); return; }
+      if (!nameMissing() && saveWork()) say('up', 'Draf disimpan.' + (work.published ? ' Jadwal dan Jalankan tetap memakai versi terbit ' + work.version + '.' : ''));
+    }
+    function publish() {
+      if (nameMissing()) return;
+      if (!dirty() && work.status === 'Terbit') { say('up', 'Tidak ada perubahan. Versi ' + work.version + ' sudah terbit.'); return; }
+      var r = P.publish(P.savePipeline(studio.get(), work), work.id);
+      if (!r.ok) {
+        var first = r.issues.find(function (i) { return i.level === 'galat' && i.nodeId; });
+        calc = null; if (first) nodeId = first.nodeId;
+        say('down', 'Belum bisa diterbitkan. ' + r.reason);
+        return;
+      }
+      if (!persist(function () { return r.state; })) { say('down', 'Gagal diterbitkan. Penyimpanan penuh atau tidak tersedia. Versi sebelumnya tidak berubah.'); return; }
+      reload();
+      say('up', 'Versi ' + work.version + ' terbit. Jadwal dan Jalankan memakai versi ini.');
+      etOk('studio-flow-published');
+    }
+    function test() {
+      calc = null;
+      var r = calcNow().res, kept = ' Tabel tujuan tidak diubah.';
+      tested = true;
+      if (r.status === 'Gagal') { nodeId = firstBad(); say('down', 'Uji coba berhenti: ' + r.error + kept); return; }
+      say(r.status === 'Sebagian' ? 'warn' : 'up', ['Uji coba selesai.' + kept, num(r.sources.reduce(function (a, s) { return a + s.rows; }, 0)) + ' baris dibaca, ' + num(r.rows.length) + ' baris keluar, ' + num(r.nodes && Object.values(r.nodes).reduce(function (a, x) { return a + x.rejected; }, 0)) + ' ditolak.']);
+      etOk('studio-flow-tested');
+    }
+    function run() {
+      if (!work.published) return;
+      var old = dirty() || work.status !== 'Terbit';
+      var r = quiet(function () { return P.runPublished(studio, work.id, { trigger: 'Manual' }); });
+      calc = null; tested = false;
+      if (!dirty()) reload();
+      var modelName = function (x) { return ((studio.get().datasets || []).find(function (d) { return d.id === x.datasetId; }) || { name: x.pipe }).name; };
+      var lines = r.runs.map(function (x) {
+        if (x.status === 'Gagal') return 'Run "' + x.pipe + '" gagal: ' + x.error + ' Data lama dipertahankan.';
+        return 'Pipeline "' + x.pipe + '" dijalankan · ' + num(x.output) + ' baris keluaran ' + (x.datasetId ? 'menjadi model "' + modelName(x) + '"' : 'ditulis ke ' + x.target.connName + ', ' + x.target.layer + '.' + x.target.table)
+          + (x.rej ? ' · ' + num(x.rej) + ' ditolak' : '') + ' · ' + x.status + ' (simulasi).';
+      });
+      if (!r.runs.length) lines.push('Tidak dijalankan. ' + r.reason);
+      else if (old) lines.push('Memakai versi terbit ' + work.version + '; draf belum ikut.');
+      r.skipped.forEach(function (x) { lines.push('Pipeline "' + x.name + '" tidak ikut berjalan: ' + x.reason); });
+      var worst = r.ok ? (r.skipped.length || r.runs.some(function (x) { return x.status !== 'Sukses'; }) ? 'warn' : 'up') : 'down';
+      say(worst, lines, r.runs.length > 0);
+      if (r.ok) { ui.toast('success', 'Pipeline "' + r.runs[0].pipe + '" dijalankan · ' + r.runs.length + ' baris eksekusi ditambahkan ke Pipeline Monitor'); etOk('studio-prep-run'); }
+      else ui.toast('error', 'Run tidak berhasil.');
+      if (r.runs.some(function (x) { return x.status !== 'Gagal'; })) etOk('studio-flow-ran');
+    }
+    function addStep(kind) {
+      var r = P.addNode(work, kind, nodeId);
+      if (!r.nodeId) return;
+      setWork(r.pipeline); nodeId = r.nodeId;
+      if (kind === 'filter') etOk('studio-prep-step-added');
+    }
+    function delStep(id) {
+      var gone = nodeOf(id);
+      if (!gone || gone.kind === 'target') return;
+      var next = gone.inputs[0] || targetNode().id;
+      setWork(P.removeNode(work, id)); nodeId = next; focusNext = '[data-bi-node="' + CSS.escape(next) + '"]';
+    }
+    function setInput(id, on) {
+      var n = nodeOf(nodeId), max = KIND[n.kind].max;
+      var r = P.setInputs(work, nodeId, on ? (max === 1 ? [id] : n.inputs.concat([id])) : n.inputs.filter(function (x) { return x !== id; }));
+      if (r.ok) setWork(on ? P.pairOutletKeys(studio.get(), r.pipeline, nodeId) : r.pipeline); else say('down', r.reason);
+    }
+
+    // ── Isian ─────────────────────────────────────────────────────────────────
+    /** Angka tetap angka, supaya isi yang dikembalikan sama tidak dianggap berubah. */
+    function typed(old, v) { return typeof old === 'number' && v.trim() !== '' && isFinite(Number(v)) ? Number(v) : v; }
+    function toggle(list, value, on, cols, get) {
+      var rest = list.filter(function (x) { return get(x) !== value; }), pos = function (x) { var i = cols.findIndex(function (c) { return c.name === get(x); }); return i < 0 ? 999 : i; };
+      return on === null ? rest : rest.concat([on]).sort(function (a, b) { return pos(a) - pos(b); });
+    }
+    function setField(t) {
+      var path = t.getAttribute('data-bi-node-field').split('.'), last = path.pop(), n = nodeOf(nodeId), kind = n.kind;
+      var cols = P.columnsAt(studio.get(), work, nodeId);
+      change(function (p) {
+        var c = p.nodes.find(function (x) { return x.id === nodeId; }).config;
+        var at = path.reduce(function (o, k) { return o[k]; }, c), old = at[last];
+        if (t.type === 'checkbox') {
+          if (Array.isArray(old)) {
+            var obj = kind === 'columns';
+            at[last] = toggle(old, t.value, t.checked ? (obj ? { col: t.value, as: '' } : t.value) : null, cols, function (x) { return obj ? x.col : x; });
+          } else if (kind === 'site') c.mode = t.checked ? 'organisasi' : 'outlet';
+          else { at[last] = t.checked; if (last === 'bIsNumber') c.b = ''; }
+          return;
+        }
+        at[last] = typed(old, t.value);
+        if (kind === 'source' && last === 'connId') {
+          var conn = catalog(c).find(function (x) { return x.connId === c.connId; });
+          c.table = conn && conn.tables.length === 1 ? conn.tables[0].table : '';
+        }
+        if (last === 'rule') path.reduce(function (o, k, i) { if (i === path.length - 1) o[k] = Object.assign({ rule: t.value }, clone(RULE_INIT[t.value]), { act: at.act }); return o[k]; }, c);
+        // Nama hasil mengikuti kolomnya selama belum diisi sendiri.
+        if (kind === 'aggregate' && last === 'col' && (!at.as || at.as === old)) at.as = t.value;
+        if (kind === 'aggregate' && last === 'fn' && t.value === 'count') { at.col = ''; at.as = at.as || 'jumlah_baris'; }
+      });
+    }
+    function setTarget(t) {
+      var cols = P.columnsAt(studio.get(), work, nodeId);
+      change(function (p) {
+        var T = p.target;
+        if (t.matches('[data-bi-target-conn]')) {
+          var opt = W.targetOptions().find(function (o) { return o.connId === t.value; });
+          if (!opt || opt.disabled) return;
+          var toDb = opt.connId !== 'esthink', fromDb = T.connId !== 'esthink';
+          Object.assign(T, { connId: opt.connId, layer: toDb ? (fromDb && opt.schemas.indexOf(T.layer) >= 0 ? T.layer : firstLayer(opt.schemas)) : '' });
+          if (toDb !== fromDb) Object.assign(T, { table: toDb ? tableName(p.name) : p.name, mode: 'ganti', keys: [] });
+          // Raw aktif bawaan untuk DB Analitik dan tidak ada untuk Dataset ESTHINK.
+          if (!toDb || !fromDb) p.nodes.forEach(function (n) { if (n.kind === 'source') n.config.saveRaw = toDb && opt.schemas.indexOf('raw') >= 0 && !W.targets().some(function (x) { return x.id === n.config.connId; }); });
+        } else if (t.matches('[data-bi-target-keys]')) T.keys = toggle(T.keys || [], t.value, t.checked ? t.value : null, cols, function (x) { return x; });
+        else if (t.matches('[data-bi-target-layer]')) T.layer = t.value;
+        else if (t.matches('[data-bi-target-mode]')) T.mode = t.value;
+        else if (t.matches('[data-bi-target-table]')) T.table = t.value;
+        else T.grain = t.value;
+      });
+    }
+    function setName(v) {
+      change(function (p) { if (p.target.connId === 'esthink' && p.target.table === p.name) p.target.table = v; p.name = v; });
+    }
+    /** Mengubah salinan kerja; true bila elemen ini sebuah isian pipeline. */
+    function edit(t) {
+      var hit = t.matches('[data-bi-prep-name]') ? function () { setName(t.value); }
+        : t.matches('[data-bi-prep-schedule]') ? function () { change(function (p) { p.schedule = t.value; }); }
+        : t.matches('[data-bi-node-input]') ? function () { setInput(t.getAttribute('data-bi-node-input'), t.checked); }
+        : t.matches('[data-bi-node-field]') ? function () { setField(t); }
+        : t.matches('[data-bi-target-conn],[data-bi-target-layer],[data-bi-target-table],[data-bi-target-mode],[data-bi-target-keys],[data-bi-target-grain]') ? function () { setTarget(t); } : null;
+      if (hit && editable()) hit();
+      return !!hit;
+    }
+    var isText = function (t) { return t.tagName === 'INPUT' && (t.type === 'text' || t.type === 'number'); };
+
+    // ── Kejadian ──────────────────────────────────────────────────────────────
+    function onClick(e) {
+      var t = e.target, hit = function (sel) { return t.closest(sel); }, b;
+      if ((b = hit('[data-bi-step]'))) { var tab = b.getAttribute('data-bi-step-tab'); App.navigate(b.getAttribute('data-bi-step'), tab ? { _tab: tab } : undefined); return; }
+      if ((b = hit('[data-bi-next-step]'))) { e.preventDefault(); App.navigate(b.getAttribute('data-bi-next-step')); return; }
+      if (upload.onClick(e)) return;
+      if ((b = hit('[data-bi-node],[data-bi-issue-node]'))) {
+        nodeId = b.getAttribute('data-bi-node') || b.getAttribute('data-bi-issue-node');
+        render(); etOk('studio-node-selected'); return;
+      }
+      var acts = [
+        ['[data-bi-prep-test]', test], ['[data-bi-prep-run]', run],
+        ['[data-bi-prep-save]', saveDraft, 1], ['[data-bi-prep-publish]', publish, 1], ['[data-bi-prep-new]', function () { create('kosong'); }, 1],
+        ['[data-bi-prep-from]', function (x) { create(x.getAttribute('data-bi-prep-from')); }, 1],
+        ['[data-bi-prep-addstep]', function (x) { addStep(x.getAttribute('data-bi-prep-addstep')); }, 1],
+        ['[data-bi-prep-delstep]', function (x) { delStep(x.getAttribute('data-bi-prep-delstep')); }, 1],
+        ['[data-bi-node-add-item]', function (x) {
+          var path = x.getAttribute('data-bi-node-add-item'), at = nodeOf(nodeId).config[path].length;
+          change(function (p) { p.nodes.find(function (n) { return n.id === nodeId; }).config[path].push(clone(ITEM_INIT[path])); });
+          focusNext = '[data-bi-node-field^="' + path + '.' + at + '."]';
+        }, 1],
+        ['[data-bi-node-del-item]', function (x) {
+          var path = x.getAttribute('data-bi-node-del-item').split('.');
+          change(function (p) { p.nodes.find(function (n) { return n.id === nodeId; }).config[path[0]].splice(+path[1], 1); });
+          focusNext = '[data-bi-node-add-item="' + path[0] + '"]';
+        }, 1]
+      ];
+      for (var i = 0; i < acts.length; i++) {
+        b = hit(acts[i][0]);
+        if (!b) continue;
+        if (acts[i][2] ? editable() : allowed('prep.edit')) { acts[i][1](b); render(); }
+        return;
+      }
+    }
+    function onChange(e) {
+      var t = e.target;
+      if (upload.onChange(e)) return;
+      if (t.matches('[data-bi-prep-pipe]')) {
+        var id = t.value, name = work.name, changed = dirty();
+        if (autosave()) { load(id); notice = null; if (changed) say('up', 'Perubahan pada "' + name + '" disimpan sebagai draf.'); }
+        render(); return;
+      }
+      // Isi kolom teks sudah tercatat di onInput. Menggambar ulang di tengah klik akan membatalkan klik itu.
+      if (isText(t)) { if (pointerDown) waiting = true; else schedule(); return; }
+      if (edit(t)) schedule();
+    }
+    function onInput(e) { if (isText(e.target)) edit(e.target); }
+    function onPointer(e) {
+      pointerDown = e.type === 'pointerdown';
+      if (!pointerDown && waiting) schedule();
+    }
+    /** Klik di luar halaman, misalnya menu Keluar: simpan selagi akunnya masih aktif. */
+    function onOutside(e) { if (!el.contains(e.target) && dirty()) { autosave(); schedule(); } }
+    var LISTEN = [[el, 'click', onClick], [el, 'change', onChange], [el, 'input', onInput], [document, 'pointerdown', onPointer, true], [document, 'pointerup', onPointer, true],
+      [document, 'pointercancel', onPointer, true], [document, 'click', onOutside, true], [window, 'pagehide', autosave], [media, 'change', render]];
+    LISTEN.forEach(function (x) { x[0].addEventListener(x[1], x[2], x[3]); });
+    el[CLEANUP] = dispose;
+    render();
+    return dispose;
+
+    function dispose() {
+      if (destroyed) return;
+      autosave();
+      destroyed = true;
+      delete el[CLEANUP];
+      clearTimeout(timer);
+      upload.dispose(); studio.dispose();
+      LISTEN.forEach(function (x) { x[0].removeEventListener(x[1], x[2], x[3]); });
+    }
+  }
+
+  window.__pipelineCanvas = { mount: mount };
+})();

@@ -187,6 +187,24 @@
     });
   }
 
+  // ApexCharts writes legend and tooltip text with innerHTML (axis and data labels
+  // are SVG text nodes), so only those two get escaped text.
+  function esc(v) { return String(window.App.h`${Array.isArray(v) ? v.join(' ') : v}`); }
+  function escapeHtmlSinks(options, yFormatter) {
+    options.legend = Object.assign({}, options.legend, { formatter: function (name) { return esc(name); } });
+    options.tooltip = Object.assign({}, options.tooltip, {
+      x: { formatter: function (v, ctx) {
+        // Same text ApexCharts would show without this formatter, then escaped.
+        var g = ctx && ctx.w && ctx.w.globals;
+        return esc(!g ? v : g.isBarHorizontal ? g.yLabelFormatters[0](v, ctx) : g.xLabelFormatter(v, ctx));
+      } },
+      y: {
+        formatter: yFormatter ? function () { return esc(yFormatter.apply(null, arguments)); } : undefined,
+        title: { formatter: function (name) { return name ? esc(name) + ': ' : ''; } }
+      }
+    });
+  }
+
   function finiteNum(v) { return typeof v === 'number' && Number.isFinite(v); }
 
   // opts.annotations -> ApexCharts annotations (see header comment). Invalid
@@ -511,6 +529,7 @@
           };
         }
       }
+      escapeHtmlSinks(options, o.yFormatter);
       // Strip undefined keys ApexCharts dislikes in some builds.
       function prune(obj) {
         if (!obj || typeof obj !== 'object') return obj;
