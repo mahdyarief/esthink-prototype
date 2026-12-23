@@ -17,6 +17,8 @@ const SEED_TARGET = {
   requestedBy: 'store@kri.test', write: { status: 'disetujui', by: 'admin2@kri.test', at: '20 Nov 2026 10:12' }, sim: 'ok'
 };
 const FULL = 'Penyimpanan penuh atau tidak tersedia. Perubahan tidak disimpan.';
+const NOT_DATABASE = 'Tujuan harus berupa database: PostgreSQL, MySQL, atau SQL Server.';
+const isDatabase = t => Object.prototype.hasOwnProperty.call(DEFAULT_PORT, t.connector);
 const NO_ACCESS = 'Peran akun ini tidak memiliki akses untuk tindakan ini.';
 const clone = x => JSON.parse(JSON.stringify(x));
 const fail = reason => ({ ok: false, reason });
@@ -89,7 +91,7 @@ exports.damageNotice = () => load().damaged ? 'Data DB Analitik tidak terbaca. I
 
 // ── Tujuan dan izin tulis ─────────────────────────────────────────────────────
 exports.targets = () => clone(read().targets);
-const blockedReason = t => t.write.status === 'disetujui' ? '' : t.write.status === 'dicabut' ? 'Izin tulis dicabut' : 'Menunggu persetujuan admin';
+const blockedReason = t => !isDatabase(t) ? 'Bukan database' : t.write.status === 'disetujui' ? '' : t.write.status === 'dicabut' ? 'Izin tulis dicabut' : 'Menunggu persetujuan admin';
 exports.targetOptions = () => [{ connId: 'esthink', name: 'Dataset ESTHINK', schemas: [], disabled: false, reason: '' }]
   .concat(read().targets.map(t => ({ connId: t.id, name: t.name, schemas: t.schemas.slice(), disabled: !!blockedReason(t), reason: blockedReason(t) })));
 
@@ -133,6 +135,7 @@ exports.SOURCE_AS_TARGET = 'Database ini terdaftar sebagai sumber. DB sumber tid
 exports.requestTarget = (state, target) => {
   if (!B.can('source.edit')) return fail(NO_ACCESS);
   const t = target || {};
+  if (!isDatabase(t)) return fail(NOT_DATABASE);
   const name = String(t.name || '').trim();
   const schemas = LAYERS.filter(s => (t.schemas || []).indexOf(s) >= 0);
   if (!name) return fail('Nama tujuan wajib diisi.');
@@ -145,7 +148,7 @@ exports.requestTarget = (state, target) => {
   if (same && same.write.status !== 'dicabut') return fail('Database ini sudah terdaftar sebagai tujuan "' + same.name + '".');
   // Hanya field yang dikenal yang disimpan, supaya kata sandi dari formulir tidak ikut.
   const rec = {
-    id: same ? same.id : B.uid('conn'), role: 'target', connector: String(t.connector || 'postgres'), name,
+    id: same ? same.id : B.uid('conn'), role: 'target', connector: t.connector, name,
     detail: String(t.detail).trim(), schemas, requestedBy: account(),
     write: { status: 'diajukan', by: '', at: fmtAt(new Date()) }, sim: String(t.sim || 'ok')
   };
@@ -158,6 +161,7 @@ exports.decideTarget = (id, status) => {
   const store = read();
   const t = store.targets.find(x => x.id === id);
   if (!t) return fail('Tujuan tidak ditemukan.');
+  if (status === 'disetujui' && !isDatabase(t)) return fail(NOT_DATABASE);
   if (status === 'disetujui' && t.requestedBy === account()) return fail('Pengaju tidak dapat menyetujui izin tulisnya sendiri.');
   t.write = { status, by: account(), at: fmtAt(new Date()) };
   return write(store);

@@ -7,9 +7,10 @@
   var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
 
   var DEFAULT_PORT = { postgres: '5432', mysql: '3306', mssql: '1433' };
+  var ICON = { esthink: 'Boxes', esopt: 'Server', file: 'FileSpreadsheet' };
   var WSTEPS = ['Jenis sumber', 'Koneksi', 'Pilih tabel', 'Mode data'];
-  var TARGET_WSTEPS = ['Jenis sumber', 'Koneksi', 'Pilih skema', 'Ringkasan'];
-  var SCHEMAS = [['raw', 'Raw', 'Salinan asli dari sumber, tanpa kolom data pribadi'], ['ods', 'ODS', 'Data gabungan yang sudah dibersihkan'], ['mart', 'Mart', 'Tabel siap pakai untuk model dan dashboard']];
+  var TARGET_WSTEPS = ['Koneksi', 'Pilih skema', 'Ringkasan'];
+  var SCHEMAS = [['raw', 'Raw', 'Salinan data asli, tanpa kolom data pribadi'], ['ods', 'ODS', 'Data gabungan yang sudah dibersihkan'], ['mart', 'Mart', 'Tabel siap pakai untuk model dan dashboard']];
   var CANDIDATE_TABLES = {
     postgres: ['public.penjualan_harian', 'public.absensi_harian', 'public.master_produk', 'public.promo'],
     mysql: ['erp.sales_order', 'erp.inventory_snapshot', 'erp.master_toko'],
@@ -33,6 +34,10 @@
 
   function isTarget(wiz) { return isDbConnector(wiz.connector) && wiz.form.role === 'target'; }
   function stepNames(wiz) { return isTarget(wiz) ? TARGET_WSTEPS : WSTEPS; }
+  // Tujuan selalu database, jadi wizard-nya mulai dari wiz.step 2 (Koneksi).
+  function firstStep(wiz) { return isTarget(wiz) ? 2 : 1; }
+  function stepNo(wiz) { return wiz.step - firstStep(wiz) + 1; }
+  function stepText(wiz) { var names = stepNames(wiz); return 'Langkah ' + stepNo(wiz) + ' dari ' + names.length + ' · ' + names[stepNo(wiz) - 1]; }
 
   function simOf(source) { return (source && source.sim) || 'ok'; }
   function simMeta(source) {
@@ -47,6 +52,28 @@
     return n >= 60 ? Math.round(n / 60) + ' menit' : n + ' detik';
   }
   function isDbConnector(key) { return !!key && key !== 'esopt' && key !== 'file'; }
+
+  function isDbType(key) { return Object.prototype.hasOwnProperty.call(DEFAULT_PORT, key); }
+  function dbTypes(B) { return (B && B.BI_CONNECTORS || []).filter(function (x) { return isDbType(x.key); }); }
+  // Hanya pengelompokan tampilan: sumber tetap disimpan dengan id jenisnya (postgres, mysql, mssql).
+  function catalogEntries(B) {
+    var types = dbTypes(B), names = types.map(function (x) { return x.name; }).join(', ');
+    return (B && B.BI_CONNECTORS || []).filter(function (x) { return !isDbType(x.key) || x === types[0]; }).map(function (x) {
+      return x === types[0] ? { key: 'database', group: names, name: 'Database', desc: names + '. ' + x.desc, status: x.status } : x;
+    });
+  }
+
+  /** Katalog konektor di Sumber Data, dipakai esthink-sources.js dan esthink-admin.js. */
+  function catalogHtml(B, editOk) {
+    var pill = window.__biStudio.pill;
+    return ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div data-connector-catalog style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${catalogEntries(B).map(function (c) {
+      return h`<div class="card px-[12px] py-[12px]" data-connector-card="${c.key}" style="opacity:${c.status === 'soon' ? .6 : 1}">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${App.icon(ICON[c.key] || 'Database', 16, { style: 'color:var(--cyan)' })}<b style="font-size:12.5px">${c.name}</b></div>
+        <div style="font-size:11px;color:var(--text-300);min-height:44px">${c.desc}</div>
+        <div style="margin-top:8px">${c.builtin ? pill('Terhubung', 'ok') : c.status === 'soon' ? pill('Menyusul', 'neutral') : editOk ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-admin-action="analytics-connect" data-connector="${c.key}" aria-label="Hubungkan ${c.name}">Hubungkan</button>` : ''}</div>
+      </div>`;
+    })}</div>` });
+  }
 
   function hostKind(host) {
     var v = String(host == null ? '' : host).trim().toLowerCase();
@@ -81,6 +108,12 @@
     return '';
   }
 
+  // Pilihan tabel jenis lain tetap diingat, tetapi hanya tabel milik jenis ini yang dipakai.
+  function chosenTables(wiz) {
+    var known = CANDIDATE_TABLES[wiz.connector] || [];
+    return wiz.form.tables.filter(function (t) { return known.indexOf(t) >= 0; });
+  }
+
   function wizardCanNext(wiz) {
     if (!wiz) return false;
     if (wiz.step === 1) return !!wiz.connector;
@@ -91,13 +124,13 @@
       if (isFile) return !!String(wiz.form.file || '').trim();
       return wiz.test === 'ok';
     }
-    if (wiz.step === 3) return (isTarget(wiz) ? wiz.form.schemas : wiz.form.tables).length > 0;
+    if (wiz.step === 3) return (isTarget(wiz) ? wiz.form.schemas : chosenTables(wiz)).length > 0;
     return true;
   }
 
   function wizardFooter(wiz) {
     var nextLabel = wiz.step === 4 ? isTarget(wiz) ? 'Ajukan ke admin' : (wiz.form.mode === 'Terjadwal' ? 'Hubungkan & sinkron' : 'Hubungkan') : 'Lanjut';
-    return h`${wiz.step > 1 ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-act="wiz-back">Kembali</button>` : ''}<button type="button" class="btn-sm" data-source-act="wiz-next"${wizardCanNext(wiz) ? '' : ' disabled'}>${nextLabel}</button>`;
+    return h`${wiz.step > firstStep(wiz) ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-act="wiz-back">Kembali</button>` : ''}<button type="button" class="btn-sm" data-source-act="wiz-next"${wizardCanNext(wiz) ? '' : ' disabled'}>${nextLabel}</button>`;
   }
 
   function stepsBar(step, names) {
@@ -115,12 +148,12 @@
     var f = wiz.form;
     var c = (B && B.BI_CONNECTORS || []).filter(function (x) { return x.key === wiz.connector; })[0] || null;
     var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isDb = isDbConnector(wiz.connector);
-    var bar = stepsBar(wiz.step, stepNames(wiz)), target = isTarget(wiz);
+    var bar = stepsBar(stepNo(wiz), stepNames(wiz)), target = isTarget(wiz);
 
     if (wiz.step === 1) {
-      var cards = (B && B.BI_CONNECTORS || []).filter(function (x) { return !x.builtin; }).map(function (x) {
-        var soon = x.status === 'soon';
-        return h`<button type="button" data-source-act="wiz-connector" data-connector="${x.key}"${soon ? ' disabled' : ''} class="card px-[10px] py-[10px]" style="text-align:left;cursor:${soon ? 'not-allowed' : 'pointer'};opacity:${soon ? .5 : 1};outline:${wiz.connector === x.key ? '2px solid var(--cyan)' : 'none'}"><b style="font-size:12.5px">${x.name}</b><div style="font-size:11px;color:var(--text-300)">${soon ? 'Menyusul' : x.group}</div></button>`;
+      var cards = catalogEntries(B).filter(function (x) { return !x.builtin; }).map(function (x) {
+        var soon = x.status === 'soon', on = x.key === (isDbType(wiz.connector) ? 'database' : wiz.connector);
+        return h`<button type="button" data-source-act="wiz-connector" data-connector="${x.key}" aria-pressed="${on ? 'true' : 'false'}"${soon ? ' disabled' : ''} class="card px-[10px] py-[10px]" style="text-align:left;cursor:${soon ? 'not-allowed' : 'pointer'};opacity:${soon ? .5 : 1};outline:${on ? '2px solid var(--cyan)' : 'none'}"><b style="font-size:12.5px">${x.name}</b><div style="font-size:11px;color:var(--text-300)">${soon ? 'Menyusul' : x.group}</div></button>`;
       });
       return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">${cards}</div>`;
     }
@@ -135,7 +168,7 @@
             ${ui.field({ label: 'Port SSH', required: true, span: 1, control: h`<input data-source-field="wiz-sshPort" value="${f.sshPort || '22'}" placeholder="22" class="input" inputmode="numeric">` })}
             ${ui.field({ label: 'Pengguna SSH', required: true, span: 1, control: h`<input data-source-field="wiz-sshUser" value="${f.sshUser || ''}" placeholder="svc_tunnel" class="input" autocomplete="off">` })}
             ${ui.field({ label: 'Metode SSH', span: 1, control: h`<select data-source-field="wiz-sshAuth" class="select"><option value="key"${f.sshAuth === 'key' ? ' selected' : ''}>Kunci privat</option><option value="password"${f.sshAuth === 'password' ? ' selected' : ''}>Kata sandi</option></select>` })}
-            ${ui.field({ label: f.sshAuth === 'password' ? 'Kata sandi SSH' : 'Kunci privat', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak masuk objek sumber.', control: h`<input type="password" data-source-field="wiz-sshSecret" value="${f.sshSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+            ${ui.field({ label: f.sshAuth === 'password' ? 'Kata sandi SSH' : 'Kunci privat', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak masuk objek ' + (target ? 'tujuan' : 'sumber') + '.', control: h`<input type="password" data-source-field="wiz-sshSecret" value="${f.sshSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
           ` : ''}`;
       }
       var testBits = isDb ? h`
@@ -147,8 +180,9 @@
           </div>
         </div>` : '';
       return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
-        ${isDb ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Kegunaan', span: 1, control: h`<select data-source-field="wiz-role" class="select"><option value="source"${target ? '' : ' selected'}>Sumber (hanya baca)</option><option value="target"${target ? ' selected' : ''}>Tujuan (boleh ditulis, perlu persetujuan admin)</option></select>` })}</div>` : ''}
-        ${ui.field({ label: target ? 'Nama tujuan' : 'Nama sumber', required: true, span: 1, control: h`<input data-source-field="wiz-name" value="${f.name || ''}" placeholder="${c ? c.name : ''} · mis. ERP Penjualan" class="input">` })}
+        ${isDb ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Jenis database', span: 1, control: h`<select data-source-field="wiz-dbType" class="select">${dbTypes(B).map(function (x) { return h`<option value="${x.key}"${wiz.connector === x.key ? ' selected' : ''}>${x.name}</option>`; })}</select>` })}</div>` : ''}
+        ${isDb && !wiz.targetOnly ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Kegunaan', span: 1, control: h`<select data-source-field="wiz-role" class="select" style="max-width:100%"><option value="source"${target ? '' : ' selected'}>Sumber (hanya baca)</option><option value="target"${target ? ' selected' : ''}>Tujuan (boleh ditulis, perlu persetujuan admin)</option></select>` })}</div>` : ''}
+        ${ui.field({ label: target ? 'Nama tujuan' : 'Nama sumber', required: true, span: 1, control: h`<input data-source-field="wiz-name" value="${f.name || ''}" placeholder="${target ? 'mis. Gudang Data' : (c ? c.name : '') + ' · mis. ERP Penjualan'}" class="input">` })}
         ${isEsopt ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Modul ESOPT berada di platform yang sama, jadi tidak perlu kredensial. Hak akses mengikuti lisensi modul tenant.' })}</div>` : ''}
         ${isFile ? ui.field({ label: 'Berkas', required: true, span: 1, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom.', control: h`<input data-source-field="wiz-file" value="${f.file || ''}" placeholder="mis. Target_Penjualan_2027.xlsx" class="input">` }) : ''}
         ${isDb ? h`
@@ -217,7 +251,7 @@
 
   function refreshWizHeader(handle, wiz) {
     if (!handle || !handle.el) return;
-    var txt = 'Langkah ' + wiz.step + ' dari 4 · ' + stepNames(wiz)[wiz.step - 1];
+    var txt = stepText(wiz);
     var title = isTarget(wiz) ? 'Ajukan tujuan' : 'Tambah sumber data';
     handle.el.setAttribute('aria-label', title + ' — ' + txt);
     var header = handle.el.querySelector('header');
@@ -226,7 +260,7 @@
     if (titleEl) titleEl.textContent = title;
     var divs = header.querySelectorAll('div');
     for (var i = 0; i < divs.length; i++) {
-      if (/^Langkah \d+ dari 4/.test(divs[i].textContent || '')) { divs[i].textContent = txt; return; }
+      if (/^Langkah \d+ dari \d+/.test(divs[i].textContent || '')) { divs[i].textContent = txt; return; }
     }
   }
 
@@ -240,7 +274,7 @@
       detail: isFile ? String(f.file || '').trim()
         : isEsopt ? 'Modul ESOPT tenant ini'
           : connDetail(f) + ' (read-only)',
-      tables: f.tables.slice(),
+      tables: chosenTables(wiz),
       mode: f.mode,
       schedule: f.mode === 'Manual' ? 'Unggah ulang bila berubah' : f.mode === 'Live' ? 'Cache ' + cacheLabel(f.cacheSec) : f.freq,
       lastSync: '25 Nov 2026 14:36',
@@ -263,15 +297,17 @@
     var B = opts.libs && opts.libs.B, W = opts.libs && opts.libs.W;
     var toast = typeof opts.toast === 'function' ? opts.toast : function (kind, msg) { if (ui.toast) ui.toast(kind, msg); };
     var onSave = typeof opts.onSave === 'function' ? opts.onSave : function () {};
-    var connector = opts.connector || null;
+    var targetOnly = opts.role === 'target';
+    var connector = opts.connector === 'database' || targetOnly && !isDbType(opts.connector) ? 'postgres' : opts.connector || null;
     var initiallyDb = isDbConnector(connector);
     var form = {
       name: '', host: '', port: DEFAULT_PORT[connector] || '5432', db: '', user: '', pass: '',
-      role: opts.role === 'target' ? 'target' : 'source', schemas: ['raw', 'ods', 'mart'], file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
+      role: targetOnly ? 'target' : 'source', schemas: ['raw', 'ods', 'mart'], file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
       ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sim: 'ok'
     };
-    var wiz = { step: opts.step || 1, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };
+    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };
     var handle = null, timer = null, closed = false;
+    var dbType = isDbType(connector) ? connector : 'postgres', portTouched = false;
 
     function clearTimer() { if (timer) { clearTimeout(timer); timer = null; } }
     function renderBody() { if (handle) handle.setBody(wizardBody(wiz, B)); }
@@ -285,6 +321,17 @@
         if (out) out.innerHTML = '';
         renderFooter();
       }
+    }
+
+    // Port bawaan mengikuti jenis, kecuali port sudah diisi sendiri.
+    function setConnector(key) {
+      if (isDbType(key)) {
+        dbType = key;
+        if (!portTouched) form.port = DEFAULT_PORT[key];
+      }
+      wiz.connector = key;
+      wiz.saveError = '';
+      cancelTest();
     }
 
     function runWizTest() {
@@ -322,7 +369,7 @@
         return;
       }
       if (B && typeof B.can === 'function' && !B.can('source.edit')) {
-        wiz.saveError = 'Peran akun aktif tidak memiliki akses menambah atau mengubah sumber data.';
+        wiz.saveError = 'Peran akun aktif tidak memiliki akses ' + (isTarget(wiz) ? 'mengajukan tujuan.' : 'menambah atau mengubah sumber data.');
         renderBody(); renderFooter();
         return;
       }
@@ -351,7 +398,7 @@
 
     handle = ui.modal.open({
       title: isTarget(wiz) ? 'Ajukan tujuan' : 'Tambah sumber data',
-      sub: 'Langkah ' + wiz.step + ' dari 4 · ' + WSTEPS[wiz.step - 1],
+      sub: stepText(wiz),
       width: 640,
       body: wizardBody(wiz, B),
       footer: wizardFooter(wiz),
@@ -369,16 +416,14 @@
       if (!b || closed) return;
       var act = b.getAttribute('data-source-act');
       if (act === 'wiz-connector') {
-        var nextConnector = b.getAttribute('data-connector');
+        var card = b.getAttribute('data-connector'), nextConnector = card === 'database' ? dbType : card;
         if (nextConnector !== wiz.connector) {
-          wiz.connector = nextConnector;
-          form.tables = [];
-          form.port = DEFAULT_PORT[nextConnector] || '5432';
           form.mode = isDbConnector(nextConnector) ? 'Live' : 'Terjadwal';
-          wiz.saveError = '';
-          cancelTest();
+          setConnector(nextConnector);
         }
         renderBody(); renderFooter(); refreshWizHeader(handle, wiz);
+        var cardEl = handle.el.querySelector('[data-source-act="wiz-connector"][data-connector="' + card + '"]');
+        if (cardEl) cardEl.focus();
       } else if (act === 'wiz-next') wizardNext();
       else if (act === 'wiz-back') { clearTimer(); wiz.saveError = ''; wiz.step -= 1; renderBody(); renderFooter(); refreshWizHeader(handle, wiz); }
       else if (act === 'wiz-test') runWizTest();
@@ -390,8 +435,9 @@
       var k = t.getAttribute('data-source-field');
       if (k.indexOf('wiz-') !== 0) return;
       var key = k.slice(4);
-      if (key === 'ssh' || key === 'sshAuth' || key === 'sim' || key === 'mode' || key === 'cache' || key === 'freq' || key === 'role') return;
+      if (key === 'ssh' || key === 'sshAuth' || key === 'sim' || key === 'mode' || key === 'cache' || key === 'freq' || key === 'role' || key === 'dbType') return;
       form[key] = t.value;
+      if (key === 'port') portTouched = !!t.value.trim();
       if (CONN_KEYS.indexOf(key) >= 0) cancelTest();
       renderFooter();
     });
@@ -409,6 +455,12 @@
             cancelTest(); renderBody(); renderFooter(); refreshWizHeader(handle, wiz);
             var roleEl = handle.el.querySelector('[data-source-field="wiz-role"]');
             if (roleEl) roleEl.focus();
+          }
+          else if (key === 'dbType') {
+            if (!isDbType(t.value)) return;
+            setConnector(t.value); renderBody(); renderFooter();
+            var typeEl = handle.el.querySelector('[data-source-field="wiz-dbType"]');
+            if (typeEl) typeEl.focus();
           }
           else if (key === 'sshAuth') { form.sshAuth = t.value === 'password' ? 'password' : 'key'; cancelTest(); renderBody(); renderFooter(); }
           else if (key === 'mode') { form.mode = t.value; renderBody(); renderFooter(); }
@@ -443,6 +495,8 @@
     simOf: simOf,
     simMeta: simMeta,
     cacheLabel: cacheLabel,
+    ICON: ICON,
+    catalogHtml: catalogHtml,
     SIM_OPTIONS: SIM_OPTIONS
   };
 })();

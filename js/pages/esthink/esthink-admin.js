@@ -18,7 +18,6 @@
   };
   var STATUS_BADGE_MAP = { mapped: 'badge-up', unmapped: 'badge-unknown' };
   var STATUS_LABEL_MAP = { mapped: 'Mapped', unmapped: 'Unmapped' };
-  var ANALYTICS_ICON = { esthink: 'Boxes', esopt: 'Server', postgres: 'Database', mysql: 'Database', mssql: 'Database', file: 'FileSpreadsheet' };
   var SEED_BATCHES = [
     { id: 'BATCH-0189', source: 'pos', outlet: 'OUT-01', period: '2026-08-19', rows: 1284, rejected: 0, status: 'applied', at: '2026-08-20 06:12', by: 'Rahmat Hidayat' },
     { id: 'BATCH-0188', source: 'kds', outlet: 'OUT-01', period: '2026-08-19', rows: 1190, rejected: 12, status: 'partial', at: '2026-08-20 06:10', by: 'Rahmat Hidayat' },
@@ -107,9 +106,9 @@
     }
     function toast(kind, msg) { if (ui.toast) ui.toast(kind, msg); }
     function canAction(a) { try { return !!(B && typeof B.can === 'function' && B.can(a)); } catch (e) { return false; } }
-    function requireSourceEdit() {
+    function requireSourceEdit(role) {
       if (canAction('source.edit')) return true;
-      toast('error', 'Peran akun aktif tidak berhak menambah atau mengubah sumber data.');
+      toast('error', 'Peran akun aktif tidak berhak ' + (role === 'target' ? 'mengajukan tujuan.' : 'menambah atau mengubah sumber data.'));
       return false;
     }
     function initialSourceTab() {
@@ -657,7 +656,7 @@
       var sources = studio.get().sources || [];
       var rows = sources.map(function (s) {
         var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === s.connector; })[0] || null;
-        var Icon = ANALYTICS_ICON[s.connector] || 'Database';
+        var Icon = WIZ.ICON[s.connector] || 'Database';
         var meta = simMeta(s);
         return h`<tr>
           <td><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15, { style: 'color:var(--cyan)' })}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
@@ -669,18 +668,10 @@
           <td style="${STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-admin-action="analytics-detail" data-source-id="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-admin-action="analytics-sync" data-source-id="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
         </tr>`;
       });
-      var catalog = (B.BI_CONNECTORS || []).map(function (c) {
-        var Icon = ANALYTICS_ICON[c.key] || 'Database';
-        return h`<div class="card px-[12px] py-[12px]" style="opacity:${c.status === 'soon' ? .6 : 1}">
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${App.icon(Icon, 16, { style: 'color:var(--cyan)' })}<b style="font-size:12.5px">${c.name}</b></div>
-          <div style="font-size:11px;color:var(--text-300);min-height:44px">${c.desc}</div>
-          <div style="margin-top:8px">${c.builtin ? pill('Terhubung', 'ok') : c.status === 'soon' ? h`<span class="badge badge-unknown">Menyusul</span>` : editOk ? h`<button type="button" class="btn-sm-outline" data-admin-action="analytics-connect" data-connector="${c.key}">Hubungkan</button>` : ''}</div>
-        </div>`;
-      });
       return h`<div style="margin-top:16px">
         ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th><th style="${STICKY_TH}"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Aksi</span></th></tr></thead><tbody>${rows}</tbody></table></div>`, actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-admin-action="analytics-model">Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-admin-action="analytics-add">${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>` })}
         ${TC.html(W, B)}
-        ${ui.sectionCard({ title: 'Katalog konektor analitik', sub: 'Database umum lebih dulu; konektor lain menyusul', body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${catalog}</div>` })}
+        ${WIZ.catalogHtml(B, editOk)}
       </div>`;
     }
     function analyticsTableFor(id) {
@@ -752,7 +743,7 @@
     }
     function openWizard(connector, step, role) {
       if (!WIZ) return;
-      if (!requireSourceEdit()) return;
+      if (!requireSourceEdit(role)) return;
       var saveOk = true;
       wizHandle = WIZ.open({
         connector: connector || null,
