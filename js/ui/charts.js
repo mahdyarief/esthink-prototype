@@ -124,6 +124,7 @@
     loading.catch(function () { loading = null; });
     return loading;
   }
+  ui.loadApex = loadApex;
 
   function normalizeSeries(o) {
     var series = o.series || [];

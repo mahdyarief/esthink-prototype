@@ -8,17 +8,8 @@ App.page('esthink-x-bh-growth', async function (el, ctx) {
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false, charts = [];
-  var ADDON_KEY = 'atlasone_esthink_bh_advanced';
-  var adv = false;
-  try { adv = localStorage.getItem(ADDON_KEY) === '1'; } catch (e) { adv = false; }
-  function setAdv(v) { adv = v; try { localStorage.setItem(ADDON_KEY, v ? '1' : '0'); } catch (e) { /* */ } render(); }
-  function lockHtml(note) {
-    return h`<div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px dashed var(--border-base);border-radius:8px;background:var(--bg-overlay)">
-      ${App.icon('Lock', 16, { style: 'color:var(--text-300)' })}
-      <div style="flex:1;font-size:12px;color:var(--text-200)">${note || 'Bagian ini termasuk add-on <b>Business Health Advanced</b>. Terkunci tanpa add-on aktif mengikuti status Module License — jalur upgrade: hubungi Estrada untuk mengaktifkan add-on.'}</div>
-      <button type="button" class="btn-sm-outline" data-action="bh-addon-enable">Simulasikan add-on aktif</button>
-    </div>`;
-  }
+  var adv = shared.bhAddon.isOn();
+  function setAdv(v) { adv = v; shared.bhAddon.save(v); render(); }
 
   // Ambang varians per akun (FR-Q08) + detail estimasi dampak ke tindakan lokal (FR-Q09).
   var DEFAULT_THR = { 'Pendapatan': 3, 'HPP': 5, 'Beban SDM': 5, 'Beban utilitas': 10, 'Beban pemasaran': 10 };
@@ -46,7 +37,7 @@ App.page('esthink-x-bh-growth', async function (el, ctx) {
     var breachRows = flagged.filter(function (r) { return r.breach; });
 
     var body = h`
-      ${ui.inlineNotice({ tone: 'info', body: 'Angka dibaca dari sistem akuntansi/ERP lewat pemetaan COA dan ter-rekonsiliasi dengan trial balance. ESTHINK tidak menjurnal atau melakukan closing. Periode November 2026 masih terbuka — bulan berjalan dapat berubah sampai tutup buku.' })}
+      ${ui.inlineNotice({ tone: 'info', body: X.ERP_NOTICE + ' Periode November 2026 masih terbuka — bulan berjalan dapat berubah sampai tutup buku.' })}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" aria-label="Status periode">
         <span class="badge badge-warn">Periode November 2026: Terbuka (parsial — bulan berjalan)</span>
         <span class="badge badge-up">Periode Oktober 2026: Tertutup</span>
@@ -77,7 +68,7 @@ App.page('esthink-x-bh-growth', async function (el, ctx) {
           </div>`;
         })}</div>` : ui.emptyState({ title: 'Tidak ada akun di luar ambang', hint: 'Semua akun berada dalam ambang varians yang diatur. Naikkan/turunkan ambang per akun untuk melihat alert.' }) })}
       ${ui.sectionCard({ title: 'Proyeksi pendapatan 3 bulan (Rp M)', sub: 'Model statistik dengan rentang keyakinan 80% dan backtest; bukan output LLM (ADR-37). Proyeksi opsional tetap terkunci tanpa add-on — tidak diperluas.', style: 'margin-top:14px', body: h`
-        ${!adv ? lockHtml() : h`<div data-qg-chart style="min-height:220px"></div>
+        ${!adv ? shared.lockCard(h`Bagian ini termasuk add-on <b>Business Health Advanced</b>. Terkunci tanpa add-on aktif mengikuti status Module License — jalur upgrade: hubungi Estrada untuk mengaktifkan add-on.`) : h`<div data-qg-chart style="min-height:220px"></div>
           <div style="font-size:11px;color:var(--text-300)">Backtest 6 bulan: MAPE 4,1%. <button type="button" class="btn-sm-ghost" data-action="bh-addon-disable">Kembalikan ke tanpa add-on</button></div>`}` })}`;
     el.innerHTML = String(ui.esthinkPage({ title: 'Business Health — Growth & Efficiency', domain: 'Business Health', subtitle: 'Pertumbuhan pendapatan, budget vs actual per akun, ambang varians, dan proyeksi 3 bulan', actions: shared.studioButton('tpl-fin-health'), body: body }));
     if (adv) {
@@ -101,14 +92,14 @@ App.page('esthink-x-bh-growth', async function (el, ctx) {
   }
   function onChange(e) {
     var t = e.target;
-    if (t.getAttribute && t.getAttribute('data-qg-thr') != null) { st.thr[t.getAttribute('data-qg-thr')] = Math.max(0, Number(t.value) || 0); render(); if (st.thr[t.getAttribute('data-qg-thr')] === 0 && el.querySelector('[data-qg-done]')) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbh-thr' })); }
+    if (t.getAttribute && t.getAttribute('data-qg-thr') != null) { st.thr[t.getAttribute('data-qg-thr')] = Math.max(0, Number(t.value) || 0); render(); if (st.thr[t.getAttribute('data-qg-thr')] === 0 && el.querySelector('[data-qg-done]')) App.success('xbh-thr'); }
   }
   function onClick(e) {
     var doneBtn = e.target.closest && e.target.closest('[data-qg-done]');
-    if (doneBtn) { var k = doneBtn.getAttribute('data-qg-done'); st.done[k] = !st.done[k]; render(); if (st.done[k]) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbh-done' })); return; }
+    if (doneBtn) { var k = doneBtn.getAttribute('data-qg-done'); st.done[k] = !st.done[k]; render(); if (st.done[k]) App.success('xbh-done'); return; }
     if (e.target.closest && e.target.closest('[data-action="bh-addon-enable"]')) { setAdv(true); return; }
     if (e.target.closest && e.target.closest('[data-action="bh-addon-disable"]')) { setAdv(false); return; }
-    var tpl = shared.studioTpl(e); if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
+    shared.openStudio(e);
   }
   el.addEventListener('click', onClick); el.addEventListener('change', onChange); render();
   return function () { disposed = true; shared.destroyCharts(charts); el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); };

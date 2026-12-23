@@ -37,6 +37,13 @@ const BASELINE_DAYS = exports.BASELINE_DAYS = 28;
 const MIN_ELIGIBLE_DAYS = exports.MIN_ELIGIBLE_DAYS = 20;
 const MIN_VISITORS = exports.MIN_VISITORS = 1000;
 const KEY = 'esthink.baselines.v1';
+/** Nilai tengah; larik kosong menjadi 0. */
+function median(arr) {
+  const s = arr.slice().sort((a, b) => a - b), n = s.length;
+  if (!n) return 0;
+  return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+}
+exports.median = median;
 const iso = d => d.toISOString().slice(0, 10);
 const addDays = (s, n) => {
   const d = new Date(`${s}T00:00:00`);

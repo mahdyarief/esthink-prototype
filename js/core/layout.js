@@ -112,14 +112,14 @@ import './document-brief.js';
     return s && s.startedAt ? new Date(s.startedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '';
   }
 
-  // --- breadcrumbs: sumbernya routes.js (dimuat lebih dulu), tanpa alias hub dan Admin Console ---
+  // --- breadcrumbs: sumbernya routes.js (dimuat lebih dulu), tanpa Admin Console ---
   var BC = {};
   Object.keys(global.ROUTES).forEach(function (id) {
-    if (id.indexOf('admin/') !== 0 && typeof global.ROUTES[id].hub !== 'string') BC[id] = global.ROUTES[id].bc;
+    if (id.indexOf('admin/') !== 0) BC[id] = global.ROUTES[id].bc;
   });
   var SHOW_PHASE2 = false;
   var PHASE2_IDS = ['esthink-readiness', 'esthink-whitelabel', 'esthink-savedviews', 'esthink-configurator'];
-  var HIDDEN_SEARCH = new Set(['esthink-pinned', 'locations', 'country-master', 'lumora-dashboard', 'lumora-heatmap', 'lumora-queue', 'lumora-flow', 'esthink-csat-form',
+  var HIDDEN_SEARCH = new Set(['esthink-pinned', 'locations', 'country-master', 'esthink-csat-form',
     'subscriptions', 'company-master', 'ai-packages'].concat(SHOW_PHASE2 ? [] : PHASE2_IDS));
 
   // Admin Console nav (HEAD:src/AdminApp.jsx). v2 route ids are prefixed 'admin/'.
@@ -669,9 +669,13 @@ import './document-brief.js';
         return Object.keys(BC)
           .filter(function (id) { return !HIDDEN_SEARCH.has(id); })
           .filter(function (id) { return navInShell(shell, id); })
-          .map(function (navId) {
+          .flatMap(function (navId) {
             var bc = BC[navId];
-            return { navId: navId, label: bc[bc.length - 1], group: bc.slice(0, -1).join(' · ') };
+            // Tab pertama sudah diwakili halamannya sendiri.
+            var tabs = (global.ROUTES[navId].tabs || []).slice(1).map(function (t) {
+              return { navId: navId, navParams: { _tab: t.id }, label: t.label, group: bc.join(' · '), aka: t.aka };
+            });
+            return [{ navId: navId, label: bc[bc.length - 1], group: bc.slice(0, -1).join(' · ') }].concat(tabs);
           });
       }
       function searchResults() {
@@ -679,9 +683,9 @@ import './document-brief.js';
         if (!s) return [];
         var objects = searchObjects(search.index, s, 10);
         var pages = shellSearchItems()
-          .filter(function (it) { return it.label.toLowerCase().indexOf(s) >= 0 || (it.group || '').toLowerCase().indexOf(s) >= 0; })
+          .filter(function (it) { return it.label.toLowerCase().indexOf(s) >= 0 || ((it.group || '') + ' ' + (it.aka || '')).toLowerCase().indexOf(s) >= 0; })
           .slice(0, 5)
-          .map(function (it) { return { kind: 'page', id: it.navId, title: it.label, subtitle: it.group, navId: it.navId }; });
+          .map(function (it) { return { kind: 'page', id: it.navId, title: it.label, subtitle: it.group, navId: it.navId, navParams: it.navParams }; });
         return objects.concat(pages);
       }
       function searchResultsHtml() {

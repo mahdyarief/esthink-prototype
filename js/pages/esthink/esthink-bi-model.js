@@ -9,7 +9,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
   var SH = window.__biStudio;
   if (!SH.guardPage(el, 'model.edit', B)) return;
   var canEditModel = function () { return !!SH.can('model.edit'); };
-  var icon = SH.icon, currentEmail = SH.currentEmail, isCalcCreator = SH.isCreator;
+  var currentEmail = SH.currentEmail, isCalcCreator = SH.isCreator;
   var isModelOwner = function (ds) {
     var me = currentEmail();
     if (!me || !ds) return false;
@@ -43,12 +43,11 @@ App.page('esthink-bi-model', async function (el, ctx) {
         hint: revoked
           ? 'Akses ke model ini dicabut. Model tidak dapat dibuka sampai pemiliknya membagikan dashboard yang memakai model ini lagi.'
           : 'Model yang diminta tidak ditemukan atau sudah tidak tersedia. Buka Model Data tanpa parameter untuk melihat model yang tersedia.',
-        action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${icon('LayoutDashboard', 11)} Ke Dashboard</a>`
+        action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${App.icon('LayoutDashboard', 11)} Ke Dashboard</a>`
       })}</div>`
     }));
   }
   function dsOf(st) { return (st.datasets || []).find(function (d) { return d.id === dsId; }) || st.datasets[0]; }
-  var navigateTo = ctx.navigate;
 
   function render() {
     if (disposed) return;
@@ -63,7 +62,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     dsId = ds.id;
     var measureDefs = st.measures, calcDefs = st.calcs;
     var F = B.fieldsOf(ds, measureDefs, calcDefs);
-    var rg = ds.range || SH.DEFAULT_RANGE;
+    var rg = ds.range || B.DEFAULT_RANGE;
     var rgLabel = rg.from.slice(0, 7) === rg.to.slice(0, 7) ? '1–25 Nov' : 'Jun–Nov';
     var retail = ds.id === 'ds-kinerja';
     var isQuestion = ds.origin === 'question';
@@ -79,8 +78,8 @@ App.page('esthink-bi-model', async function (el, ctx) {
     // ── tables in model ──
     var tableCards = ds.tables.map(function (t) {
       var tb = B.BI_TABLES[t];
-      var colChips = tb.columns.map(function (c) { return h`<span style="font-size:10.5px;background:var(--bg-overlay);padding:2px 6px;border-radius:4px">${icon(SH.KIND_ICON[c.type] || 'Type', 10)} ${c.name}</span>`; });
-      return h`<div class="card px-[10px] py-[10px]" style="border-top:3px solid ${tb.kind === 'dimensi' ? '#10B981' : '#6366F1'}"><div style="display:flex;flex-direction:row;justify-content:space-between;gap:6px"><b style="font-size:12.5px">${icon('Table2', 12)} ${tb.label}</b>${SH.pill(tb.kind, tb.kind === 'dimensi' ? 'ok' : 'info')}</div><div style="font-size:10.5px;color:var(--text-300);margin:3px 0 6px">${srcName(tb.source)} · ${tb.name} · ${tb.rows.length.toLocaleString('id-ID')} baris</div><div style="display:flex;flex-wrap:wrap;gap:4px">${colChips}</div></div>`;
+      var colChips = tb.columns.map(function (c) { return h`<span style="font-size:10.5px;background:var(--bg-overlay);padding:2px 6px;border-radius:4px">${App.icon(SH.KIND_ICON[c.type] || 'Type', 10)} ${c.name}</span>`; });
+      return h`<div class="card px-[10px] py-[10px]" style="border-top:3px solid ${tb.kind === 'dimensi' ? '#10B981' : '#6366F1'}"><div style="display:flex;flex-direction:row;justify-content:space-between;gap:6px"><b style="font-size:12.5px">${App.icon('Table2', 12)} ${tb.label}</b>${SH.pill(tb.kind, tb.kind === 'dimensi' ? 'ok' : 'info')}</div><div style="font-size:10.5px;color:var(--text-300);margin:3px 0 6px">${srcName(tb.source)} · ${tb.name} · ${tb.rows.length.toLocaleString('id-ID')} baris</div><div style="display:flex;flex-wrap:wrap;gap:4px">${colChips}</div></div>`;
     });
     var tablesCard = ui.sectionCard({
       title: 'Tabel dalam model',
@@ -95,7 +94,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     if (isQuestion) {
       var qName = question ? question.name : (ds.questionId || '—');
       var qVal = question
-        ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:0;color:var(--cyan)" data-bi-model-open-q="${question.id}">${icon('FileSearch', 12)} ${qName}</button>`
+        ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:0;color:var(--cyan)" data-bi-model-open-q="${question.id}">${App.icon('FileSearch', 12)} ${qName}</button>`
         : qName;
       var sourceName = source ? source.name : (ds.sourceId || '—');
       var mdlTb = ds.tables[0] ? B.BI_TABLES[ds.tables[0]] : null;
@@ -107,7 +106,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
         title: 'Asal Model',
         sub: 'Model ini dibuat dari Question di Analytics Studio',
         style: 'margin-bottom:16px',
-        actions: SH.can('dashboard.create') ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-use-builder>${icon('PenTool', 12)} Pakai di Report Builder</button>` : '',
+        actions: SH.can('dashboard.create') ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-use-builder>${App.icon('PenTool', 12)} Pakai di Report Builder</button>` : '',
         body: h`<div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${SH.pill('Belum tersertifikasi', 'warn')}${B.orgDataOf(ds) ? SH.pill('Data organisasi', 'neutral') : (!ds.siteMapped ? SH.pill('Belum dipetakan ke outlet', 'warn') : '')}</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
@@ -187,7 +186,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     } else if (!retail) {
       var relRows = ds.tables.map(function (t) {
         var shared = F.dims.filter(function (d) { return d.tables.indexOf(t) >= 0 && d.tables.filter(function (x) { return ds.tables.indexOf(x) >= 0; }).length > 1; });
-        return h`<div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:0 0 300px">${B.BI_TABLES[t].label}</span><span style="font-size:11px;color:var(--text-300)">${icon('Link2', 11)} ${shared.map(function (d) { return d.label; }).join(' · ') || 'berdiri sendiri'}</span></div>`;
+        return h`<div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:0 0 300px">${B.BI_TABLES[t].label}</span><span style="font-size:11px;color:var(--text-300)">${App.icon('Link2', 11)} ${shared.map(function (d) { return d.label; }).join(' · ') || 'berdiri sendiri'}</span></div>`;
       });
       relCard = ui.sectionCard({
         title: 'Relasi',
@@ -197,7 +196,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       });
     } else {
       var relRows2 = (B.BI_RELATIONS || []).map(function (r) {
-        return h`<div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:1">${B.BI_TABLES[r.from].label}</span><span style="font-size:10.5px;color:var(--text-300);white-space:nowrap">${icon('Link2', 11)} ${r.key} · ${r.card}</span></div>`;
+        return h`<div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px"><span class="card px-[10px] py-[6px]" style="flex:1">${B.BI_TABLES[r.from].label}</span><span style="font-size:10.5px;color:var(--text-300);white-space:nowrap">${App.icon('Link2', 11)} ${r.key} · ${r.card}</span></div>`;
       });
       relCard = ui.sectionCard({
         title: 'Relasi',
@@ -212,7 +211,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       var I = SH.KIND_ICON[d.kind] || 'Type';
       var mine = d.tables.filter(function (t) { return ds.tables.indexOf(t) >= 0; });
       var facts = ds.tables.filter(function (t) { return B.BI_TABLES[t].kind !== 'dimensi'; });
-      return h`<tr><td style="font-weight:600">${icon(I, 12, { style: 'color:' + (d.kind === 'date' ? '#F59E0B' : '#10B981') })} ${d.label}</td><td>${d.kind === 'date' ? 'Tanggal' : 'Teks'}</td><td style="font-size:11px;color:var(--text-300)">${mine.length >= facts.length ? 'Semua tabel fakta' : mine.map(function (t) { return B.BI_TABLES[t].label; }).join(', ')}</td></tr>`;
+      return h`<tr><td style="font-weight:600">${App.icon(I, 12)} ${d.label}</td><td>${d.kind === 'date' ? 'Tanggal' : 'Teks'}</td><td style="font-size:11px;color:var(--text-300)">${mine.length >= facts.length ? 'Semua tabel fakta' : mine.map(function (t) { return B.BI_TABLES[t].label; }).join(', ')}</td></tr>`;
     });
     var dimsCard = ui.sectionCard({
       title: 'Dimensi', sub: 'Dipakai untuk mengelompokkan dan memfilter', pad: false,
@@ -229,7 +228,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
         : mStatus === 'Reviewed'
           ? h`<span class="badge badge-info" data-bi-model-measure-status="${m.id}" data-status="Reviewed">Reviewed</span>`
           : '';
-      return h`<tr><td style="font-weight:600">${icon('Hash', 12, { style: 'color:#0EA5E9' })} ${m.label}${mBadge ? h` ${mBadge}` : ''}</td><td style="font-size:11px;color:var(--text-300)">${B.BI_TABLES[m.table].label} · ${m.col}${m.filterZone ? ' (zona ' + m.filterZone + ')' : ''}</td><td><select data-bi-model-agg="${m.id}" aria-label="Agregasi ${m.label}" class="select" style="padding:3px 6px;width:auto">${opts}</select></td><td style="text-align:right;font-family:var(--font-mono);font-size:12px">${B.fmtValue(total(m.id), m.fmt)}</td></tr>`;
+      return h`<tr><td style="font-weight:600">${App.icon('Hash', 12)} ${m.label}${mBadge ? h` ${mBadge}` : ''}</td><td style="font-size:11px;color:var(--text-300)">${B.BI_TABLES[m.table].label} · ${m.col}${m.filterZone ? ' (zona ' + m.filterZone + ')' : ''}</td><td><select data-bi-model-agg="${m.id}" aria-label="Agregasi ${m.label}" class="select" style="padding:3px 6px;width:auto">${opts}</select></td><td style="text-align:right;font-family:var(--font-mono);font-size:12px">${B.fmtValue(total(m.id), m.fmt)}</td></tr>`;
     });
     var measCard = ui.sectionCard({
       title: 'Ukuran', sub: 'Angka yang dijumlahkan atau dirata-rata', pad: false,
@@ -247,11 +246,11 @@ App.page('esthink-bi-model', async function (el, ctx) {
           ? h`<span class="badge badge-info" data-bi-model-calc-status="${c.id}" data-status="Reviewed">Reviewed</span>`
           : '';
       var showDelete = canDelete && isCalcCreator(c) && canEditModel();
-      return h`<tr><td style="font-weight:600">${icon('Sigma', 12, { style: 'color:#8B5CF6' })} ${c.label}${cBadge ? h` ${cBadge}` : ''}</td><td style="font-family:var(--font-mono);font-size:11.5px">${c.desc || ''}</td><td>${fmtMap[c.fmt] || c.fmt}</td><td style="text-align:right;font-family:var(--font-mono);font-size:12px">${B.fmtValue(total(c.id), c.fmt)}</td><td>${showDelete ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-model-del-calc="${c.id}" aria-label="Hapus ${c.label}">${icon('Trash2', 12)}</button>` : ''}</td></tr>`;
+      return h`<tr><td style="font-weight:600">${App.icon('Sigma', 12)} ${c.label}${cBadge ? h` ${cBadge}` : ''}</td><td style="font-family:var(--font-mono);font-size:11.5px">${c.desc || ''}</td><td>${fmtMap[c.fmt] || c.fmt}</td><td style="text-align:right;font-family:var(--font-mono);font-size:12px">${B.fmtValue(total(c.id), c.fmt)}</td><td>${showDelete ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-model-del-calc="${c.id}" aria-label="Hapus ${c.label}">${App.icon('Trash2', 12)}</button>` : ''}</td></tr>`;
     });
     var calcsCard = ui.sectionCard({
       title: 'Ukuran hitung', sub: 'Rumus dihitung dari total setiap kelompok, bukan rata-rata dari rasio harian',
-      actions: canEditModel() ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-new-calc>${icon('Plus', 12)} Ukuran hitung</button>` : '',
+      actions: canEditModel() ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-new-calc>${App.icon('Plus', 12)} Ukuran hitung</button>` : '',
       pad: false, style: 'margin-bottom:16px',
       body: h`<div>${calcMsg ? h`<div role="alert" data-bi-model-msg style="padding:10px 14px;font-size:12px;color:var(--down);border-bottom:1px solid var(--border-dim)">${calcMsg}</div>` : ''}<div style="overflow-x:auto"><table class="table dtable bi-model-table"><thead><tr><th>Nama</th><th>Rumus</th><th>Format</th><th style="text-align:right">${rgLabel}</th><th></th></tr></thead><tbody>${calcRows}</tbody></table></div></div>`
     });
@@ -270,7 +269,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     if (!ds.siteMapped) {
       securityBody = orgData
         ? h`<div data-bi-model-orgdata-state="marked" style="font-size:12.5px;line-height:1.6"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>Data organisasi</b>${SH.pill('Data organisasi', 'neutral')}</div>Model ini tidak memuat kolom outlet/site dan sudah ditandai <b>Data organisasi</b> — dinyatakan tidak berisi data per outlet (mis. kalender atau kurs). Model ini dapat dilihat semua peran yang berhak.<div style="margin-top:10px">${ui.inlineNotice({ tone: 'info', body: 'Model bertanda Data organisasi dipakai tanpa pembatasan outlet.' })}</div>${scopeLine}</div>`
-        : h`<div data-bi-model-orgdata-state="unmarked" style="font-size:12.5px;line-height:1.6"><b>Belum ditandai Data organisasi.</b> Model ini tidak memuat kolom outlet/site, sehingga baris tidak dapat dibatasi per outlet. Akun satu outlet tidak dapat melihat data widget dari model ini (BR-GL-06). Bila model ini memang hanya berisi data tingkat organisasi, tandai sebagai <b>Data organisasi</b>; bila tidak, petakan kolom outlet terlebih dahulu.<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-mark-orgdata>${icon('ShieldCheck', 12)} Tandai sebagai Data organisasi</button>${SH.pill('Belum ditandai', 'warn')}</div><div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Tanpa kolom outlet, data model ini tidak tampil bagi sesi satu outlet (BR-GL-05/06).' })}</div>${scopeLine}</div>`;
+        : h`<div data-bi-model-orgdata-state="unmarked" style="font-size:12.5px;line-height:1.6"><b>Belum ditandai Data organisasi.</b> Model ini tidak memuat kolom outlet/site, sehingga baris tidak dapat dibatasi per outlet. Akun satu outlet tidak dapat melihat data widget dari model ini (BR-GL-06). Bila model ini memang hanya berisi data tingkat organisasi, tandai sebagai <b>Data organisasi</b>; bila tidak, petakan kolom outlet terlebih dahulu.<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-mark-orgdata>${App.icon('ShieldCheck', 12)} Tandai sebagai Data organisasi</button>${SH.pill('Belum ditandai', 'warn')}</div><div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Tanpa kolom outlet, data model ini tidak tampil bagi sesi satu outlet (BR-GL-05/06).' })}</div>${scopeLine}</div>`;
     } else if (isQuestion) {
       securityBody = h`<div style="font-size:12.5px;line-height:1.6"><b>Outlet mengikuti penugasan user.</b> Outlet Manager hanya melihat baris outlet yang ditugaskan kepadanya; Organization Admin dan Executive Viewer melihat semua outlet. Aturan ini memakai dimensi Outlet pada model ini.<div style="margin-top:10px">${ui.inlineNotice({ tone: 'info', body: 'Baris dibatasi per outlet untuk sesi Outlet Manager; ekspor dan email terjadwal mengikuti aturan yang sama.' })}</div>${scopeLine}</div>`;
     } else if (retail) {
@@ -280,7 +279,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     }
     var securityCard = ui.sectionCard({
       title: 'Keamanan baris', sub: 'Berlaku di semua report, dashboard, ekspor, dan email terjadwal',
-      body: h`<div style="display:flex;gap:12px;align-items:flex-start">${icon('ShieldCheck', 20, { style: 'color:var(--up);flex-shrink:0' })}<div>${securityBody}</div></div>`
+      body: h`<div style="display:flex;gap:12px;align-items:flex-start">${App.icon('ShieldCheck', 20)}<div>${securityBody}</div></div>`
     });
 
     var usageCard = ui.sectionCard({
@@ -298,13 +297,13 @@ App.page('esthink-bi-model', async function (el, ctx) {
       ? SH.pill('Data organisasi', 'neutral')
       : (!ds.siteMapped ? SH.pill('Belum ditandai', 'warn') : '');
     var useBuilderBtn = (!isQuestion && SH.can('dashboard.create'))
-      ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-use-builder>${icon('PenTool', 12)} Pakai di Report Builder</button>`
+      ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-use-builder>${App.icon('PenTool', 12)} Pakai di Report Builder</button>`
       : '';
     var nextStepBtn = SH.can('metric.create')
-      ? h`<a href="#/esthink-bi-metric" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-metric" aria-label="Langkah berikutnya: Metric Builder">${icon('ArrowRight', 12)} Langkah berikutnya: Metric Builder</a>`
+      ? h`<a href="#/esthink-bi-metric" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-metric" aria-label="Langkah berikutnya: Metric Builder">${App.icon('ArrowRight', 12)} Langkah berikutnya: Metric Builder</a>`
       : '';
     var publishBtn = (canEditModel() && ownerSelf)
-      ? h`<button type="button" class="btn-sm" data-bi-model-publish>${icon('Upload', 13)} Terbitkan versi baru</button>`
+      ? h`<button type="button" class="btn-sm" data-bi-model-publish>${App.icon('Upload', 13)} Terbitkan versi baru</button>`
       : h`<span data-bi-model-publish-note style="font-size:11.5px;color:var(--text-300)">Model milik akun lain — hanya pemilik yang dapat menerbitkan versi baru.</span>`;
     var actions = h`<select aria-label="Model data" data-bi-model-ds class="select" style="width:auto;min-width:230px;padding:5px 8px">${dsOpts}</select>${SH.pill(ds.status + ' · v' + ds.version, 'ok')}${orgPill}${useBuilderBtn}${nextStepBtn}${publishBtn}`;
 
@@ -322,8 +321,8 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) { ctx.navigate(stepBtn.getAttribute('data-bi-step')); return; }
     var openQ = t.closest && t.closest('[data-bi-model-open-q]');
-    if (openQ) { navigateTo('esthink-bi-question', { open: openQ.getAttribute('data-bi-model-open-q') }); return; }
-    if (t.closest && t.closest('[data-bi-model-use-builder]')) { if (!SH.can('dashboard.create')) { ui.toast('error', 'Akun ini tidak berhak membuka Report Builder.'); return; } navigateTo('esthink-bi-builder', { newReport: 1, dataset: dsId }); return; }
+    if (openQ) { App.navigate('esthink-bi-question', { open: openQ.getAttribute('data-bi-model-open-q') }); return; }
+    if (t.closest && t.closest('[data-bi-model-use-builder]')) { if (!SH.can('dashboard.create')) { ui.toast('error', 'Akun ini tidak berhak membuka Report Builder.'); return; } App.navigate('esthink-bi-builder', { newReport: 1, dataset: dsId }); return; }
     if (t.closest && t.closest('[data-bi-model-mark-orgdata]')) {
       if (!canEditModel()) { ui.toast('error', 'Akun ini tidak berhak menandai model.'); return; }
       var stO = studio.get();
@@ -440,8 +439,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
   function calcDesc(F, c) {
     var all = F.measures.concat(F.calcs);
     var L = function (id) { var f = all.find(function (x) { return x.id === id; }); return f ? f.label : id; };
-    var sym = SH.OP_SYMBOL[c.op] || c.op;
-    return L(c.a) + ' ' + sym + ' ' + L(c.b) + (+c.scale !== 1 ? ' × ' + c.scale : '');
+    return SH.calcText(c, L);
   }
   function onChange(e) {
     var t = e.target;

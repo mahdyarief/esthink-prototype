@@ -4,7 +4,7 @@ esp.define("lib/format.js", function (require, module, exports) {
 Object.defineProperty(exports, "__esModule", {
   value: true
 });
-exports.fmtHM = exports.fmtDateTime = void 0;
+exports.todayUTC = exports.num = exports.fmtHM = exports.fmtDateTime = void 0;
 // Display formatters. DB returns timestamptz in UTC; the app shows WIB (Asia/Jakarta).
 
 // ISO timestamp -> "HH:MM" in WIB (e.g. "14:22")
@@ -27,4 +27,12 @@ const fmtDateTime = iso => {
   }).slice(0, 16);
 };
 exports.fmtDateTime = fmtDateTime;
+
+// Angka format Indonesia; nilai kosong menjadi 0.
+const num = n => Number(n || 0).toLocaleString('id-ID');
+exports.num = num;
+
+// Tanggal UTC "YYYY-MM-DD". Bukan todayISO di intelFilter.js, yang memakai waktu setempat.
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+exports.todayUTC = todayUTC;
 });

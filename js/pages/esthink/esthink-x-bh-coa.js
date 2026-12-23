@@ -2,13 +2,12 @@
 // Lib: lib/esthinkExpansion.js.
 App.page('esthink-x-bh-coa', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  var X;
+  var X, idr;
   await App.load('js/pages/esthink/components/financial-analysis.js');
-  try { X = await App.lib('lib/esthinkExpansion.js'); }
+  try { X = await App.lib('lib/esthinkExpansion.js'); idr = (await App.lib('lib/finance.js')).idr; }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false;
-  var CATS = ['Pendapatan', 'HPP', 'Beban SDM', 'Beban Utilitas', 'Beban Operasional Lain', 'Pendapatan Lain-lain', 'Aset Lancar', 'Liabilitas Jangka Pendek'];
-  var rows = X.COA_MAP.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k]; }); return o; });
+  var rows = X.COA_MAP.map(function (r) { return Object.assign({}, r); });
   // Contoh simulasi lokal (bukan trial balance nyata): saldo contoh per kode akun,
   // tanggal berlaku versi mapping. Hilang saat halaman ditutup.
   var SAMPLE_BALANCE = { '4-1000': 5200000000, '4-2000': 2100000000, '5-1000': 3400000000, '6-1100': 980000000, '6-2300': 420000000, '6-9100': 260000000, '1-1200': 3100000000, '2-1100': 2700000000, '7-1000': 85000000 };
@@ -35,7 +34,6 @@ App.page('esthink-x-bh-coa', async function (el, ctx) {
   function logAccess(action, result) { accessTrail.push({ action: action, result: result }); }
   if (!accessTrail.length) logAccess(canDetail ? 'Rincian akun dibuka' : 'Rincian akun ditolak — ditampilkan agregat aman saja', canDetail ? 'Finance/Executive terverifikasi dari konteks aktif' : 'Peran aktif tidak terbukti sebagai Finance/Executive');
 
-  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function statusMeta(s) {
     if (s === 'mapped') return ['var(--up)', 'Terpetakan'];
     if (s === 'exception') return ['var(--warn)', 'Exception'];
@@ -47,7 +45,6 @@ App.page('esthink-x-bh-coa', async function (el, ctx) {
     }
     return null;
   }
-  function rpNum(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
 
   function render() {
     if (disposed) return;
@@ -70,15 +67,15 @@ App.page('esthink-x-bh-coa', async function (el, ctx) {
           var meta = statusMeta(r.status);
           return h`<div class="card" style="padding:12px 14px;border-top:3px solid ${meta[0]}" data-coa-row>
             <div style="display:flex;justify-content:space-between">
-              <span style="font-family:var(--font-mono);font-size:11px;color:var(--cyan)">${esc(r.code)}</span>
+              <span style="font-family:var(--font-mono);font-size:11px;color:var(--cyan)">${r.code}</span>
               <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:${meta[0]}">${meta[1]}</span>
             </div>
             <div style="font-size:12.5px;font-weight:600;margin:4px 0 8px">${r.name}</div>
             <select aria-label="Kategori ${r.name}" data-coa-index="${i}" class="select" style="width:100%">
               <option value="">— pilih kategori laporan —</option>
-              ${CATS.map(function (c) { return h`<option${r.category === c ? ' selected' : ''}>${c}</option>`; })}
+              ${X.COA_CATS.map(function (c) { return h`<option${r.category === c ? ' selected' : ''}>${c}</option>`; })}
             </select>
-            <div style="font-size:10.5px;color:var(--text-300);margin-top:6px">Versi ${esc(r.version)} · berlaku mulai 1 Jul 2026 (contoh simulasi) · saldo contoh ${rpNum(SAMPLE_BALANCE[r.code] || 0)}</div>
+            <div style="font-size:10.5px;color:var(--text-300);margin-top:6px">Versi ${r.version} · berlaku mulai 1 Jul 2026 (contoh simulasi) · saldo contoh ${idr(SAMPLE_BALANCE[r.code] || 0)}</div>
           </div>`;
         })}
       </div>` : h`
@@ -90,22 +87,22 @@ App.page('esthink-x-bh-coa', async function (el, ctx) {
       ${ui.sectionCard({ title: 'Versi mapping bertanggal (simulasi)', sub: 'Mapping berversi dan effective-dated. Tanggal hanya mengubah versi aktif yang ditampilkan pada contoh lokal ini.', style: 'margin-top:14px', body: h`
         <div style="display:grid;gap:10px;font-size:12.5px">
           <label>Lihat versi aktif pada tanggal
-            <input type="date" class="input" style="width:auto;display:block;margin-top:4px" value="${esc(effDate)}" data-coa-effdate aria-label="Tanggal berlaku versi mapping">
+            <input type="date" class="input" style="width:auto;display:block;margin-top:4px" value="${effDate}" data-coa-effdate aria-label="Tanggal berlaku versi mapping">
           </label>
-          <div data-coa-version-active>${ver ? h`<span class="badge badge-up">Versi aktif ${esc(ver.v)}</span> ${esc(ver.label)} · contoh simulasi` : h`<span class="badge badge-warn">Tidak ada versi pada tanggal ini</span> pilih tanggal mulai 1 Jan 2026`}</div>
+          <div data-coa-version-active>${ver ? h`<span class="badge badge-up">Versi aktif ${ver.v}</span> ${ver.label} · contoh simulasi` : h`<span class="badge badge-warn">Tidak ada versi pada tanggal ini</span> pilih tanggal mulai 1 Jan 2026`}</div>
           <div style="color:var(--text-300)">${canDetail ? 'Mengubah kategori pada kartu di atas hanya mengubah contoh lokal sesi ini (status contoh: terpetakan/belum), bukan versi resmi.' : 'Perubahan kategori tidak tersedia tanpa rincian akun.'}</div>
         </div>` })}
       ${ui.sectionCard({ title: 'Rekonsiliasi dengan trial balance (simulasi)', sub: 'Tie-out dihitung dari saldo contoh lokal; bukan trial balance nyata. Tidak ada operasi tulis atau penjurnalan.', style: 'margin-top:14px', body: h`
         <div style="display:grid;gap:8px;font-size:12.5px" data-coa-recon>
-          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Total saldo contoh (trial balance simulasi)</span><strong style="font-family:var(--font-mono)">${rpNum(tbTotal)}</strong></div>
-          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Terpetakan ke kategori laporan</span><strong style="font-family:var(--font-mono)">${rpNum(mappedTotal)}</strong></div>
-          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Belum terpetakan / exception</span><strong style="font-family:var(--font-mono)">${rpNum(openTotal)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Total saldo contoh (trial balance simulasi)</span><strong style="font-family:var(--font-mono)">${idr(tbTotal)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Terpetakan ke kategori laporan</span><strong style="font-family:var(--font-mono)">${idr(mappedTotal)}</strong></div>
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Belum terpetakan / exception</span><strong style="font-family:var(--font-mono)">${idr(openTotal)}</strong></div>
           <div>Tie-out contoh: <strong>${X.pct(tbTotal ? mappedTotal / tbTotal * 100 : 0)}</strong> terpetakan${openTotal ? ' — selisih harus nol untuk tie-out 100%; selesaikan exception dulu.' : ' — cocok dengan trial balance contoh.'}</div>
           <div style="color:var(--text-300)">ESTHINK hanya membaca hasil pemetaan; halaman ini tidak menjurnal dan tidak melakukan closing.${canDetail ? '' : ' Nilai rupiah per akun tidak ditampilkan tanpa akses rincian; angka di atas adalah agregat contoh.'}</div>
         </div>` })}
       ${ui.sectionCard({ title: 'Jejak akses (sesi ini)', sub: 'Catatan akses lokal pada halaman ini saja; hilang saat halaman ditutup. Audit resmi berada di sistem pencatatan akses.', style: 'margin-top:14px', body: h`
         <div style="display:grid;gap:6px;font-size:12px" data-coa-trail>
-          ${accessTrail.map(function (t) { return h`<div>${esc(t.action)} — <span style="color:var(--text-300)">${esc(t.result)}</span></div>`; })}
+          ${accessTrail.map(function (t) { return h`<div>${t.action} — <span style="color:var(--text-300)">${t.result}</span></div>`; })}
         </div>` })}`;
     el.innerHTML = String(ui.esthinkPage({ title: 'COA Mapping', domain: 'Business Health', subtitle: 'Memetakan akun sumber ke kategori laporan Business Health · versi pemetaan v3 · rincian hanya Finance/Executive', body: body })) + '<div data-gap-q-box style="margin-top:14px"></div>';
     if (window.FinGap) window.FinGap.mount(el.querySelector('[data-gap-q-box]'), ctx);

@@ -7,10 +7,8 @@ App.page('esthink-x-bh-profit', async function (el, ctx) {
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false;
-  var ADDON_KEY = 'atlasone_esthink_bh_advanced';
-  var adv = false;
-  try { adv = localStorage.getItem(ADDON_KEY) === '1'; } catch (e) { adv = false; }
-  function setAdv(v) { adv = v; try { localStorage.setItem(ADDON_KEY, v ? '1' : '0'); } catch (e) { /* storage unavailable */ } render(); }
+  var adv = shared.bhAddon.isOn();
+  function setAdv(v) { adv = v; shared.bhAddon.save(v); render(); }
 
   // Metode alokasi biaya bersama (FR-Q07): transparan, berversi, disetujui Finance klien.
   var st = { method: 'v2' };
@@ -21,14 +19,6 @@ App.page('esthink-x-bh-profit', async function (el, ctx) {
       var sharedAlloc = method === 'v1' ? pool / X.BH_SITES.length : (totRev > 0 ? pool * x.revenue / totRev : 0);
       return { site: x.site, revenue: x.revenue, direct: x.direct, shared: sharedAlloc, profit: x.revenue - x.direct - sharedAlloc };
     });
-  }
-
-  function lockHtml() {
-    return h`<div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border:1px dashed var(--border-base);border-radius:8px;background:var(--bg-overlay)">
-      ${App.icon('Lock', 16, { style: 'color:var(--text-300)' })}
-      <div style="flex:1;font-size:12px;color:var(--text-200)">Profit per site, metode alokasi, dan cek selisih konsolidasi termasuk add-on <b>Business Health Advanced</b>. Terkunci tanpa add-on aktif mengikuti status Module License — jalur upgrade: hubungi Estrada untuk mengaktifkan add-on.</div>
-      <button type="button" class="btn-sm-outline" data-action="bh-addon-enable">Simulasikan add-on aktif</button>
-    </div>`;
   }
 
   function render() {
@@ -43,7 +33,7 @@ App.page('esthink-x-bh-profit', async function (el, ctx) {
     var profitDiff = totProfit - P.netIncome;
 
     var body = h`
-      ${ui.inlineNotice({ tone: 'info', body: 'Angka dibaca dari sistem akuntansi/ERP lewat pemetaan COA dan ter-rekonsiliasi dengan trial balance. ESTHINK tidak menjurnal atau melakukan closing.' })}
+      ${ui.inlineNotice({ tone: 'info', body: X.ERP_NOTICE })}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" aria-label="Status periode">
         <span class="badge badge-warn">Periode November 2026: Terbuka (parsial — bulan berjalan)</span>
         <span class="badge badge-up">Periode Oktober 2026: Tertutup</span>
@@ -54,7 +44,7 @@ App.page('esthink-x-bh-profit', async function (el, ctx) {
         ${ui.kpiCard({ label: 'Net profit margin', value: P.revenue > 0 ? X.pct(P.netIncome / P.revenue * 100) : 'N/A', na: !(P.revenue > 0) })}
       </div>
       ${ui.sectionCard({ title: 'Profit per site', sub: 'Pendapatan site − biaya langsung − alokasi biaya bersama. Metode alokasi, versi, dan cek selisih konsolidasi hanya tampil saat add-on Advanced aktif.', style: 'margin-top:14px', body: h`
-        ${!adv ? lockHtml() : h`
+        ${!adv ? shared.lockCard(h`Profit per site, metode alokasi, dan cek selisih konsolidasi termasuk add-on <b>Business Health Advanced</b>. Terkunci tanpa add-on aktif mengikuti status Module License — jalur upgrade: hubungi Estrada untuk mengaktifkan add-on.`) : h`
         <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:12px">
           ${ui.field({ label: 'Metode alokasi biaya bersama', span: 1, hint: 'disetujui Finance klien (simulasi) untuk versi aktif', control: h`<select class="select" data-qp-method aria-label="Metode alokasi biaya bersama">${h`<option value="v2"${st.method === 'v2' ? ' selected' : ''}>v2 — proporsional pendapatan (aktif, disetujui Finance klien)</option><option value="v1"${st.method === 'v1' ? ' selected' : ''}>v1 — bagi rata per site (arsip, tidak disetujui)</option>`}</select>` })}
           <span class="badge ${st.method === 'v2' ? 'badge-up' : 'badge-unknown'}">Metode ${st.method} ${st.method === 'v2' ? '· aktif' : '· arsip'}</span>
@@ -88,9 +78,9 @@ App.page('esthink-x-bh-profit', async function (el, ctx) {
     if (t.getAttribute && t.getAttribute('data-qp-method') != null) { st.method = t.value === 'v1' ? 'v1' : 'v2'; render(); }
   }
   function onClick(e) {
-    if (e.target.closest && e.target.closest('[data-action="bh-addon-enable"]')) { setAdv(true); if (adv) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbh-addon' })); return; }
+    if (e.target.closest && e.target.closest('[data-action="bh-addon-enable"]')) { setAdv(true); if (adv) App.success('xbh-addon'); return; }
     if (e.target.closest && e.target.closest('[data-action="bh-addon-disable"]')) { setAdv(false); return; }
-    var tpl = shared.studioTpl(e); if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
+    shared.openStudio(e);
   }
   el.addEventListener('click', onClick); el.addEventListener('change', onChange); render();
   return function () { disposed = true; el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); };

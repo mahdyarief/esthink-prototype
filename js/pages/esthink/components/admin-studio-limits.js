@@ -1,12 +1,13 @@
 // admin-studio-limits.js — ESTHINK Admin hub, tab "Batas Studio": izin tulis tujuan,
 // kuota dan pemakaian, serta batas waktu. Hanya untuk akun dengan studio.limits.
+import '../../../../src/lib/format.js';
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
   // [kunci, label, satuan, batas atas menurut kontrak]
   var QUOTA = [['pipelines', 'Pipeline', 'pipeline', 50], ['datasets', 'Dataset', 'dataset', 100], ['runsPerDay', 'Run per hari', 'run', 500], ['rowsPerDataset', 'Baris per dataset', 'baris', 5000000]];
   var TIME = [['queryTimeoutSec', 'Batas waktu query', 'detik', 30], ['runTimeoutMin', 'Batas waktu run', 'menit', 120]];
-  var num = function (n) { return Number(n).toLocaleString('id-ID'); };
+  var num = App.libSync('lib/format.js').num;
 
   window.AdminStudioLimitsTab = { mount: mount };
 

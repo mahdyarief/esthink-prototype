@@ -1,17 +1,16 @@
 // White Label Setting — replaces HEAD:src/screens/esthink/WhiteLabel.jsx
-// Libs: lib/esthinkData.js (ORG). Helper: expansion-ui.js (useMockLoad port).
+// Libs: lib/esthinkData.js (ORG). Helper: mock-load.js.
 App.page('esthink-whitelabel', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/expansion-ui.js');
-  var shared = window.ExpansionShared;
+  await App.load('js/pages/esthink/shared/mock-load.js');
   var D;
   try { D = await App.lib('lib/esthinkData.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
 
   var COLORS = ['#0ea5e9', '#6366f1', '#10b981', '#f59e0b', '#ef4444'];
   var DEFAULTS = { brandColor: '#0ea5e9', header: '', footer: '', logoName: '', watermark: false };
-  var st = { cfg: { brandColor: '#0ea5e9', header: '', footer: '', logoName: '', watermark: false }, errors: {}, mock: shared.mockLoad('ok', 650) };
-  var disposed = false, poll = null;
+  var st = { cfg: App.clone(DEFAULTS), errors: {}, mock: window.EsthinkMock.mockLoad('ok', 650) };
+  var disposed = false;
 
   function previewHtml() {
     var c = st.cfg;
@@ -75,10 +74,6 @@ App.page('esthink-whitelabel', async function (el, ctx) {
     el.innerHTML = String(ui.esthinkPage({ title: 'White Label Setting', subtitle: 'Kustomisasi brand tampil di seluruh aplikasi tenant ini', body: body }));
   }
 
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
-  }
   function onInput(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
@@ -116,7 +111,7 @@ App.page('esthink-whitelabel', async function (el, ctx) {
     if (e.target.closest('[data-action="whitelabel-reset"]')) {
       ui.confirm({ title: 'Reset ke default?', body: 'Pengaturan white label dikembalikan ke default Estrada.', confirmLabel: 'Reset' }).then(function (ok) {
         if (!ok || disposed) return;
-        st.cfg = { brandColor: DEFAULTS.brandColor, header: '', footer: '', logoName: '', watermark: false };
+        st.cfg = App.clone(DEFAULTS);
         st.errors = {}; render();
         ui.toast('success', 'White label direset.');
       });
@@ -127,10 +122,9 @@ App.page('esthink-whitelabel', async function (el, ctx) {
   el.addEventListener('input', onInput);
   el.addEventListener('change', onChange);
   el.addEventListener('va3:toggle', onToggle);
-  render(); restartPoll();
+  render(); st.mock.watch(render);
   return function () {
     disposed = true; st.mock.destroy();
-    if (poll) clearInterval(poll);
     el.removeEventListener('click', onClick); el.removeEventListener('input', onInput);
     el.removeEventListener('change', onChange); el.removeEventListener('va3:toggle', onToggle);
   };

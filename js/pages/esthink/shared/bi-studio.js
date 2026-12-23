@@ -4,38 +4,23 @@
 // (useStudio store), BiVisual.jsx (useVisualData/measureOf/cmp, re-rendered with
 // local ApexCharts instead of Recharts), and BiModel.jsx's CalcModal.
 // Libs: lib/biStudio.js. Loaded by the BI pages via App.load.
+import '../../../../src/lib/csv.js';
+import '../../../../src/lib/format.js';
 (function () {
   'use strict';
   var App = window.App;
   var h = App.h;
   var ui = App.ui;
-  var icon = function (n, s) { return App.icon(n, s == null ? 16 : s); };
+  var csvText = App.libSync('lib/csv.js').csvText;
 
   // ── studio store (biStore useStudio) ──────────────────────────────────────
   var EVT = 'esthink-bi-studio-change';
   var cache = null, cacheScope = '__none__';
-  function studioScopeKeyOf(B) {
-    // Kunci scope yang sama dengan yang dipakai biStudio (loadStudio/saveStudio),
-    // dibangun dari window.App.state — supaya cache di sini dan storage sepakat.
-    try {
-      var st = (window.App && window.App.state) || null;
-      if (!st) return null;
-      var auth = st.auth || {};
-      var email = String(auth.email || '').trim().toLowerCase();
-      var role = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
-      var support = st.support || null, tenant = st.tenant || null;
-      var tenantPart = String((support && (support.tenantId != null ? support.tenantId : support.tenantName)) || (tenant && (tenant.id != null ? tenant.id : tenant.name)) || st.tenantName || auth.tenant || '').trim();
-      var outlets = Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v).trim(); }).filter(Boolean).sort() : [];
-      if (!email || !role || !tenantPart) return null;
-      var enc = function (v) { return encodeURIComponent(String(v)).replace(/%/g, '-'); };
-      return 'esthink_bi_studio_v1:' + enc(tenantPart) + ':' + enc(email) + ':' + enc(role) + ':' + enc(outlets.join(','));
-    } catch (e) { return null; }
-  }
   function syncIfNeeded(B, state) {
     if (B && typeof B.syncModelTables === 'function') { try { B.syncModelTables(state); } catch (e) { /* ignore */ } }
   }
   function studioGet(B) {
-    var scope = studioScopeKeyOf(B);
+    var scope = B.studioScopeKey();
     if (scope !== cacheScope) { cache = null; cacheScope = scope; }
     if (!cache) { try { cache = B.mergeSeed(B.loadStudio() || {}) || B.seedStudio(); } catch (e) { cache = B.seedStudio(); } }
     syncIfNeeded(B, cache);
@@ -57,7 +42,7 @@
     return {
       get: function () { return studioGet(B); },
       update: function (fn) {
-        var scope = studioScopeKeyOf(B);
+        var scope = B.studioScopeKey();
         if (scope !== cacheScope) { cache = null; cacheScope = scope; }
         var cur = studioGet(B);
         var next = typeof fn === 'function' ? fn(cur) : fn;
@@ -73,7 +58,7 @@
           delete next.ok;
         }
         if (B && typeof B.reconcileSharedDefinitions === 'function') { try { next = B.reconcileSharedDefinitions(next); } catch (e) {} }
-        if (studioScopeKeyOf(B) !== scope) { cache = null; cacheScope = studioScopeKeyOf(B); return false; }
+        if (B.studioScopeKey() !== scope) { cache = null; cacheScope = B.studioScopeKey(); return false; }
         syncIfNeeded(B, next);
         var ok = false;
         try { ok = B.saveStudio(next) !== false; } catch (e) { ok = false; }
@@ -87,7 +72,7 @@
         return true;
       },
       reset: function () {
-        var scope = studioScopeKeyOf(B);
+        var scope = B.studioScopeKey();
         var next = B.mergeSeed({}) || B.seedStudio();
         var ok = false;
         try { ok = B.saveStudio(next) !== false; } catch (e) { ok = false; }
@@ -105,8 +90,6 @@
       }
     };
   }
-  var DEFAULT_RANGE = { from: '2026-11-01', to: '2026-11-25' };
-  function clone(x) { return JSON.parse(JSON.stringify(x)); }
   var OUTLET_CODE_FALLBACK = { 'OUT-01': 'Kelapa Gading Flagship', 'OUT-04': 'Kopi Lumbung Kemang' };
   var outletMasterNames = null;
   (function loadOutletMaster() {
@@ -125,16 +108,13 @@
       }).catch(function () {});
     } catch (e) {}
   })();
-  function normalizeOutletKey(v) {
-    return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-  }
   function outletKeysFor(B, rawVal) {
     var out = [];
     function add(v) {
       if (v == null) return;
       var trimmed = String(v).trim();
       if (!trimmed) return;
-      var norm = normalizeOutletKey(trimmed);
+      var norm = B.normOutletKey(trimmed);
       if (norm && out.indexOf(norm) < 0) out.push(norm);
       var low = trimmed.toLowerCase();
       if (out.indexOf(low) < 0) out.push(low);
@@ -148,7 +128,7 @@
     if (master) add(master);
     ((B && B.BI_OUTLETS) || []).forEach(function (o) {
       if (!o) return;
-      if (normalizeOutletKey(o.outlet_id) === normalizeOutletKey(raw) || normalizeOutletKey(o.outlet) === normalizeOutletKey(raw)) {
+      if (B.normOutletKey(o.outlet_id) === B.normOutletKey(raw) || B.normOutletKey(o.outlet) === B.normOutletKey(raw)) {
         add(o.outlet); add(o.outlet_id);
       }
     });
@@ -182,7 +162,7 @@
         raw.forEach(function (v) {
           var keys = outletKeysFor(B, v);
           distinct.forEach(function (dv) {
-            var norm = normalizeOutletKey(dv);
+            var norm = B.normOutletKey(dv);
             var low = String(dv).trim().toLowerCase();
             if (keys.indexOf(norm) >= 0 || keys.indexOf(low) >= 0) {
               if (allowed.indexOf(dv) < 0) allowed.push(dv);
@@ -259,14 +239,14 @@
       var num = h`<span style="width:18px;height:18px;border-radius:9px;display:grid;place-items:center;font-size:10px;background:${on ? 'var(--cyan)' : 'var(--bg-overlay)'};color:${on ? '#fff' : 'var(--text-300)'}">${s.n}</span>`;
       var parts = [];
       if (s.options) {
-        parts.push(h`<span style="display:inline-flex;align-items:center;gap:5px;color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};font-size:12px">${icon(s.icon, 13)}${s.label}</span>`);
+        parts.push(h`<span style="display:inline-flex;align-items:center;gap:5px;color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};font-size:12px">${App.icon(s.icon, 13)}${s.label}</span>`);
         s.options.forEach(function (t) {
-          parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${icon(t.icon, 12)}${t.label}</button>`);
+          parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${App.icon(t.icon, 12)}${t.label}</button>`);
         });
       } else {
-        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${icon(s.icon, 13)}${s.label}</button>`);
+        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${App.icon(s.icon, 13)}${s.label}</button>`);
       }
-      var ch = i < STEPS.length - 1 ? icon('ChevronRight', 13, { style: 'color:var(--text-300)' }) : '';
+      var ch = i < STEPS.length - 1 ? App.icon('ChevronRight', 13) : '';
       return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${num}${parts}${ch}</div>`;
     });
     return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:14px;padding:8px 10px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio">${items}</div>`;
@@ -288,23 +268,28 @@
     var lib = B || syncStudioLib();
     var ok = false;
     try { ok = lib && typeof lib.can === 'function' ? !!lib.can(aksi) : false; } catch (e) { ok = false; }
-    if (ok) return true;
+    if (!ok) noAccess(el);
+    return ok;
+  }
+  /** Layar penolakan akses halaman Studio. */
+  function noAccess(el) {
     try {
       el.innerHTML = String(ui.esthinkPage({
         title: 'Tidak ada akses', domain: 'Analytics Studio',
         subtitle: 'Peran akun aktif tidak memiliki akses ke halaman ini',
-        body: h`<div data-bi-no-access="1">${ui.emptyState({ icon: 'ShieldOff', title: 'Tidak ada akses', hint: 'Peran akun aktif tidak memiliki akses ke halaman ini. Kembali ke Dashboard untuk melanjutkan.', action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${icon('LayoutDashboard', 11)} Ke Dashboard</a>` })}</div>`
+        body: h`<div data-bi-no-access="1">${ui.emptyState({ icon: 'ShieldOff', title: 'Tidak ada akses', hint: 'Peran akun aktif tidak memiliki akses ke halaman ini. Kembali ke Dashboard untuk melanjutkan.', action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${App.icon('LayoutDashboard', 11)} Ke Dashboard</a>` })}</div>`
       }));
     } catch (e) { try { el.textContent = 'Tidak ada akses.'; } catch (e2) {} }
-    return false;
   }
   // ── dipakai beberapa halaman Studio ──
   var VIS_ICON = { kpi: 'Hash', bar: 'BarChart3', hbar: 'BarChartHorizontal', stacked: 'BarChartBig', line: 'LineChart', area: 'AreaChart', combo: 'Combine', donut: 'PieChart', scatter: 'ScatterChart', table: 'Table2', matrix: 'Grid3x3', heatmap: 'Grid2x2', gauge: 'Gauge', funnel: 'Filter', denah: 'Map', text: 'Type' };
   var OP_SYMBOL = { '/': '÷', '-': '−', '+': '+', '*': '×' };
+  /** Kalimat rumus ukuran hitung. labelOf: id ukuran menjadi label. */
+  function calcText(c, labelOf) {
+    return labelOf(c.a) + ' ' + (OP_SYMBOL[c.op] || c.op) + ' ' + labelOf(c.b) + (+c.scale !== 1 ? ' × ' + c.scale : '');
+  }
   function iconFor(type) { return VIS_ICON[type] || 'Hash'; }
-  function num(n) { return Number(n || 0).toLocaleString('id-ID'); }
   function nowText() { return new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-  function etOk(detail) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); } catch (e) {} }
   function currentEmail() {
     var auth = (App.state && App.state.auth) || {};
     return String(auth.email || '').trim().toLowerCase();
@@ -359,12 +344,12 @@
   }
   function failedCard(v, text, attrs) {
     return h`<div class="card px-[12px] py-[12px]"${attrs || ''} data-bi-fail style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
-      <div role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${icon('AlertTriangle', 14)} <span>Data gagal dimuat: ${text}</span></div>
-      <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-retry>${icon('RefreshCw', 12)} Coba lagi</button>
+      <div role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${App.icon('AlertTriangle', 14)} <span>Data gagal dimuat: ${text}</span></div>
+      <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-retry>${App.icon('RefreshCw', 12)} Coba lagi</button>
     </div>`;
   }
   function crossTag(B, cross, prefix) {
-    return h`<div style="margin-bottom:10px"><span class="tag" style="display:inline-flex;gap:6px;align-items:center">${icon('MousePointerClick', 12)} ${prefix || ''}${dimName(B, cross.dim)} = ${B.dimLabel(cross.dim, cross.value)} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Hapus filter" data-bi-clear-cross>${icon('X', 11)}</button></span></div>`;
+    return h`<div style="margin-bottom:10px"><span class="tag" style="display:inline-flex;gap:6px;align-items:center">${App.icon('MousePointerClick', 12)} ${prefix || ''}${dimName(B, cross.dim)} = ${B.dimLabel(cross.dim, cross.value)} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Hapus filter" data-bi-clear-cross>${App.icon('X', 11)}</button></span></div>`;
   }
   // ── dipakai halaman Sumber Data, Registry Konektor, dan Perangkat & Collector ──
   var STICKY_TD = 'position:sticky;right:0;background:var(--bg-surface);z-index:1';
@@ -651,10 +636,7 @@
   // Chart hardening (owned-file side of the NaN console errors):
   // - never hand ApexCharts a non-finite data point (scatter nulls, calc
   //   division results) — ApexCharts turns those into NaN widths/transforms;
-  // - never mount while the host is detached or zero-width (navigating away
-  //   or a mobile grid column can leave a host at width 0): wait for a real
-  //   width, and cancel the wait when the caller destroys the mount. This
-  //   complements the zero-width guard inside js/ui/charts.js (not owned here).
+  // Menunggu lebar wadah dan pembatalannya ditangani ui.chart (js/ui/charts.js).
   function finiteOr(v, fallback) {
     var n = typeof v === 'string' ? parseFloat(v) : v;
     return (typeof n === 'number' && isFinite(n)) ? n : fallback;
@@ -682,47 +664,15 @@
     if (spec.chartType === 'donut') return (spec.series[0] || []).some(function (v) { return isFinite(v) && v !== 0; });
     return (spec.series || []).some(function (s) { return (s.data || []).length > 0; });
   }
-  function waitForHostWidth(hostEl, state) {
-    return new Promise(function (resolve) {
-      var finished = false, rafId = null, observer = null;
-      var wasConnected = !!(hostEl && hostEl.isConnected);
-      function finish(v) {
-        if (finished) return;
-        finished = true;
-        if (rafId != null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
-        rafId = null;
-        if (observer) { observer.disconnect(); observer = null; }
-        resolve(v);
-      }
-      state.cancelWait = function () { finish(false); };
-      function check() {
-        if (state.dead) { finish(false); return; }
-        if (hostEl.isConnected) wasConnected = true;
-        if (hostEl.isConnected && hostEl.clientWidth > 0) { finish(true); return; }
-        if (wasConnected && !hostEl.isConnected) { finish(false); return; }
-        rafId = requestAnimationFrame(check);
-      }
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(function () {
-          if (state.dead) finish(false);
-          else if (hostEl.isConnected && hostEl.clientWidth > 0) finish(true);
-          else if (wasConnected && !hostEl.isConnected) finish(false);
-        });
-        try { observer.observe(hostEl); } catch (e) { observer.disconnect(); observer = null; }
-      }
-      rafId = requestAnimationFrame(check);
-    });
-  }
   function mountChart(hostEl, spec, onPick) {
     if (!B_ref && hostEl && hostEl._biB) B_ref = hostEl._biB;
     if (!hostEl || !spec) return Promise.resolve(null);
     spec = sanitizeSpec(spec);
     hostEl._biChartSpec = spec;
     hostEl._biChartPick = onPick || null;
-    var state = { dead: false, cancelWait: null };
     if (!specHasPoints(spec)) {
       var emptyP = Promise.resolve(function () {});
-      emptyP.destroy = function () { state.dead = true; };
+      emptyP.destroy = function () {};
       return emptyP;
     }
     // Highlight dimming for single-series charts is approximated by opacity on
@@ -744,26 +694,14 @@
       var yf2 = function (v) { return B_ref ? B_ref.fmtValue(v, spec.fmt) : v; };
       opts = { type: spec.chartType, height: spec.height, categories: spec.categories, series: spec.series, colors: BI_COLORS, stacked: !!spec.stacked, horizontal: !!spec.horizontal, legend: spec.series.length > 1, yFormatter: yf2 };
     }
-    var innerDestroy = null;
-    var _p = waitForHostWidth(hostEl, state).then(function (ok) {
-      if (!ok || state.dead) return function () {};
-      var chartPromise = ui.chart(hostEl, opts);
-      chartPromise.then(function (d) { innerDestroy = d; if (state.dead && d) { try { d(); } catch (e) {} } }).catch(function () {});
-      return chartPromise;
-    });
-    // Flatten: resolve to the inner destroy fn when available.
-    var _r = _p.then(function (destroy) {
-      if (state.dead || hostEl._biDead) { try { if (destroy) destroy(); } catch (e) {} if (innerDestroy) { try { innerDestroy(); } catch (e) {} } return function () {}; }
-      try {
-        var inst = hostEl.querySelector && null;
-      } catch (e) { /* noop */ }
+    var chart = ui.chart(hostEl, opts);
+    var pending = chart.then(function (destroy) {
+      if (hostEl._biDead) { destroy(); return function () {}; }
       wireHostPick(hostEl, spec, onPick);
-      var combined = function () { try { if (destroy) destroy(); } catch (e) {} try { if (innerDestroy) innerDestroy(); } catch (e) {} };
-      innerDestroy = combined;
-      return combined;
+      return destroy;
     }).catch(function () { return null; });
-    _r.destroy = function () { state.dead = true; hostEl._biDead = true; if (state.cancelWait) { try { state.cancelWait(); } catch (e) {} } try { if (_p.destroy) _p.destroy(); } catch (e) {} try { if (innerDestroy) innerDestroy(); } catch (e) {} };
-    return _r;
+    pending.destroy = function () { hostEl._biDead = true; chart.destroy(); };
+    return pending;
   }
   function wireHostPick(hostEl, spec, onPick) {
     if (hostEl._biPickWired) return;
@@ -801,7 +739,7 @@
       return h`<select aria-label="${dimName(B, dim)}" data-bi-extra="${dim}" class="select" style="width:160px;padding:5px 8px">${so}</select>`;
     });
     var addControl = opts.readOnly ? '' : h`<select aria-label="Tambah slicer" data-bi-add-slicer class="select" style="width:130px;padding:5px 8px"><option value="">+ Slicer</option>${(opts.dims || B.BI_DIMS).filter(function (d) { return slicers.indexOf(d.id) < 0 && d.id !== siteDim && ['tanggal', 'bulan'].indexOf(d.id) < 0; }).map(function (d) { return h`<option value="${d.id}">${d.label}</option>`; })}</select>`;
-    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${icon('Filter', 13, { style: 'color:var(--text-300)' })}<select aria-label="${dimName(B, siteDim)}" data-bi-site class="select" style="width:200px;padding:5px 8px">${siteOpts}</select><input type="date" aria-label="Dari" data-bi-from value="${state.range.from}" max="${state.range.to}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date" aria-label="Sampai" data-bi-to value="${state.range.to}" min="${state.range.from}" max="2026-11-25" class="input" style="width:138px;padding:5px 8px">${extraControls}${addControl}</div>`;
+    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}<select aria-label="${dimName(B, siteDim)}" data-bi-site class="select" style="width:200px;padding:5px 8px">${siteOpts}</select><input type="date" aria-label="Dari" data-bi-from value="${state.range.from}" max="${state.range.to}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date" aria-label="Sampai" data-bi-to value="${state.range.to}" min="${state.range.from}" max="2026-11-25" class="input" style="width:138px;padding:5px 8px">${extraControls}${addControl}</div>`;
   }
 
   // ── CalcModal (ported from BiModel.jsx) ───────────────────────────────────
@@ -809,16 +747,12 @@
   function openCalcModal(o) {
     var f = { label: '', a: 'pendapatan', op: '/', b: 'kwh', scale: 1, fmt: 'idr' };
     var L = function (id) { var found = (o.options || []).find(function (x) { return x.id === id; }); return found ? found.label : id; };
-    function desc() {
-      var opSym = OP_SYMBOL[f.op] || f.op;
-      return L(f.a) + ' ' + opSym + ' ' + L(f.b) + (+f.scale !== 1 ? ' × ' + f.scale : '');
-    }
     function body() {
       var optsA = (o.options || []).map(function (opt) { return h`<option value="${opt.id}"${f.a === opt.id ? h` selected` : ''}>${opt.label}</option>`; });
       var optsB = (o.options || []).map(function (opt) { return h`<option value="${opt.id}"${f.b === opt.id ? h` selected` : ''}>${opt.label}</option>`; });
       var optsOp = ['/', '-', '+', '*'].map(function (op) { return h`<option value="${op}"${f.op === op ? h` selected` : ''}>${op}</option>`; });
       var optsFmt = [['idr', 'Rupiah'], ['pct', 'Persen'], ['int', 'Angka bulat'], ['dec', 'Desimal']].map(function (pair) { return h`<option value="${pair[0]}"${f.fmt === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
-      return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama ukuran hitung baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Ukuran A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Ukuran A ukuran hitung baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi ukuran hitung baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Ukuran B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Ukuran B ukuran hitung baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala ukuran hitung baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format ukuran hitung baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Ukuran baru'} = ${desc()}</div>`;
+      return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama ukuran hitung baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Ukuran A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Ukuran A ukuran hitung baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi ukuran hitung baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Ukuran B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Ukuran B ukuran hitung baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala ukuran hitung baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format ukuran hitung baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Ukuran baru'} = ${calcText(f, L)}</div>`;
     }
     function footer() {
       return (!f.label.trim() ? h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save disabled>Simpan</button>` : h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save>Simpan</button>`);
@@ -868,23 +802,23 @@
     var curDimLabel = dimName(B, o3.curDim || (v.axis || [])[0] || '');
     var nextLabel = dimName(B, o3.next || o3.curDim || '');
     var headerBits = [];
-    headerBits.push(o3.readOnly ? '' : icon('GripVertical', 12, { style: 'color:var(--text-300);flex-shrink:0;margin-left:-4px' }));
-    headerBits.push(icon(I, 13, { style: 'color:var(--text-300);flex-shrink:0' }));
+    headerBits.push(o3.readOnly ? '' : App.icon('GripVertical', 12));
+    headerBits.push(App.icon(I, 13));
     var hasDraftMetric = !denied && (v.values || []).some(function (id) { return valueStatusOf(ctx, id) === 'Draft'; });
     headerBits.push(h`<div style="font-weight:700;font-size:12.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title}</div>`);
     if (hasDraftMetric) headerBits.push(h`<span class="badge badge-warn" data-bi-widget-draft="1" title="Widget memakai metrik berstatus Draft">Draft</span>`);
     if (v.alert && !denied) headerBits.push(pill('Alert ' + v.alert.op + ' ' + v.alert.value, 'bad'));
     if (!denied && (o3.next || drills.length)) {
-      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" aria-pressed="${o3.drillOn ? 'true' : 'false'}" title="${o3.drillOn ? 'Mode drill aktif: klik nilai untuk masuk ke tingkat berikutnya' : 'Drill-down: ' + curDimLabel + ' → ' + nextLabel}" aria-label="Mode drill-down" data-bi-card-action="drill">${icon('ArrowDownToLine', 12)}</button>`);
+      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" aria-pressed="${o3.drillOn ? 'true' : 'false'}" title="${o3.drillOn ? 'Mode drill aktif: klik nilai untuk masuk ke tingkat berikutnya' : 'Drill-down: ' + curDimLabel + ' → ' + nextLabel}" aria-label="Mode drill-down" data-bi-card-action="drill">${App.icon('ArrowDownToLine', 12)}</button>`);
     }
-    if (!denied && tools && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="AI Insight" aria-label="AI Insight" data-bi-card-action="insight">${icon('Sparkles', 12)}</button>`);
-    if (!denied && tools && o3.onAlert && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Buat alert dari visual ini" aria-label="Buat alert" data-bi-card-action="alert">${icon('BellPlus', 12)}</button>`);
+    if (!denied && tools && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="AI Insight" aria-label="AI Insight" data-bi-card-action="insight">${App.icon('Sparkles', 12)}</button>`);
+    if (!denied && tools && o3.onAlert && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Buat alert dari visual ini" aria-label="Buat alert" data-bi-card-action="alert">${App.icon('BellPlus', 12)}</button>`);
     if (tools && !o3.readOnly) {
-      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Duplikat" aria-label="Duplikat" data-bi-card-action="dup">${icon('Copy', 12)}</button>`);
-      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Hapus" aria-label="Hapus visual" data-bi-card-action="del">${icon('Trash2', 12)}</button>`);
+      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Duplikat" aria-label="Duplikat" data-bi-card-action="dup">${App.icon('Copy', 12)}</button>`);
+      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Hapus" aria-label="Hapus visual" data-bi-card-action="del">${App.icon('Trash2', 12)}</button>`);
     }
-    var drillPathHtml = (!denied && drills.length) ? h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;margin-bottom:6px;color:var(--text-200)"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px 6px;font-size:11px" aria-label="Naik satu tingkat" data-bi-card-action="drill-up">${icon('CornerLeftUp', 11)} Naik</button>${drills.map(function (p) { return h`<span>${dimName(B, p.dim)}: <b>${B.dimLabel(p.dim, p.value)}</b> ›</span>`; })}<span style="color:var(--cyan);font-weight:600">${curDimLabel}</span></div>` : '';
-    var insHtml = (!denied && o3.ins) ? h`<div style="font-size:11.5px;background:rgba(139,92,246,.08);border-radius:6px;padding:6px 8px;margin-bottom:6px;color:var(--text-200)">${icon('Sparkles', 11, { style: 'color:#8B5CF6' })} ${o3.insightText || 'Belum cukup data untuk insight.'}</div>` : '';
+    var drillPathHtml = (!denied && drills.length) ? h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;margin-bottom:6px;color:var(--text-200)"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px 6px;font-size:11px" aria-label="Naik satu tingkat" data-bi-card-action="drill-up">${App.icon('CornerLeftUp', 11)} Naik</button>${drills.map(function (p) { return h`<span>${dimName(B, p.dim)}: <b>${B.dimLabel(p.dim, p.value)}</b> ›</span>`; })}<span style="color:var(--cyan);font-weight:600">${curDimLabel}</span></div>` : '';
+    var insHtml = (!denied && o3.ins) ? h`<div style="font-size:11.5px;background:rgba(139,92,246,.08);border-radius:6px;padding:6px 8px;margin-bottom:6px;color:var(--text-200)">${App.icon('Sparkles', 11)} ${o3.insightText || 'Belum cukup data untuk insight.'}</div>` : '';
     var bodyHtml = withNotes(body, body.notes);
     var resizeHtml = (!o3.readOnly && o3.onResizeStart) ? h`<div data-bi-resize role="separator" aria-label="Ubah ukuran visual" title="Tarik untuk mengubah ukuran" style="position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,var(--text-300) 50% 60%,transparent 60% 72%,var(--text-300) 72% 82%,transparent 82%);border-radius:3px;opacity:${o3.selected ? 0.9 : 0.45}"></div>` : '';
     return {
@@ -900,14 +834,6 @@
   function lineageNodeType(id) {
     var p = String(id == null ? '' : id).split(':')[0];
     return ({ s: 'source', t: 'table', d: 'dataset', m: 'metric', w: 'widget', q: 'question', p: 'pipeline' })[p] || 'other';
-  }
-  function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-  function csvText(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n'); }
-  function downloadText(name, text, type) {
-    var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
-    var a = document.createElement('a'); var url = URL.createObjectURL(blob);
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
   }
   function hashQueryParams() {
     try {
@@ -933,14 +859,8 @@
     var dsId = null, rowDim = 'outlet', colDim = '', measure = 'pendapatan', outlets = [];
     var sqlSim = null, sqlAudit = []; // FR-S13: simulasi SQL read-only lokal (sesi halaman saja)
     function scopeGuardRender() {
-      var scope = studioScopeKeyOf(null);
+      var scope = B.studioScopeKey();
       if (scope !== cacheScope) { cache = null; cacheScope = scope; sqlSim = null; sqlAudit = []; lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; }
-    }
-    function gotoRoute(navId, params) {
-      try {
-        if (window.App && typeof window.App.navigate === 'function') window.App.navigate(navId, params);
-        else location.hash = '#/' + navId;
-      } catch (e) { try { location.hash = '#/' + navId; } catch (e2) {} }
     }
     function allowed(action) {
       try { return !!(B && typeof B.can === 'function' && B.can(action)); } catch (e) { return false; }
@@ -1047,19 +967,19 @@
           var on = !related || related.has(n.id);
           return h`<button type="button" data-bi-lineage-node="${n.id}" style="text-align:left;padding:7px 9px;border-radius:6px;border:1px solid ${n.id === focus ? 'var(--cyan)' : 'var(--border-dim)'};background:${n.id === focus ? 'var(--bg-overlay)' : 'var(--bg-surface)'};opacity:${on ? 1 : 0.25};cursor:pointer;font-size:11.5px;color:var(--text-100)">${n.label}${n.calc ? h`<span style="font-size:9.5px;color:var(--text-300)"> · turunan</span>` : ''}${n.note ? h`<div data-bi-lineage-note style="font-size:10px;color:var(--text-300);margin-top:2px;overflow-wrap:anywhere">${n.note}</div>` : ''}</button>`;
         });
-        return h`<div><div style="font-size:10.5px;font-weight:700;color:var(--text-300);letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px">${icon(cc[1], 11)} ${cc[0]}</div><div style="display:grid;gap:6px">${nodes}</div></div>`;
+        return h`<div><div style="font-size:10.5px;font-weight:700;color:var(--text-300);letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px">${App.icon(cc[1], 11)} ${cc[0]}</div><div style="display:grid;gap:6px">${nodes}</div></div>`;
       });
       var kindOpts = [['semua', 'Semua jenis'], ['source', 'Sumber'], ['table', 'Tabel'], ['pipeline', 'Pipeline'], ['dataset', 'Dataset'], ['metric', 'Metrik'], ['widget', 'Widget']].map(function (o2) { return h`<option value="${o2[0]}"${kindFilter === o2[0] ? h` selected` : ''}>${o2[1]}</option>`; });
       var statusOpts = [['semua', 'Semua status'], ['Certified', 'Certified'], ['Reviewed', 'Reviewed'], ['Draft', 'Draft'], ['Terbit', 'Terbit']].map(function (o3) { return h`<option value="${o3[0]}"${statusFilter === o3[0] ? h` selected` : ''}>${o3[1]}</option>`; });
       var toolbar = h`<div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         ${focus ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-lineage-clear>Hapus sorotan</button>` : ''}
-        ${openTarget ? h`<a href="${openTarget.href}" class="btn-sm" data-bi-lineage-open="${focus}">${icon('ExternalLink', 12)} ${openTarget.label}</a>` : ''}
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-300)">${icon('Search', 12)}<input aria-label="Cari simpul di Lineage" data-bi-lineage-search value="${lineageQ}" placeholder="Cari simpul…" class="input" style="width:190px;padding:5px 8px"></label>
+        ${openTarget ? h`<a href="${openTarget.href}" class="btn-sm" data-bi-lineage-open="${focus}">${App.icon('ExternalLink', 12)} ${openTarget.label}</a>` : ''}
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-300)">${App.icon('Search', 12)}<input aria-label="Cari simpul di Lineage" data-bi-lineage-search value="${lineageQ}" placeholder="Cari simpul…" class="input" style="width:190px;padding:5px 8px"></label>
         <select aria-label="Filter jenis simpul" data-bi-lineage-kind class="select" style="width:140px;padding:5px 8px">${kindOpts}</select>
         <select aria-label="Filter status simpul" data-bi-lineage-status class="select" style="width:145px;padding:5px 8px">${statusOpts}</select>
         ${(lineageQ || kindFilter !== 'semua' || statusFilter !== 'semua') ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-lineage-reset>Reset</button>` : ''}
-        ${canLineageExport ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-lineage-export>${icon('Download', 12)} Ekspor lineage (CSV)</button>` : ''}
-        <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Langkah berikutnya: Dashboard">${icon('ArrowRight', 12)} Langkah berikutnya: Dashboard</a>
+        ${canLineageExport ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-lineage-export>${App.icon('Download', 12)} Ekspor lineage (CSV)</button>` : ''}
+        <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Langkah berikutnya: Dashboard">${App.icon('ArrowRight', 12)} Langkah berikutnya: Dashboard</a>
         <span role="status" aria-live="polite" style="font-size:11.5px;color:var(--text-300);margin-left:auto">${filtered.length} dari ${N.length} simpul</span>
       </div>`;
       var bodyHtml = filtered.length
@@ -1161,7 +1081,7 @@
         body: h`<div data-testid="bi-sql-box">
           <label style="display:block;font-size:11px;color:var(--text-300)">Kueri SELECT (simulasi read-only)<textarea data-testid="bi-sql-q" data-bi-sql-q rows="4" class="input" style="width:100%;margin-top:4px;font-family:var(--font-mono);color:var(--text-100)" placeholder="cth. SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5" aria-label="Kueri SQL simulasi" ${isDA ? '': ' disabled'}>${sqlSim ? sqlSim.sql : ''}</textarea></label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-sample${sampleScoped ? ' disabled aria-disabled="true" title="Dinonaktifkan untuk sesi terbatas outlet (fail-closed)"' : ' title="Contoh sintetis canned — bukan elevasi peran"'}>${icon('FlaskConical', 12)} Contoh Data Analyst (simulasi sintetis)</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-sample${sampleScoped ? ' disabled aria-disabled="true" title="Dinonaktifkan untuk sesi terbatas outlet (fail-closed)"' : ' title="Contoh sintetis canned — bukan elevasi peran"'}>${App.icon('FlaskConical', 12)} Contoh Data Analyst (simulasi sintetis)</button>
             ${sampleScoped ? h`<div role="note" style="font-size:11.5px;color:var(--warn)">Contoh analis dinonaktifkan untuk sesi terbatas outlet: tidak ada pemetaan terpercaya dari outlet sesi ke site BI, jadi contoh tidak dijalankan. Editor kueri nyata tetap mengikuti peran sesi Anda.</div>` : ''}
             <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-run>Tulis/Jalankan percobaan (simulasi)</button>
             <span style="font-size:11.5px;color:var(--text-300)">Peran sesi: <b>${biIsDataAnalyst() ? 'Data Analyst (simulasi) — editor terbuka' : 'bukan Data Analyst — editor terkunci, percobaan tetap ditolak dan teraudit'}</b></span>
@@ -1184,7 +1104,7 @@
       var all = (F.measures || []).concat((F.calcs || []).filter(function (c) { return (c.status || 'Certified') === 'Certified'; }));
       if (!all.some(function (x) { return x.id === measure; })) measure = all[0] ? all[0].id : '';
       if (!F.dims.some(function (d) { return d.id === rowDim; })) rowDim = ds.siteDim;
-      var rg = ds.range || DEFAULT_RANGE;
+      var rg = ds.range || B.DEFAULT_RANGE;
       var siteDimObj = (B.BI_DIMS || []).find(function (d) { return d.id === ds.siteDim; }) || { label: 'Site' };
       var m = all.find(function (x) { return x.id === measure; }) || null;
       var res = { rows: [], notes: [] };
@@ -1214,10 +1134,7 @@
       var bodyRows = rowVals.map(function (rv) { return [B.dimLabel(rowDim, rv)].concat(colDim ? colVals.map(function (cv) { var c = cell(rv, cv); return c == null ? '' : c; }) : [ (function () { var c = cell(rv); return c == null ? '' : c; })() ]); });
       window.__biExploreCsv = function () {
         var lines = [head].concat(bodyRows).map(function (r) { return r.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(','); });
-        var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
-        var a = document.createElement('a'); var url = URL.createObjectURL(blob);
-        a.href = url; a.download = 'explore.csv'; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        ui.download('explore.csv', lines.join('\n'), 'text/csv');
       };
       var title = (m ? m.label : '') + ' per ' + dimLbl(rowDim) + (colDim ? ' × ' + dimLbl(colDim) : '');
       el.innerHTML = String(ui.esthinkPage({
@@ -1230,8 +1147,8 @@
             <label style="font-size:11px;color:var(--text-300)">Kolom<select aria-label="Dimensi kolom" data-bi-explore-col class="select" style="display:block;margin-top:4px">${colOpts2}</select></label>
             <label style="font-size:11px;color:var(--text-300)">Ukuran<select aria-label="Ukuran" data-bi-explore-measure class="select" style="display:block;margin-top:4px">${measOpts}</select></label>
             <label style="font-size:11px;color:var(--text-300)">${siteDimObj.label}<select aria-label="Filter ${siteDimObj.label}" data-bi-explore-site class="select" style="display:block;margin-top:4px">${siteOpts}</select></label>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-explore-export style="margin-left:auto">${icon('Download', 12)} Ekspor CSV</button>
-            <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Langkah berikutnya: Dashboard">${icon('ArrowRight', 12)} Langkah berikutnya: Dashboard</a>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-explore-export style="margin-left:auto">${App.icon('Download', 12)} Ekspor CSV</button>
+            <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Langkah berikutnya: Dashboard">${App.icon('ArrowRight', 12)} Langkah berikutnya: Dashboard</a>
           </div>
           ${exploreDenied ? ui.inlineNotice({ tone: 'warn', body: 'Anda tidak memiliki akses ke data model ini.' }) : ''}
           ${scopedInfo.scoped ? ui.inlineNotice({ tone: 'warn', body: 'Sesi terbatas outlet: Explore dan ekspor CSV hanya dalam cakupan outlet sesi Anda.' + ((scopedInfo.values && scopedInfo.values.length) ? '' : ' Outlet sesi tidak cocok dengan data model ini, jadi tidak ada baris yang ditampilkan.') }) : ''}${notes.length ? ui.inlineNotice({ tone: 'warn', body: notes.join(' · ') }) : ''}
@@ -1249,9 +1166,9 @@
     function onClick(e) {
       var t = e.target;
       var nextBtn = t.closest && t.closest('[data-bi-next-step]');
-      if (nextBtn) { e.preventDefault(); gotoRoute(nextBtn.getAttribute('data-bi-next-step')); return; }
+      if (nextBtn) { e.preventDefault(); App.navigate(nextBtn.getAttribute('data-bi-next-step')); return; }
       var nodeBtn = t.closest && t.closest('[data-bi-lineage-node]');
-      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); var again = el.querySelector('[data-bi-lineage-node="' + nid.replace(/["\\]/g, '\\$&') + '"]'); if (again) again.focus(); if (focus && nid === 'm:pendapatan') etOk('studio-lineage-highlighted'); return; }
+      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); var again = el.querySelector('[data-bi-lineage-node="' + nid.replace(/["\\]/g, '\\$&') + '"]'); if (again) again.focus(); if (focus && nid === 'm:pendapatan') App.success('studio-lineage-highlighted'); return; }
       if (t.closest && t.closest('[data-bi-lineage-clear]')) { focus = null; render(); return; }
       if (t.closest && t.closest('[data-bi-lineage-reset]')) { lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; render(); return; }
       var eL = t.closest && t.closest('[data-bi-lineage-export]');
@@ -1261,21 +1178,21 @@
         (lineageData ? lineageData.nodes : []).forEach(function (n) { lblOf[n.id] = n.label; });
         var outL = [['dari', 'ke']];
         (lineageData ? lineageData.edges : []).forEach(function (e) { outL.push([lblOf[e[0]] || e[0], lblOf[e[1]] || e[1]]); });
-        downloadText('lineage.csv', csvText(outL)); etOk('studio-lineage-exported'); return;
+        ui.download('lineage.csv', csvText(outL)); App.success('studio-lineage-exported'); return;
       }
-      if (t.closest && t.closest('[data-bi-explore-export]') && window.__biExploreCsv) { window.__biExploreCsv(); if (rowDim === 'region' && measure === 'pendapatan' && outlets.length === 1) etOk('gap-i-s12-exported'); return; }
+      if (t.closest && t.closest('[data-bi-explore-export]') && window.__biExploreCsv) { window.__biExploreCsv(); if (rowDim === 'region' && measure === 'pendapatan' && outlets.length === 1) App.success('gap-i-s12-exported'); return; }
       var sqlRun = t.closest && t.closest('[data-bi-sql-run]');
       if (sqlRun) {
         scopeGuardRender();
         var stS = studio.get();
         var dss = (stS.datasets || [])[0] || {};
-        var rgS = dss.range || DEFAULT_RANGE;
+        var rgS = dss.range || B.DEFAULT_RANGE;
         var qEl = el.querySelector('[data-bi-sql-q]');
         var q = qEl ? qEl.value : '';
         sqlSim = runSqlSim(q, dss, stS, rgS);
         // audit tidak perlu disimpan; runSqlSim sudah mendorong ke sqlAudit
         render();
-        if (sqlSim.kind === 'ok' && sqlSim.sql.toUpperCase().indexOf('TRANSAKSI_POS_HARIAN') >= 0) etOk('gap-i-s13-ok');
+        if (sqlSim.kind === 'ok' && sqlSim.sql.toUpperCase().indexOf('TRANSAKSI_POS_HARIAN') >= 0) App.success('gap-i-s13-ok');
         return;
       }
       var sqlSample = t.closest && t.closest('[data-bi-sql-sample]');
@@ -1283,10 +1200,10 @@
         scopeGuardRender();
         var stS2 = studio.get();
         var dss2 = (stS2.datasets || [])[0] || {};
-        var rgS2 = dss2.range || DEFAULT_RANGE;
+        var rgS2 = dss2.range || B.DEFAULT_RANGE;
         sqlSim = runSqlSample(dss2, stS2, rgS2);
         render();
-        if (sqlSim.kind === 'sample-ok') etOk('gap-i-s13-sample-ok');
+        if (sqlSim.kind === 'sample-ok') App.success('gap-i-s13-sample-ok');
         return;
       }
     }
@@ -1340,20 +1257,17 @@
 
   window.__biStudio = {
     createStudio: createStudio,
-    DEFAULT_RANGE: DEFAULT_RANGE,
-    clone: clone,
     STEPS: STEPS,
     scopeOf: scopeOf,
     can: can,
     guardPage: guardPage,
+    noAccess: noAccess,
+    calcText: calcText,
     STICKY_TD: STICKY_TD,
     STICKY_TH: STICKY_TH,
     ACTION_TH: ACTION_TH,
-    icon: icon,
     iconFor: iconFor,
-    num: num,
     nowText: nowText,
-    etOk: etOk,
     currentEmail: currentEmail,
     isCreator: isCreator,
     blockingUsers: blockingUsers,
@@ -1367,7 +1281,6 @@
     crossTag: crossTag,
     isFlatType: isFlatType,
     OP_SYMBOL: OP_SYMBOL,
-    normalizeOutletKey: normalizeOutletKey,
     sourceDenied: sourceDenied,
     requireSourceEdit: requireSourceEdit,
     restoreFocus: restoreFocus,
@@ -1393,7 +1306,5 @@
     visualCardHtml: visualCardHtml,
     mountStudioPlus: mountStudioPlus,
     BI_COLORS: BI_COLORS,
-    csvText: csvText,
-    downloadText: downloadText
   };
 })();

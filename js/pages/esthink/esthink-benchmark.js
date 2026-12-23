@@ -1,19 +1,13 @@
 // Benchmarking — replaces HEAD:src/screens/esthink/Benchmark.jsx
-// Libs: lib/esthinkData.js, lib/esthinkBaseline.js. Helper: benchmark-scatter.js (quadrant SVG), intelligence-filters.js (mockLoad port).
+// Libs: lib/esthinkData.js, lib/esthinkBaseline.js. Helper: benchmark-scatter.js (quadrant SVG), mock-load.js.
 App.page('esthink-benchmark', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/intelligence-filters.js');
+  await App.load('js/pages/esthink/shared/mock-load.js');
   await App.load('js/pages/esthink/components/benchmark-scatter.js');
-  var shared = window.EsthinkIntel;
   var D, B;
   try { D = await App.lib('lib/esthinkData.js'); B = await App.lib('lib/esthinkBaseline.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
 
-  function median(arr) {
-    var s = arr.slice().sort(function (a, b) { return a - b; }); var n = s.length;
-    if (!n) return 0;
-    return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
-  }
   function idn(n, d) { return Number(n).toLocaleString('id-ID', { maximumFractionDigits: d == null ? 2 : d }); }
   function initials(name) {
     return String(name || '').replace(/[\u2014\u2013-]/g, ' ').split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).join('').slice(0, 3).toUpperCase();
@@ -50,8 +44,8 @@ App.page('esthink-benchmark', async function (el, ctx) {
     return h`<span title="stabil" style="color:var(--text-300)">\u25ac</span>`;
   }
 
-  var st = { domainId: 'retail', cohort: 'all', source: 'Cohort median', mock: shared.mockLoad('ok', 650) };
-  var disposed = false, poll = null;
+  var st = { domainId: 'retail', cohort: 'all', source: 'Cohort median', mock: window.EsthinkMock.mockLoad('ok', 650) };
+  var disposed = false;
 
   function render() {
     if (disposed) return;
@@ -63,7 +57,7 @@ App.page('esthink-benchmark', async function (el, ctx) {
     var excluded = rows.filter(function (r) { return r.excluded; });
     var primVals = included.map(function (r) { return r[Dd.primaryKey]; }).filter(function (v) { return v != null; });
     var trafVals = included.map(function (r) { return r.traffic; }).filter(function (v) { return v != null; });
-    var medPrimary = median(primVals), medTraffic = median(trafVals);
+    var medPrimary = B.median(primVals), medTraffic = B.median(trafVals);
     var baselines = B.loadBaselines ? B.loadBaselines() : [];
     function baselineOf(r) { var b = B.activeBaseline ? B.activeBaseline(r.id, baselines) : null; return b && b.value != null ? b.value : null; }
     var noBaseline = included.filter(function (r) { return baselineOf(r) == null; });
@@ -72,8 +66,8 @@ App.page('esthink-benchmark', async function (el, ctx) {
     var prevVals = included.map(baselineOf).filter(function (v) { return v != null; });
     var REFS = {
       'Cohort median': primVals.length ? medPrimary : null,
-      'Target internal': targetVals.length ? median(targetVals) : null,
-      'Historical': prevVals.length ? median(prevVals) : null
+      'Target internal': targetVals.length ? B.median(targetVals) : null,
+      'Historical': prevVals.length ? B.median(prevVals) : null
     };
     function perOutletRef(s) { return s === 'Target internal' || s === 'Historical'; }
     var activeSource = REFS[st.source] == null ? 'Cohort median' : st.source;
@@ -144,15 +138,11 @@ App.page('esthink-benchmark', async function (el, ctx) {
     }));
   }
 
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
-  }
   function onClick(e) {
     var dom = e.target.closest ? e.target.closest('[data-action="bench-domain"]') : null;
     if (dom) { st.domainId = dom.getAttribute('data-id'); st.cohort = 'all'; st.source = 'Cohort median'; render(); return; }
-    if (e.target.closest && e.target.closest('[data-action="bench-outlets"]')) { if (ctx.navigate) ctx.navigate('esthink-outlets'); return; }
-    if (e.target.closest && e.target.closest('[data-action="bench-retry"]')) { st.mock.reload(); render(); restartPoll(); }
+    if (e.target.closest && e.target.closest('[data-action="bench-outlets"]')) { ctx.navigate('esthink-admin', { _tab: 'outlets' }); return; }
+    if (e.target.closest && e.target.closest('[data-action="bench-retry"]')) { st.mock.reload(); render(); st.mock.watch(render); }
   }
   function onChange(e) {
     var c = e.target.closest ? e.target.closest('[data-bench-cohort]') : null;
@@ -163,11 +153,10 @@ App.page('esthink-benchmark', async function (el, ctx) {
 
   el.addEventListener('click', onClick);
   el.addEventListener('change', onChange);
-  render(); restartPoll();
+  render(); st.mock.watch(render);
   return function () {
     disposed = true;
     st.mock.destroy();
-    if (poll) clearInterval(poll);
     el.removeEventListener('click', onClick);
     el.removeEventListener('change', onChange);
   };

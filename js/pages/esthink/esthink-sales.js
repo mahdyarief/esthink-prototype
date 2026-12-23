@@ -44,8 +44,8 @@ App.page('esthink-sales', async function (el, ctx) {
     return dh;
   }
   var f = E1.createIntelFilter(IF, { interval: true, comparison: 'full', seed: 3 });
-  var mock = E1.mockLoad('ok', 650);
-  var chartDestroy = null, poll = null, disposed = false;
+  var mock = window.EsthinkMock.mockLoad('ok', 650);
+  var chartDestroy = null, disposed = false;
   function render() {
     if (disposed) return;
     var kini = IF.ringkas(f.from, f.to, 3);
@@ -108,7 +108,7 @@ App.page('esthink-sales', async function (el, ctx) {
     }
     el.innerHTML = String(ui.esthinkPage({
       title: 'Sales & Conversion', subtitle: 'Traffic ke transaksi & revenue — metrik metodologi-aware Retail vs F&B',
-      actions: h`<div style="display:flex;background:var(--bg-overlay);border-radius:var(--radius);padding:2px">${[['retail', 'Retail'], ['fnb', 'F&B']].map(function (p) { return h`<button type="button" data-action="intel-domain" data-id="${p[0]}" class="btn-sm" style="background:${st.domain === p[0] ? 'var(--cyan)' : 'transparent'};color:${st.domain === p[0] ? '#fff' : 'var(--text-300)'}">${p[1]}</button>`; })}</div>`,
+      actions: h`<div style="display:flex;background:var(--bg-overlay);border-radius:var(--radius);padding:2px">${['retail', 'fnb'].map(function (id) { return h`<button type="button" data-action="intel-domain" data-id="${id}" class="btn-sm" style="background:${st.domain === id ? 'var(--cyan)' : 'transparent'};color:${st.domain === id ? '#fff' : 'var(--text-300)'}">${D.domainLabel(id)}</button>`; })}</div>`,
       body: h`${E1.intelBar({ f: f, outlets: D.OUTLETS, IF: IF, comparisonOverride: cmpOverride })}<div style="margin-bottom:16px">${banner}</div>${kpis}${ui.sectionCard({ title: 'Overlay Traffic · Transaksi · Revenue', sub: IF.intervalById(f.interval).label.toLowerCase() + ' · ' + f.days + ' hari · ' + seri.length + ' titik · semua series pada outlet & time window yang sama', actions: ui.methodologyTip(D.METHODOLOGY.conversion), style: 'margin-bottom:16px', body: h`${chartBody}<div style="margin-top:12px">${ui.aiNarrative({ cites: 'Traffic +12% · Transaksi +2% · ALT-1036', body: h`Traffic naik ~12% pukul 16:00–18:00 namun transaksi hanya +2% — indikasi <b>traffic–sales gap</b> (respons konversi lemah). Kemungkinan penyebab: antrean checkout & friction pada peak sore.` })}</div>` })}${fnbTable}${finTable}<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${ui.sectionCard({ title: 'Revenue Opportunity — Estimasi', sub: '(Target conversion − aktual) × visitor × ATV', body: h`<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px"><span style="font-size:30px;font-family:var(--font-display);font-weight:700;color:var(--warn)">Rp 18,4jt</span><span style="font-size:12px;color:var(--text-300)">/ minggu (estimasi)</span></div><div style="font-size:12px;color:var(--text-200);line-height:1.6;margin-bottom:12px">Target conversion <b>18%</b> vs aktual <b>15,6%</b> pada 6.842 visitor · ATV Rp 302rb.</div>${ui.inlineNotice({ tone: 'info', body: h`Nilai adalah <b>estimasi berbasis target/baseline</b>, hanya ditampilkan bila target &gt; aktual dan data quality pass — bukan jaminan revenue.` })}` })}${ui.sectionCard({ title: 'Revenue per Zona (Retail)', sub: 'hanya bila zone-transaction link tersedia', pad: false, body: h`<table class="table"><thead><tr><th>Zona</th><th>Revenue (jt)</th><th>Conversion</th></tr></thead><tbody>${(D.ZONE_REVENUE || []).map(function (z) { return h`<tr><td style="font-weight:500;color:var(--text-100);font-size:12.5px">${z.zone}</td><td><div style="display:flex;align-items:center;gap:8px"><div style="width:70px;height:6px;background:var(--bg-overlay);border-radius:3px;overflow:hidden"><div style="width:${z.revenue / 24.1 * 100}%;height:100%;background:#5821B6;border-radius:3px"></div></div><span style="font-family:var(--font-mono);font-size:12px;color:var(--cyan)">${z.revenue}</span></div></td><td style="font-family:var(--font-mono);font-size:12px;color:${z.conv == null ? 'var(--text-300)' : parseFloat(z.conv) > 25 ? 'var(--up)' : 'var(--text-100)'}">${z.conv != null ? String(z.conv) + '%' : 'N/A'}</td></tr>`; })}</tbody></table>` })}</div>${ui.sectionCard({ title: 'Campaign Intelligence — Baseline/Control (FR-F10)', sub: 'uplift sebagai estimasi dengan metodologi, bukan atribusi kausal', actions: App.icon('Megaphone', 14, { style: 'color:#5821B6' }), style: 'margin-top:16px', body: h`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">${[['Kampanye', 'Promo Beauty 8.8', 'text'], ['Uplift conversion (est.)', '+2,1pp', 'up'], ['Metodologi', 'vs control cohort', 'text']].map(function (c) { return h`<div style="background:var(--bg-overlay);border-radius:8px;padding:10px 12px"><div style="font-size:10px;color:var(--text-300);margin-bottom:3px">${c[0]}</div><div style="font-size:14px;font-weight:600;color:${c[2] === 'up' ? 'var(--up)' : 'var(--text-100)'}">${c[1]}</div></div>`; })}</div><div style="margin-top:12px">${ui.inlineNotice({ tone: 'info', body: h`Uplift dihitung terhadap <b>control group</b> dengan minimum sample terlihat. Tanpa control/attribution data, sistem tidak mengklaim atribusi kausal.` })}</div>` })}`
     }));
     if (chartDestroy) { try { chartDestroy(); } catch (e) {} chartDestroy = null; }
@@ -120,13 +120,12 @@ App.page('esthink-sales', async function (el, ctx) {
     void fView; void ready;
     E1.wireIntelBar(el, f, render);
   }
-  function restartPoll() { if (poll) clearInterval(poll); poll = setInterval(function () { if (mock.isReady()) { render(); clearInterval(poll); } }, 100); }
   function onClick(e) {
     var dom = e.target.closest && e.target.closest('[data-action="intel-domain"]');
-    if (dom) { st.domain = dom.getAttribute('data-id'); render(); window.dispatchEvent(new CustomEvent('et:success', { detail: st.domain === 'fnb' ? 'xplat-fnb-domain' : 'xplat-retail-domain' })); return; }
-    if (e.target.closest && e.target.closest('[data-action="intel-retry"]')) { mock.reload(); render(); restartPoll(); }
+    if (dom) { st.domain = dom.getAttribute('data-id'); render(); App.success(st.domain === 'fnb' ? 'xplat-fnb-domain' : 'xplat-retail-domain'); return; }
+    if (e.target.closest && e.target.closest('[data-action="intel-retry"]')) { mock.reload(); render(); mock.watch(render); }
   }
   el.addEventListener('click', onClick);
-  render(); restartPoll();
-  return function () { disposed = true; mock.destroy(); if (poll) clearInterval(poll); if (chartDestroy) try { chartDestroy(); } catch (e) {} el.removeEventListener('click', onClick); };
+  render(); mock.watch(render);
+  return function () { disposed = true; mock.destroy(); if (chartDestroy) try { chartDestroy(); } catch (e) {} el.removeEventListener('click', onClick); };
 });

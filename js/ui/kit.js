@@ -404,6 +404,14 @@
     return h`<span style="color:var(--text-300);font-style:italic">Not Available</span>`;
   };
 
+  // Unduh teks atau byte sebagai berkas. BOM, bila perlu, bagian dari content.
+  ui.download = function (name, content, type) {
+    var url = URL.createObjectURL(new Blob([content], { type: type || 'text/csv;charset=utf-8' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  };
+
   // ---- delegated behaviour (installed once) ----
   if (!window.__va3KitDelegated) {
     window.__va3KitDelegated = true;

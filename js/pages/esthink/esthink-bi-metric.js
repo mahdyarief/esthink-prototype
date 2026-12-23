@@ -13,7 +13,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   var SH = window.__biStudio;
   if (!SH.guardPage(el, 'metric.create', B)) return;
   var canCreate = function () { return !!SH.can('metric.create'); };
-  var icon = SH.icon, currentEmail = SH.currentEmail, isCreator = SH.isCreator;
+  var currentEmail = SH.currentEmail, isCreator = SH.isCreator;
 
   var studio = SH.createStudio(B, function () { render(); });
   var disposed = false;
@@ -39,11 +39,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   var findDef = function (st, id) { return (st.measures || []).concat(st.calcs || []).find(function (x) { return x.id === id; }) || null; };
   var labelOf = function (st, id) { var d = findDef(st, id); return d ? d.label : id; };
   var nowStr = SH.nowText;
-  var esc = function (s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  };
   var logAudit = function (text) { auditLog.unshift({ at: nowStr(), text: text }); };
-  var etOk = SH.etOk;
   var canChangeStatus = function (st, c) {
     if (!c) return false;
     if (isCreator(c)) return true;
@@ -72,11 +68,10 @@ App.page('esthink-bi-metric', async function (el, ctx) {
 
   var UNIT_LABEL = { idr: 'Rupiah', pct: 'Persen', int: 'Angka bulat', dec: 'Desimal/rasio', x: 'Rasio (×)', min: 'Menit', hari: 'Hari' };
   var unitOf = function (st, id) { var d = findDef(st, id); return (d && d.fmt) || 'int'; };
-  var opSym = function (op) { return { '/': '÷', '*': '×', '+': '+', '-': '−' }[op] || op; };
 
   function baseValue(st, id) {
     try {
-      var r = B.runQuery({ measures: [id], from: SH.DEFAULT_RANGE.from, to: SH.DEFAULT_RANGE.to, measureDefs: st.measures, calcDefs: st.calcs });
+      var r = B.runQuery({ measures: [id], from: B.DEFAULT_RANGE.from, to: B.DEFAULT_RANGE.to, measureDefs: st.measures, calcDefs: st.calcs });
       return r.rows[0] ? r.rows[0][id] : null;
     } catch (e) { return null; }
   }
@@ -90,7 +85,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
         ' Status awal Draft; Reviewed setelah catatan metode; Certified hanya dari Reviewed.' +
         ' Hanya Certified yang dapat dipakai untuk rule/alert, report resmi, dan Business Health.';
     }
-    var sym = opSym(def.op);
+    var sym = SH.OP_SYMBOL[def.op] || def.op;
     var scaleTxt = (+def.scale !== 1 && def.scale !== '' && def.scale != null) ? ' × ' + def.scale : '';
     var denomTxt = def.op === '/' ? ' Pembagi nol atau kosong menghasilkan N/A.' : '';
     return 'Metode: ' + labelOf(st, def.a) + ' ' + sym + ' ' + labelOf(st, def.b) + scaleTxt +
@@ -186,28 +181,30 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     rendering = true;
     try { renderBody(); } finally { rendering = false; }
   }
+  // Hasil validasi dan tombol Simpan: dipakai saat menggambar halaman dan saat pengguna mengetik.
+  function formStatus(st) {
+    var v = validateDef(draft, st);
+    var problems = v.problems.slice();
+    var preview = null;
+    try {
+      var r = B.runQuery({ measures: ['__preview'], from: B.DEFAULT_RANGE.from, to: B.DEFAULT_RANGE.to, measureDefs: st.measures, calcDefs: st.calcs.concat([Object.assign({ id: '__preview' }, draft)]) });
+      preview = r.rows[0] ? r.rows[0]['__preview'] : undefined;
+    } catch (e) { preview = undefined; }
+    if (preview == null && v.denomOk) problems.push('Hasil tidak bisa dihitung (dimensi tidak cocok)');
+    return h`<span style="font-size:12px;color:var(--text-300)">Hasil validasi (1–25 Nov, ${scopeText()}):</span>
+      <span style="font-family:var(--font-mono);font-size:13px;font-weight:700">${preview == null ? 'N/A' : B.fmtValue(preview, draft.fmt)}</span>
+      ${draft.op === '/' ? h`<span data-bi-metric-denom-preview data-valid="${v.denomOk ? 'true' : 'false'}" style="font-size:11.5px;color:${v.denomOk ? 'var(--up)' : 'var(--down)'}">Pembagi (${labelOf(st, draft.b)}): ${v.bVal == null ? 'N/A' : B.fmtValue(v.bVal, unitOf(st, draft.b))}</span>` : ''}
+      ${problems.length ? h`<span style="font-size:11.5px;color:var(--warn)">${App.icon('AlertTriangle', 12)} ${problems.join(' · ')}</span>` : ''}
+      <button type="button" class="btn-sm" data-bi-metric-save data-bi-save-btn style="margin-left:auto"${problems.length ? h` disabled` : ''}>${App.icon('Plus', 12)} Simpan sebagai Draft</button>`;
+  }
   // Update kecil tanpa mengganti seluruh DOM: dipakai saat pengguna mengetik.
   // Hanya teks validasi, tombol Simpan, dan tombol transisi yang diubah.
   // Input aktif tidak disentuh sama sekali — fokus dan kursor aman.
   function syncValidation() {
     if (disposed) return;
     var st = studio.get();
-    var v = validateDef(draft, st);
-    var problems = v.problems.slice();
-    var preview = null;
-    try {
-      var r = B.runQuery({ measures: ['__preview'], from: SH.DEFAULT_RANGE.from, to: SH.DEFAULT_RANGE.to, measureDefs: st.measures, calcDefs: st.calcs.concat([Object.assign({ id: '__preview' }, draft)]) });
-      preview = r.rows[0] ? r.rows[0]['__preview'] : undefined;
-    } catch (e) { preview = undefined; }
-    if (preview == null && v.denomOk) problems.push('Hasil tidak bisa dihitung (dimensi tidak cocok)');
     var statusBox = el.querySelector('[data-bi-metric-form-status]');
-    if (statusBox) {
-      statusBox.innerHTML = '<span style="font-size:12px;color:var(--text-300)">Hasil validasi (1–25 Nov, ' + esc(scopeText()) + '):</span>' +
-        '<span style="font-family:var(--font-mono);font-size:13px;font-weight:700">' + esc(preview == null ? 'N/A' : B.fmtValue(preview, draft.fmt)) + '</span>' +
-        (draft.op === '/' ? '<span data-bi-metric-denom-preview data-valid="' + (v.denomOk ? 'true' : 'false') + '" style="font-size:11.5px;color:' + (v.denomOk ? 'var(--up)' : 'var(--down)') + '">Pembagi (' + esc(labelOf(st, draft.b)) + '): ' + esc(v.bVal == null ? 'N/A' : B.fmtValue(v.bVal, unitOf(st, draft.b))) + '</span>' : '') +
-        (problems.length ? '<span style="font-size:11.5px;color:var(--warn)">' + esc(problems.join(' \u00b7 ')) + '</span>' : '') +
-        '<button type="button" class="btn-sm" data-bi-metric-save data-bi-save-btn style="margin-left:auto"' + (problems.length ? ' disabled' : '') + '>Simpan sebagai Draft</button>';
-    }
+    if (statusBox) statusBox.innerHTML = String(formStatus(st));
     var noteBox = el.querySelector('[data-bi-metric-method-note]');
     if (noteBox) noteBox.textContent = autoNote(draft, st);
   }
@@ -225,16 +222,6 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   function renderBody() {
     var st = studio.get();
     var L = function (id) { return labelOf(st, id); };
-    var preview = null;
-    try {
-      var r = B.runQuery({ measures: ['__preview'], from: SH.DEFAULT_RANGE.from, to: SH.DEFAULT_RANGE.to, measureDefs: st.measures, calcDefs: st.calcs.concat([Object.assign({ id: '__preview' }, draft)]) });
-      preview = r.rows[0] ? r.rows[0]['__preview'] : undefined;
-    } catch (e) { preview = undefined; }
-    var v = validateDef(draft, st);
-    var problems = v.problems.slice();
-    if (preview == null && v.denomOk) problems.push('Hasil tidak bisa dihitung (dimensi tidak cocok)');
-    var previewTxt = preview == null ? 'N/A' : B.fmtValue(preview, draft.fmt);
-
     var selOpts = function (cur) { return (st.measures || []).concat(st.calcs || []).map(function (m) { return h`<option value="${m.id}"${cur === m.id ? h` selected` : ''}>${m.label}</option>`; }); };
     var opOpts = ['/', '*', '+', '-'].map(function (op) { return h`<option value="${op}"${draft.op === op ? h` selected` : ''}>${op}</option>`; });
     var fmtOpts = [['idr', 'Rupiah'], ['pct', 'Persen'], ['int', 'Angka'], ['dec', 'Desimal']].map(function (pair) { return h`<option value="${pair[0]}"${draft.fmt === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
@@ -250,13 +237,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
         ${ui.field({ label: 'Format', span: 1, id: 'bi-metric-fmt', control: h`<select id="bi-metric-fmt" aria-label="Format metrik baru" data-bi-metric-field="fmt" class="select">${fmtOpts}</select>` })}
       </div>
       <div style="font-size:12px;margin-bottom:10px"><div style="font-weight:600;margin-bottom:4px">Catatan metode (dibangkitkan otomatis, contoh simulasi)</div><div data-bi-metric-method-note style="background:var(--bg-overlay);border-radius:6px;padding:8px 10px;color:var(--text-200);white-space:pre-wrap">${autoNote(draft, st)}</div></div>
-      <div data-bi-metric-form-status style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" role="status" aria-live="polite">
-        <span style="font-size:12px;color:var(--text-300)">Hasil validasi (1–25 Nov, ${scopeText()}):</span>
-        <span style="font-family:var(--font-mono);font-size:13px;font-weight:700">${previewTxt}</span>
-        ${draft.op === '/' ? h`<span data-bi-metric-denom-preview data-valid="${v.denomOk ? 'true' : 'false'}" style="font-size:11.5px;color:${v.denomOk ? 'var(--up)' : 'var(--down)'}">Pembagi (${L(draft.b)}): ${v.bVal == null ? 'N/A' : B.fmtValue(v.bVal, unitOf(st, draft.b))}</span>` : ''}
-        ${problems.length ? h`<span style="font-size:11.5px;color:var(--warn)">${icon('AlertTriangle', 12)} ${problems.join(' · ')}</span>` : ''}
-        <button type="button" class="btn-sm" data-bi-metric-save data-bi-save-btn style="margin-left:auto"${problems.length ? h` disabled` : ''}>${icon('Plus', 12)} Simpan sebagai Draft</button>
-      </div>`
+      <div data-bi-metric-form-status style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" role="status" aria-live="polite">${formStatus(st)}</div>`
     });
 
     var scope = SH.scopeOf();
@@ -291,8 +272,8 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       var gateOk = vc.denomOk && noteOk && vc.problems.length === 0;
       var changeOk = canChangeStatus(st, c);
       var cc = B.canCertify(st, c);
-      var badge = cert ? h`<span class="badge badge-up" data-bi-metric-status="${c.id}" data-status="Certified">${icon('BadgeCheck', 11)} Certified v${versionOf(c)}</span>`
-        : reviewed ? h`<span class="badge badge-info" data-bi-metric-status="${c.id}" data-status="Reviewed">${icon('ClipboardCheck', 11)} Reviewed v${versionOf(c)}</span>`
+      var badge = cert ? h`<span class="badge badge-up" data-bi-metric-status="${c.id}" data-status="Certified">${App.icon('BadgeCheck', 11)} Certified v${versionOf(c)}</span>`
+        : reviewed ? h`<span class="badge badge-info" data-bi-metric-status="${c.id}" data-status="Reviewed">${App.icon('ClipboardCheck', 11)} Reviewed v${versionOf(c)}</span>`
         : h`<span class="badge badge-warn" data-bi-metric-status="${c.id}" data-status="Draft">Draft v${versionOf(c)}</span>`;
       var eligibility = cert
         ? 'Dapat dipakai di rule/alert, report resmi, dan Business Health.'
@@ -301,11 +282,11 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       var actions = '';
       if (status === 'Draft') {
         actions = changeOk
-          ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-metric-review="${c.id}"${gateOk ? '' : h` disabled title="Butuh catatan metode dan validasi pembagi lolos"`}>${icon('ClipboardCheck', 12)} Tandai Reviewed</button>`
+          ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-metric-review="${c.id}"${gateOk ? '' : h` disabled title="Butuh catatan metode dan validasi pembagi lolos"`}>${App.icon('ClipboardCheck', 12)} Tandai Reviewed</button>`
           : h`<span data-bi-metric-owner-note style="font-size:11px;color:var(--text-300)">Hanya pemilik atau peninjau yang dapat menandai Reviewed.</span>`;
       } else if (reviewed) {
         var certAction = cc.ok
-          ? h`<button type="button" class="btn-sm" data-bi-metric-certify="${c.id}"${gateOk ? '' : h` disabled title="Butuh catatan metode dan validasi pembagi lolos"`}>${icon('BadgeCheck', 12)} Sertifikasi</button>`
+          ? h`<button type="button" class="btn-sm" data-bi-metric-certify="${c.id}"${gateOk ? '' : h` disabled title="Butuh catatan metode dan validasi pembagi lolos"`}>${App.icon('BadgeCheck', 12)} Sertifikasi</button>`
           : h`<span data-bi-metric-owner-note style="font-size:11px;color:var(--text-300)">${cc.reason || 'Sertifikasi hanya oleh Organization Admin atau Metric Owner yang bukan pembuat metrik.'}</span>`;
         actions = changeOk
           ? [certAction, h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-todraft="${c.id}">Kembalikan ke Draft</button>`]
@@ -315,7 +296,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
           ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-todraft="${c.id}">Ubah ke Draft</button>`
           : '';
       }
-      if (!isMeasureCard && isCreator(c) && canCreate()) actions = [actions, h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-del="${c.id}" aria-label="Hapus ${c.label}" style="color:var(--down)">${icon('Trash2', 12)}</button>`];
+      if (!isMeasureCard && isCreator(c) && canCreate()) actions = [actions, h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-del="${c.id}" aria-label="Hapus ${c.label}" style="color:var(--down)">${App.icon('Trash2', 12)}</button>`];
       var hist = historyOf(c).slice().reverse().slice(0, 3).map(function (e) { return h`<div>· ${e.at} — ${e.from} → ${e.to} oleh ${e.by}${e.note ? ' · ' + e.note : ''}</div>`; });
       var noteArea = cert
         ? (c.methodNote ? h`<div data-bi-metric-method="${c.id}" style="font-size:11px;color:var(--text-200);white-space:pre-wrap;margin-bottom:8px">${c.methodNote}</div>` : '')
@@ -323,7 +304,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       var denomLine = (!isMeasureCard && c.op === '/')
         ? h`<div data-bi-metric-denom="${c.id}" data-valid="${vc.denomOk ? 'true' : 'false'}" style="font-size:10.5px;margin-bottom:8px;color:${vc.denomOk ? 'var(--text-300)' : 'var(--down)'}">Validasi pembagi: ${L(c.b)} = ${vc.bVal == null ? 'N/A' : B.fmtValue(vc.bVal, unitOf(st, c.b))} — ${vc.denomOk ? 'lolos' : 'gagal, hasil N/A; tidak dapat Reviewed/Certified'}.</div>`
         : '';
-      var probLine = (!isMeasureCard && vc.problems.length) ? h`<div style="font-size:10.5px;color:var(--warn);margin-bottom:8px">${icon('AlertTriangle', 11)} ${vc.problems.join(' · ')}</div>` : '';
+      var probLine = (!isMeasureCard && vc.problems.length) ? h`<div style="font-size:10.5px;color:var(--warn);margin-bottom:8px">${App.icon('AlertTriangle', 11)} ${vc.problems.join(' · ')}</div>` : '';
       var modelNote = '';
       if (!isMeasureCard) {
         if (missingOperands(st, c)) {
@@ -343,13 +324,13 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       sub: (shownMetrics.length !== allMetrics.length ? shownMetrics.length + ' dari ' : '') + allMetrics.length + ' metrik · ' + (counts.Certified || 0) + ' Certified · ' + (counts.Reviewed || 0) + ' Reviewed · ' + (counts.Draft || 0) + ' Draft',
       style: 'margin-top:14px',
       body: h`<div class="bi-metric-toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        ${icon('Search', 14)}
+        ${App.icon('Search', 14)}
         <input type="search" class="input" data-bi-metric-search aria-label="Cari metrik" placeholder="Cari nama atau rumus metrik" value="${searchQ}" style="flex:1 1 200px;min-width:0;max-width:340px">
         <select class="select" data-bi-metric-statusfilter aria-label="Filter status metrik" style="width:auto;min-width:150px">${statusOptions}</select>
         ${(searchQ || statusFilter !== 'all') ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-clear-filter>Reset</button>` : ''}
         <span role="status" aria-live="polite" data-bi-metric-count style="font-size:11.5px;color:var(--text-300)">${shownMetrics.length} dari ${allMetrics.length} metrik</span>
       </div>
-      ${listMsg ? h`<div role="alert" data-bi-metric-msg style="margin-bottom:10px;font-size:12px;color:var(--down);display:flex;align-items:flex-start;gap:6px">${icon('AlertTriangle', 12)} <span>${listMsg}</span></div>` : ''}
+      ${listMsg ? h`<div role="alert" data-bi-metric-msg style="margin-bottom:10px;font-size:12px;color:var(--down);display:flex;align-items:flex-start;gap:6px">${App.icon('AlertTriangle', 12)} <span>${listMsg}</span></div>` : ''}
       ${shownMetrics.length
         ? h`<div class="bi-metric-card-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">${cards}</div>`
         : h`<div role="status" data-bi-metric-empty style="font-size:12px;color:var(--text-300);padding:8px 0">Tidak ada metrik yang cocok dengan pencarian atau filter.</div>`}`
@@ -359,7 +340,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       title: 'Paritas Edge (FR-S14 · simulasi)',
       sub: 'Metric builder berjalan di Edge Box tanpa internet — 0 byte egress pada langkah ini (simulasi).',
       style: 'margin-top:14px',
-      body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-edge-metric>${icon('WifiOff', 12)} Jalankan di Edge Box (simulasi)</button><span role="status" aria-live="polite" data-gapb-edge-out style="font-size:12px">${edgeMsg}</span></div>`
+      body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-edge-metric>${App.icon('WifiOff', 12)} Jalankan di Edge Box (simulasi)</button><span role="status" aria-live="polite" data-gapb-edge-out style="font-size:12px">${edgeMsg}</span></div>`
     });
     var auditCard = ui.sectionCard({
       title: 'Jejak aktivitas sesi ini',
@@ -379,7 +360,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       domain: 'Analytics Studio',
       subtitle: 'Buat metrik turunan, validasi pembagi dan satuannya, lengkapi catatan metode, lalu Reviewed sebelum Certified',
       actions: SH.can('dashboard.create')
-        ? h`<a href="#/esthink-bi-builder" class="btn-sm" data-bi-next-step="esthink-bi-builder" aria-label="Langkah berikutnya: Report Builder">${icon('ArrowRight', 12)} Langkah berikutnya: Report Builder</a>`
+        ? h`<a href="#/esthink-bi-builder" class="btn-sm" data-bi-next-step="esthink-bi-builder" aria-label="Langkah berikutnya: Report Builder">${App.icon('ArrowRight', 12)} Langkah berikutnya: Report Builder</a>`
         : '',
       body: h`<div><style>@media (max-width:600px){.bi-metric-form-grid{grid-template-columns:1fr!important}.bi-metric-form-grid .field{min-width:0}.bi-metric-form-grid .input,.bi-metric-form-grid .select{width:100%;min-width:0;max-width:100%}.bi-metric-toolbar .input,.bi-metric-toolbar .select{width:100%!important;max-width:100%!important;flex:1 1 100%}.bi-metric-card-grid{grid-template-columns:1fr!important}[data-bi-metric-method-note]{overflow-wrap:anywhere}</style>${SH.stepBar(3)}${ui.inlineNotice({ tone: 'info', body: h`Metrik baru berstatus <b>Draft</b>. Alur: Draft → <b>Reviewed</b> (butuh catatan metode + validasi pembagi lolos) → <b>Certified</b>. Sertifikasi hanya oleh <b>Organization Admin</b> atau <b>Metric Owner</b> yang bukan pembuat metrik. Hanya <b>Certified</b> yang dapat dipakai untuk rule/alert, report resmi, dan Business Health.${(!scope || scope.all === false) ? h` Akun ini dibatasi pada ${((scope && (scope.names && scope.names.length ? scope.names : scope.outlets)) || []).join(', ') || 'tidak ada outlet'}.` : ''}` })}<div style="height:14px"></div>${formCard}${listCard}${edgeCard}${auditCard}</div>`
     }));
@@ -400,8 +381,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
       var stepId = stepBtn.getAttribute('data-bi-step');
-      if (ctx.navigate) ctx.navigate(stepId);
-      else App.navigate(stepId);
+      App.navigate(stepId);
       return;
     }
     if (t.closest && t.closest('[data-bi-metric-clear-filter]')) {
@@ -410,7 +390,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (t.closest && t.closest('[data-gapb-edge-metric]')) {
       edgeMsg = 'Metric builder di Edge Box: validasi selesai (simulasi), 0 byte egress. Definisi metrik tidak dikirim ke mana pun.';
       logAudit('Menjalankan metric builder di Edge Box (simulasi, 0 byte egress)');
-      render(); etOk('gap-b-edge-metric'); return;
+      render(); App.success('gap-b-edge-metric'); return;
     }
     if (t.closest && t.closest('[data-bi-metric-save]')) {
       if (!canCreate()) { ui.toast('error', 'Akun ini tidak berhak membuat metrik.'); return; }
@@ -434,7 +414,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       draft = Object.assign({}, draft, { label: '' });
       logAudit('Membuat metrik "' + rec.label + '" (Draft v1)');
       render();
-      etOk('studio-metric-draft-saved');
+      App.success('studio-metric-draft-saved');
       ui.toast('success', 'Metrik "' + rec.label + '" tersimpan sebagai Draft');
       return;
     }
@@ -456,7 +436,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       noteTouched[rid] = false;
       logAudit('Menandai Reviewed metrik "' + cur.label + '" (v' + (versionOf(cur) + 1) + ')');
       render();
-      etOk('studio-metric-reviewed');
+      App.success('studio-metric-reviewed');
       ui.toast('success', 'Metrik "' + cur.label + '" berstatus Reviewed — belum dapat dipakai resmi sebelum Certified');
       return;
     }
@@ -486,7 +466,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       noteTouched[cid] = false;
       logAudit('Mensertifikasi metrik "' + cur2.label + '" (Certified v' + (versionOf(cur2) + 1) + ')');
       render();
-      etOk('studio-metric-certified');
+      App.success('studio-metric-certified');
       ui.toast('success', 'Metrik "' + cur2.label + '" disertifikasi dan dapat dipakai resmi');
       return;
     }

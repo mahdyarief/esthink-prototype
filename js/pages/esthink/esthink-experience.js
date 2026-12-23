@@ -21,14 +21,14 @@
   var SENT_BADGE = { negative: 'badge-critical', positive: 'badge-up', neutral: 'badge-unknown' };
   var SENT_COLOR = { negative: 'var(--down)', positive: 'var(--up)', neutral: 'var(--text-300)' };
 
-  function today() { return new Date().toISOString().slice(0, 10); }
+  var todayUTC; // lib/format.js, diisi saat halaman dibuka
   function periodOf(s) {
     var m = s.activeFrom == null && s.active ? String(s.active).match(/\d{4}-\d{2}-\d{2}/) : null;
     return { from: s.activeFrom != null ? s.activeFrom : (m ? m[0] : ''), to: s.activeTo != null ? s.activeTo : '' };
   }
   function overlaps(a, b) {
-    var af = a.from || today(), at = a.to || '9999-12-31';
-    var bf = b.from || today(), bt = b.to || '9999-12-31';
+    var af = a.from || todayUTC(), at = a.to || '9999-12-31';
+    var bf = b.from || todayUTC(), bt = b.to || '9999-12-31';
     return af <= bt && bf <= at;
   }
   function fmtDate(d) {
@@ -47,7 +47,6 @@
     for (i = 0; i < 64; i++) { hash = (hash * 1103515245 + 12345) >>> 0; out.push(((hash >> 17) & 1) === 0); }
     return out;
   }
-  function cloneSurveys(list) { return JSON.parse(JSON.stringify(list || [])); }
   function ratingColor(r) { return r <= 2 ? 'var(--down)' : r === 3 ? 'var(--warn)' : 'var(--up)'; }
   function starIcons(n, size) {
     var arr = [];
@@ -58,9 +57,9 @@
   }
 
   App.page('esthink-experience', async function (el, ctx) {
-    await App.load('js/pages/esthink/components/experience-charts.js');
+    await App.load(['js/pages/esthink/components/experience-charts.js', 'js/pages/esthink/shared/intelligence-filters.js']);
     var D;
-    try { D = await App.lib('lib/esthinkData.js'); }
+    try { D = await App.lib('lib/esthinkData.js'); todayUTC = (await App.lib('lib/format.js')).todayUTC; }
     catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
 
     var OUTLETS = D.OUTLETS || [], CSAT_SURVEYS = D.CSAT_SURVEYS || [];
@@ -72,7 +71,7 @@
       tab: (wantTab === 'survey' || wantTab === 'dashboard') ? wantTab : 'dashboard',
       outlet: 'all',
       mock: 'loading',
-      surveys: cloneSurveys(CSAT_SURVEYS),
+      surveys: App.clone(CSAT_SURVEYS),
       selectedId: null
     };
     if (back) {
@@ -131,7 +130,7 @@
       ${!error && noData ? ui.sectionCard({ body: ui.emptyState({ icon: 'MessageSquare', title: 'Belum ada respons CSAT untuk outlet ini', hint: scope + ' belum memiliki survey aktif atau belum menerima respons pada periode ini. Aktifkan survey untuk mulai mengumpulkan sinyal pengalaman.', action: h`<div style="display:flex;gap:8px;justify-content:center"><button type="button" class="btn-sm-outline" data-action="experience-all-outlets">Lihat semua outlet</button><button type="button" class="btn-sm" data-action="experience-goto-survey">Kelola Survey</button></div>` }) }) : ''}
       ${!error && !noData ? h`
         <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:16px">
-          ${ui.sectionCard({ title: 'Tren CSAT & Volume Respons — 7 Hari', sub: 'garis: rata-rata CSAT (skala 1–5) · batang: jumlah respons', actions: ui.methodologyTip(D.METHODOLOGY.csat), body: h`${loading ? h`<div style="height:210px"></div>` : ''}${ready ? h`<div data-e3-chart1 style="min-height:210px"></div>` : ''}<div style="display:flex;gap:16px;justify-content:center;margin-top:6px">${[['CSAT (1–5)', '#5821B6'], ['Respons', '#A78BFA']].map(function (p) { return h`<div style="display:flex;align-items:center;gap:5px;font-size:10.5px"><div style="width:10px;height:10px;background:${p[1]};border-radius:2px"></div><span style="color:var(--text-300)">${p[0]}</span></div>`; })}</div>` })}
+          ${ui.sectionCard({ title: 'Tren CSAT & Volume Respons — 7 Hari', sub: 'garis: rata-rata CSAT (skala 1–5) · batang: jumlah respons', actions: ui.methodologyTip(D.METHODOLOGY.csat), body: h`${loading ? h`<div style="height:210px"></div>` : ''}${ready ? h`<div data-e3-chart1 style="min-height:210px"></div>` : ''}${window.EsthinkIntel.legend([['CSAT (1–5)', '#5821B6'], ['Respons', '#A78BFA']])}` })}
           ${ui.sectionCard({ title: 'Distribusi Rating', sub: 'jumlah respons per skor (1–5)', body: h`<div style="display:flex;flex-direction:column;gap:10px;margin-top:4px">${RATING_DIST.slice().reverse().map(function (r) { return h`<div style="display:flex;align-items:center;gap:10px"><div style="width:44px;flex-shrink:0;display:flex;align-items:center;gap:3px"><span style="font-size:12px;font-family:var(--font-mono);color:var(--text-200);font-weight:600">${r.rating}</span>${App.icon('Star', 11, { style: 'color:' + ratingColor(r.rating) })}</div><div style="flex:1;height:14px;background:var(--bg-overlay);border-radius:4px;overflow:hidden"><div style="width:${Math.round(r.count / maxDist * 100)}%;height:100%;background:${ratingColor(r.rating)};border-radius:4px;transition:width .4s"></div></div><span style="width:34px;text-align:right;font-size:11.5px;font-family:var(--font-mono);color:var(--text-100)">${r.count}</span></div>`; })}</div><div style="margin-top:12px;font-size:10.5px;color:var(--text-300)">Total ${RATING_DIST.reduce(function (s, r) { return s + r.count; }, 0).toLocaleString('id-ID')} respons · skor ≤ 3 ditindaklanjuti sebagai sinyal pengalaman.</div>` })}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
@@ -147,7 +146,7 @@
       return ui.esthinkPage({
         title: 'Experience', subtitle: 'CSAT, sampel, distribusi, dan korelasi dengan kondisi operasional',
         domain: 'Retail & F&B',
-        tabs: [{ id: 'dashboard', label: 'CSAT Dashboard' }, { id: 'survey', label: 'Survey Builder' }], activeTab: 'dashboard',
+        tabs: ctx.route.tabs, activeTab: 'dashboard',
         actions: h`${ui.outletFilter({ outlets: OUTLETS, value: outlet })}<button type="button" class="btn-sm-outline" data-action="experience-goto-survey">Kelola Survey ${App.icon('ArrowRight', 12)}</button>`,
         body: body
       });
@@ -239,7 +238,7 @@
       return ui.esthinkPage({
         title: 'CSAT — Survey Builder', subtitle: 'Susun survei, pilih sumber native/eksternal, dan buat QR/kiosk URL',
         domain: 'Retail & F&B',
-        tabs: [{ id: 'dashboard', label: 'CSAT Dashboard' }, { id: 'survey', label: 'Survey Builder' }], activeTab: 'survey',
+        tabs: ctx.route.tabs, activeTab: 'survey',
         actions: h`<button type="button" class="btn-sm" data-action="experience-create">${App.icon('Plus', 13)} Buat Survey</button>`,
         body: h`<div class="g12">${ui.sectionCard({ title: 'Daftar Survey', sub: st.surveys.length + ' survey', pad: false, body: listBody })}<div>${detail}</div></div>`
       });

@@ -452,48 +452,42 @@ const SERVICE_POINTS = exports.SERVICE_POINTS = [{
   zoneId: 'Z-06',
   name: 'Checkout 1',
   category: 'cashier',
-  target: '≤ 3 min',
-  slaSec: 180
+  target: '≤ 3 min'
 }, {
   id: 'SP-02',
   outletId: 'OUT-01',
   zoneId: 'Z-06',
   name: 'Checkout 2',
   category: 'cashier',
-  target: '≤ 3 min',
-  slaSec: 180
+  target: '≤ 3 min'
 }, {
   id: 'SP-03',
   outletId: 'OUT-01',
   zoneId: 'Z-05',
   name: 'Fitting Room',
   category: 'fitting',
-  target: '≤ 5 min',
-  slaSec: 300
+  target: '≤ 5 min'
 }, {
   id: 'SP-04',
   outletId: 'OUT-01',
   zoneId: 'Z-04',
   name: 'Beauty CS',
   category: 'customer_service',
-  target: '≤ 4 min',
-  slaSec: 240
+  target: '≤ 4 min'
 }, {
   id: 'SP-41',
   outletId: 'OUT-04',
   zoneId: 'Z-42',
   name: 'Order Counter',
   category: 'ordering',
-  target: '≤ 4 min',
-  slaSec: 240
+  target: '≤ 4 min'
 }, {
   id: 'SP-42',
   outletId: 'OUT-04',
   zoneId: 'Z-43',
   name: 'Barista Pickup',
   category: 'pickup',
-  target: '≤ 6 min',
-  slaSec: 360
+  target: '≤ 6 min'
 }];
 const servicePointsForOutlet = id => SERVICE_POINTS.filter(s => s.outletId === id);
 

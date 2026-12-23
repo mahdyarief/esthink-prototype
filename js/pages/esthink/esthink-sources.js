@@ -11,7 +11,6 @@ App.page('esthink-sources', async function (el, ctx) {
   await App.load('js/pages/esthink/components/source-wizard.js');
   await App.load('js/pages/esthink/components/target-connections.js');
   var WIZ = window.__sourceWizard, TC = window.__targetConnections;
-  var icon = SH.icon;
 
   var disposed = false;
   var studio = SH.createStudio(B, function () { render(); });
@@ -123,18 +122,18 @@ App.page('esthink-sources', async function (el, ctx) {
       var Icon = WIZ.ICON[s.connector] || 'Database';
       var meta = simMeta(s);
       return h`<tr>
-        <td><div style="display:flex;gap:8px;align-items:center">${icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
+        <td><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
         <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
         <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
         <td style="font-family:var(--font-mono);font-size:12px">${s.lastSync}</td>
         <td data-source-status="${meta.key}">${SH.pill(meta.label, meta.tone)}</td>
         <td>${s.owner}</td>
-        <td style="${SH.STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
+        <td style="${SH.STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
       </tr>`;
     });
     var body = h`${SH.stepBar(1)}
       ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px',
-        actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-source-add>${icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>`,
+        actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-source-add>${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>`,
         body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div>` })}
       ${TC.html(W, B)}
       ${WIZ.catalogHtml(B, editOk)}`;
@@ -149,7 +148,7 @@ App.page('esthink-sources', async function (el, ctx) {
     var t = e.target;
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) { ctx.navigate(stepBtn.getAttribute('data-bi-step')); return; }
-    if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); }, navigate: ctx.navigate })) return;
+    if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); } })) return;
     var add = t.closest && t.closest('[data-source-add]');
     if (add) { if (SH.requireSourceEdit()) openWizard(null, 1); return; }
     var conn = t.closest && t.closest('[data-admin-action="analytics-connect"]');

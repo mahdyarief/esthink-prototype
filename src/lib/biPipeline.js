@@ -8,13 +8,12 @@ esp.define("lib/biPipeline.js", function (require, module, exports) {
 const B = require("./biStudio.js");
 const W = require("./biWarehouse.js");
 const D = require("./biBranchData.js");
+const { num } = require("./format.js");
 
-const clone = x => JSON.parse(JSON.stringify(x));
-const num = n => Number(n).toLocaleString('id-ID');
+const clone = B.clonePlain;
 const blank = v => v == null || String(v).trim() === '';
 const NO_ACCESS = 'Peran akun ini tidak memiliki akses untuk tindakan ini.';
 const ON_DATA = 'Saat data baru masuk';
-const DEFAULT_RANGE = { from: '2026-11-01', to: '2026-11-25' };
 const MAX_NODES = 30, MAX_COMBINE = 5, MAX_CHAIN = 3, MAX_PAIRS = 500, MAX_REJECTS = 200, MAX_SAMPLE = 500;
 const account = () => (B.currentAccountInfo() || {}).email || '';
 const accountName = () => { try { return window.App.state.auth.name || account(); } catch (e) { return account(); } };
@@ -45,7 +44,7 @@ function parseNumericText(v) {
 function isDateValue(v) { var s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(s); }
 function rangeOf(rows, dateCol) {
   var dates = dateCol ? rows.map(function (r) { return String(r[dateCol.name] || '').slice(0, 10); }).filter(function (v) { return v !== ''; }).sort() : [];
-  return dates.length ? { from: dates[0], to: dates[dates.length - 1] } : Object.assign({}, DEFAULT_RANGE);
+  return dates.length ? { from: dates[0], to: dates[dates.length - 1] } : Object.assign({}, B.DEFAULT_RANGE);
 }
 function buildModelTableFromRows(colNames, rawMatrix) {
   var cols = colNames.map(function (n) { return { name: String(n), label: String(n), type: 'text' }; });

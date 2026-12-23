@@ -7,46 +7,26 @@
 App.page('esthink-x-bld-energy', async function (el, ctx) {
   var h = App.h, ui = App.ui;
   await App.load('js/pages/esthink/shared/expansion-ui.js');
-  var shared = window.ExpansionShared, X, XL = null;
-  try { X = await App.lib('lib/esthinkExpansion.js'); XL = await App.lib('lib/xlsx.js'); }
+  await App.load('js/pages/esthink/shared/local-config.js');
+  await App.load('js/pages/esthink/components/building-zone-form.js');
+  var shared = window.ExpansionShared, zoneForm = window.BuildingZoneForm, X, XL, csvText;
+  try { X = await App.lib('lib/esthinkExpansion.js'); XL = await App.lib('lib/xlsx.js'); csvText = (await App.lib('lib/csv.js')).csvText; }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false, charts = [];
 
-  var SOURCES = [
-    { name: 'Meter PLN utama', share: 0.78 },
-    { name: 'Sub-meter zona', share: 0.17 },
-    { name: 'Genset (cadangan)', share: 0.05 }
-  ];
   // Laporan bulanan simulasi per sumber: kWh 6 bulan terakhir (FR-O16).
   var MONTHS = ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   var SRC_MONTH = { 0: [421000, 408500, 399200, 415800, 402300, 410650], 1: [90200, 88400, 87100, 91300, 89600, 90550], 2: [10800, 9900, 11200, 9300, 10100, 9800] };
-  var COVERAGE = [98, 96, 94, 91, 88]; // kualitas data per zona (FR-O15)
-  var NOW = '16:20';
 
   var st = { zone: 'all', primary: {}, thr: {}, schedStart: '10:00', schedEnd: '22:00', excludePrecool: true, nlaTotal: null, nlaLeased: null, opexPeriod: 'Bulan berjalan (Des 2026, simulasi)', leaseUnit: '', leaseNla: '', leaseRate: '', leaseTenant: '', leaseEnd: '', leaseMsg: null, chillerId: 'CH-01', chillerBase: '0.75', chillerMsg: null, benchCohort: 'Retail', benchMsg: null, collMsg: null, noiMsg: null, rentRev: '', rentLeased: '', rentTotal: '', rentExcluded: '', rentMsg: null, opexMsg: null, opexSrc: 'Sistem akuntansi (simulasi)', opexPer: 'Des 2026', chillerKw: '', chillerRt: '' };
   X.BLD_FLOORS.forEach(function (f) { st.primary[f.floor] = 0; st.thr[f.floor] = 15; });
 
-  function pctOf(a, b) { return b > 0 ? X.pct(a / b * 100) : 'N/A'; }
   // Persistensi konfigurasi tenant/user (Free Use): hanya nilai konfigurasi
   // simulasi (leasing komersial, NLA, ambang chiller, kohor). Tanpa data pribadi.
-  var LSKEY = null, LSOK = false;
-  function lsInit(ctx) {
-    var tenant = (ctx && (ctx.tenantId || ctx.tenantName)) || null;
-    var user = (ctx && ctx.state && ctx.state.auth && ctx.state.auth.email) || null;
-    if (!tenant || !user) { LSKEY = null; LSOK = false; return; }
-    LSKEY = 'esthink:bld-gap:' + encodeURIComponent(String(tenant)) + ':' + encodeURIComponent(String(user)) + ':energy:v1';
-    try { LSOK = !!window.localStorage; } catch (e) { LSOK = false; }
-    var idKey = String(tenant) + '|' + String(user);
-    if (window.__ETBldGapIdEnergy && window.__ETBldGapIdEnergy !== idKey) {
-      st.leaseUnit = ''; st.leaseNla = ''; st.leaseRate = ''; st.leaseTenant = ''; st.leaseEnd = '';
-      st.chillerId = 'CH-01'; st.chillerBase = '0.75'; st.chillerKw = ''; st.chillerRt = ''; st.benchCohort = 'Retail'; st.rentRev = ''; st.rentLeased = ''; st.rentTotal = ''; st.rentExcluded = '';
-    }
-    window.__ETBldGapIdEnergy = idKey;
-  }
-  function lsLoad() { if (!LSOK || !LSKEY) return null; try { var r = window.localStorage.getItem(LSKEY); return r ? JSON.parse(r) : null; } catch (e) { return null; } }
+  var id = window.LocalConfig.identityOf(ctx);
+  var store = window.LocalConfig.open(id && 'esthink:bld-gap:' + encodeURIComponent(id.tenant) + ':' + encodeURIComponent(id.user) + ':energy:v1');
   function lsSave() {
-    if (!LSOK || !LSKEY) return false;
-    try { window.localStorage.setItem(LSKEY, JSON.stringify({ leaseUnit: st.leaseUnit, leaseNla: st.leaseNla, leaseRate: st.leaseRate, leaseTenant: st.leaseTenant, leaseEnd: st.leaseEnd, chillerId: st.chillerId, chillerBase: st.chillerBase, chillerKw: st.chillerKw, chillerRt: st.chillerRt, benchCohort: st.benchCohort, rentRev: st.rentRev, rentLeased: st.rentLeased, rentTotal: st.rentTotal, rentExcluded: st.rentExcluded, thr: st.thr, schedStart: st.schedStart, schedEnd: st.schedEnd, excludePrecool: st.excludePrecool, nlaTotal: st.nlaTotal, nlaLeased: st.nlaLeased, savedAt: 'simulasi-lokal' })); return true; } catch (e) { return false; }
+    return store.save({ leaseUnit: st.leaseUnit, leaseNla: st.leaseNla, leaseRate: st.leaseRate, leaseTenant: st.leaseTenant, leaseEnd: st.leaseEnd, chillerId: st.chillerId, chillerBase: st.chillerBase, chillerKw: st.chillerKw, chillerRt: st.chillerRt, benchCohort: st.benchCohort, rentRev: st.rentRev, rentLeased: st.rentLeased, rentTotal: st.rentTotal, rentExcluded: st.rentExcluded, thr: st.thr, schedStart: st.schedStart, schedEnd: st.schedEnd, excludePrecool: st.excludePrecool, nlaTotal: st.nlaTotal, nlaLeased: st.nlaLeased, savedAt: 'simulasi-lokal' });
   }
   function lsApply(d) {
     if (!d) return;
@@ -56,28 +36,18 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
     if (typeof d.nlaTotal === 'number') st.nlaTotal = d.nlaTotal;
     if (typeof d.nlaLeased === 'number') st.nlaLeased = d.nlaLeased;
   }
-  lsInit(ctx); lsApply(lsLoad());
-  function srcKwh(f) { return Math.round(f.kwh * SOURCES[st.primary[f.floor] || 0].share); }
-  function wasteEst(f) {
-    var thr = Number(st.thr[f.floor]) || 0;
-    var occP = f.cap > 0 ? f.occ / f.cap * 100 : 0;
-    if (!thr || occP >= thr || f.hvac !== 'ON') return 0;
-    if (st.excludePrecool && NOW < st.schedStart) return 0;
-    if (NOW < st.schedStart || NOW > st.schedEnd) return 0;
-    return Math.round(f.kwh * (1 - occP / thr));
-  }
+  lsApply(store.load());
   function cohortOf(name) { return /Kantor/.test(name) ? 'Kantor' : /F&B/.test(name) ? 'F&B Retail' : 'Retail'; }
-  function escCsv(s) { s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 
   function monthlyRows() {
-    var zones = st.zone === 'all' ? X.BLD_FLOORS : X.BLD_FLOORS.filter(function (f) { return f.floor === st.zone; });
+    var zones = X.floorsOf(st.zone);
     var rows = zones.map(function (f) {
-      var src = SOURCES[st.primary[f.floor] || 0], si = st.primary[f.floor] || 0;
+      var src = X.BLD_SOURCES[st.primary[f.floor] || 0], si = st.primary[f.floor] || 0;
       var series = MONTHS.map(function (m, i) { return Math.round(SRC_MONTH[si][i] * (f.kwh / X.BLD_FLOORS.reduce(function (a, x) { return a + x.kwh; }, 0))); });
       var total = series.reduce(function (a, v) { return a + v; }, 0);
-      var trend = series.length > 1 && series[series.length - 2] > 0 ? pctOf(series[series.length - 1] - series[series.length - 2], series[series.length - 2]) : 'N/A';
+      var trend = series.length > 1 && series[series.length - 2] > 0 ? X.pctOf(series[series.length - 1] - series[series.length - 2], series[series.length - 2]) : 'N/A';
       var delta = series.length > 1 && series[series.length - 2] > 0 ? (series[series.length - 1] - series[series.length - 2]) / series[series.length - 2] * 100 : null;
-      return { zone: f.floor, cohort: cohortOf(f.floor), source: src.name, m2: f.m2, series: series, total: total, eui: f.m2 > 0 ? total / f.m2 : null, trend: trend, delta: delta, coverage: COVERAGE[X.BLD_FLOORS.indexOf(f)] };
+      return { zone: f.floor, cohort: cohortOf(f.floor), source: src.name, m2: f.m2, series: series, total: total, eui: f.m2 > 0 ? total / f.m2 : null, trend: trend, delta: delta, coverage: X.BLD_COVERAGE[X.BLD_FLOORS.indexOf(f)] };
     });
     return rows;
   }
@@ -115,21 +85,15 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
         labelCol: true
       }
     ]);
-    var blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'laporan-energi-bulanan.xlsx';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
+    ui.download('laporan-energi-bulanan.xlsx', bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
   function exportCsv() {
     var head = ['Zona', 'Kohor', 'Sumber utama', 'Area (m2)'].concat(MONTHS.map(function (m) { return 'kWh ' + m; })).concat(['Total kWh', 'Intensitas kWh/m2', 'Tren Des vs Nov', 'Kualitas data (%)']);
-    var lines = [head.map(escCsv).join(';')];
+    var lines = [head];
     monthlyRows().forEach(function (r) {
-      lines.push([r.zone, r.cohort, r.source, r.m2 || 'N/A'].concat(r.series).concat([r.total, r.eui == null ? 'N/A' : r.eui.toFixed(2).replace('.', ','), r.trend, r.coverage]).map(escCsv).join(';'));
+      lines.push([r.zone, r.cohort, r.source, r.m2 || 'N/A'].concat(r.series).concat([r.total, r.eui == null ? 'N/A' : r.eui.toFixed(2).replace('.', ','), r.trend, r.coverage]));
     });
-    var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'laporan-energi-bulanan.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
+    ui.download('laporan-energi-bulanan.csv', '\ufeff' + csvText(lines, ';'));
   }
   function printReport() { window.print(); }
 
@@ -140,16 +104,16 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
     var nlaTotal = st.nlaTotal == null ? F.nlaTotal : Number(st.nlaTotal);
     var nlaLeased = st.nlaLeased == null ? F.nlaLeased : Number(st.nlaLeased);
     var noi = F.opRevenue - F.opex;
-    var zones = st.zone === 'all' ? X.BLD_FLOORS : X.BLD_FLOORS.filter(function (f) { return f.floor === st.zone; });
-    var kwh = zones.reduce(function (a, f) { return a + srcKwh(f); }, 0);
+    var zones = X.floorsOf(st.zone);
+    var kwh = zones.reduce(function (a, f) { return a + X.srcKwh(f, st); }, 0);
     var m2 = zones.reduce(function (a, f) { return a + f.m2; }, 0);
-    var waste = zones.reduce(function (a, f) { return a + wasteEst(f); }, 0);
+    var waste = zones.reduce(function (a, f) { return a + X.wasteKwh(f, st); }, 0);
     var rows = monthlyRows();
     var trendAll = rows.length ? (rows.reduce(function (a, r) { return a + (r.delta == null ? 0 : r.delta); }, 0) / rows.length) : null;
     var agingTot = X.BLD_AGING.reduce(function (a, t) { return a + t.b0 + t.b30 + t.b60 + t.b90; }, 0);
     var aging90 = X.BLD_AGING.reduce(function (a, t) { return a + t.b90; }, 0);
     var cohorts = {};
-    zones.forEach(function (f) { var c = cohortOf(f.floor); cohorts[c] = (cohorts[c] || 0) + wasteEst(f); });
+    zones.forEach(function (f) { var c = cohortOf(f.floor); cohorts[c] = (cohorts[c] || 0) + X.wasteKwh(f, st); });
 
     var body = h`
       ${ui.inlineNotice({ tone: 'info', body: 'Halaman ini <b>read-only</b> terhadap meter/BMS: hanya menampilkan konsumsi dan estimasi kWh terbuang — tanpa aktuasi (FR-O01, FR-O06). Pendapatan &amp; beban operasional berasal dari akuntansi; NOI = pendapatan operasional − beban operasional, tanpa bunga &amp; penyusutan (FR-O08, FR-O18). Semua angka contoh adalah simulasi lokal.' })}
@@ -158,9 +122,9 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
         ${ui.kpiCard({ label: 'Pemborosan zona sepi', value: X.num(waste) + ' kWh', sub: 'estimasi · HVAC aktif saat okupansi di bawah ambang', tone: waste ? 'warn' : 'up', icon: 'Zap' })}
         ${ui.kpiCard({ label: 'Tren energi Des vs Nov', value: trendAll == null ? 'N/A' : X.pct(Math.abs(trendAll)) , sub: trendAll == null ? 'data bulan tidak cukup' : (trendAll > 0 ? '+' : trendAll < 0 ? '−' : '') + 'rata-rata per sumber/zona (simulasi)', icon: 'TrendingUp' })}
         ${ui.kpiCard({ label: 'Sewa per m²', value: nlaLeased > 0 ? X.rp(F.rentRevenue / nlaLeased) : 'N/A', sub: nlaLeased > 0 ? 'NLA tersewa ' + X.num(nlaLeased) + ' m²' : 'NLA tersewa belum dikonfigurasi', icon: 'Coins', methodology: X.METH.rentM2 })}
-        ${ui.kpiCard({ label: 'Leased occupancy', value: pctOf(nlaLeased, nlaTotal), sub: 'NLA tersewa ÷ total NLA; NLA kosong dikecualikan dari penyebut (FR-O07)', icon: 'Receipt' })}
+        ${ui.kpiCard({ label: 'Leased occupancy', value: X.pctOf(nlaLeased, nlaTotal), sub: 'NLA tersewa ÷ total NLA; NLA kosong dikecualikan dari penyebut (FR-O07)', icon: 'Receipt' })}
         ${ui.kpiCard({ label: 'NOI / m²', value: nlaTotal > 0 ? X.rp(noi / nlaTotal) : 'N/A', sub: nlaTotal > 0 ? 'NOI ' + X.rp(noi) + ' per m²' : 'total NLA wajib dikonfigurasi', tone: 'up', icon: 'Coins', methodology: X.METH.noi })}
-        ${ui.kpiCard({ label: 'Collection rate', value: pctOf(F.collected, F.billed), sub: 'tagihan diterima ÷ jatuh tempo', tone: 'warn' })}
+        ${ui.kpiCard({ label: 'Collection rate', value: X.pctOf(F.collected, F.billed), sub: 'tagihan diterima ÷ jatuh tempo', tone: 'warn' })}
       </div>
 
       ${ui.sectionCard({ title: 'Hitung sewa per m² dan leased occupancy (FR-O07)', sub: 'Pendapatan sewa dibagi NLA tersewa. NLA kosong dikecualikan dari penyebut leased occupancy. Simulasi lokal.', body: h`
@@ -213,19 +177,14 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
 
       ${ui.sectionCard({ title: 'Zona, sumber utama, ambang & jadwal; NLA', sub: 'Satu sumber utama per zona mencegah hitung ganda (FR-O04). Nilai NLA kosong (0/tidak terisi) dikecualikan dari penyebut sewa & NOI/m². Sumber OPEX & periode: sistem akuntansi, ' + st.opexPeriod + ' (FR-O08).', body: h`
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
-          ${ui.field({ label: 'Zona', span: 1, control: h`<select class="select" data-en-zone aria-label="Pilih zona">${h`<option value="all"${st.zone === 'all' ? ' selected' : ''}>Semua zona</option>`}${X.BLD_FLOORS.map(function (f) { return h`<option value="${f.floor}"${st.zone === f.floor ? ' selected' : ''}>${f.floor}</option>`; })}</select>` })}
-          ${ui.field({ label: 'Sumber utama tunggal', span: 1, hint: 'berlaku per zona terpilih (atau semua zona)', control: h`<select class="select" data-en-source aria-label="Pilih sumber utama">${SOURCES.map(function (s, i) { return h`<option value="${i}"${(st.primary[st.zone] || 0) === i ? ' selected' : ''}>${s.name}</option>`; })}</select>` })}
-          ${ui.field({ label: 'Ambang okupansi rendah (%)', span: 1, control: h`<input type="number" min="0" max="100" class="input" data-en-thr aria-label="Ambang okupansi persen" value="${st.zone === 'all' ? 15 : st.thr[st.zone]}">` })}
-          ${ui.field({ label: 'Jadwal operasional mulai', span: 1, control: h`<input type="time" class="input" data-en-sched-start aria-label="Jadwal operasional mulai" value="${st.schedStart}">` })}
-          ${ui.field({ label: 'Jadwal operasional selesai', span: 1, control: h`<input type="time" class="input" data-en-sched-end aria-label="Jadwal operasional selesai" value="${st.schedEnd}">` })}
-          ${ui.field({ label: 'Kecualikan jendela pre-cooling', span: 1, control: h`<input type="checkbox" data-en-precool aria-label="Kecualikan jendela pre-cooling"${st.excludePrecool ? ' checked' : ''} style="width:18px;height:18px;margin-top:6px">` })}
+          ${zoneForm.fields(X, 'en', st)}
           ${ui.field({ label: 'Total NLA (m²)', span: 1, hint: 'penyebut NOI/m² & leased occupancy', control: h`<input type="number" min="0" class="input" data-en-nla-total aria-label="Total NLA" value="${nlaTotal || ''}">` })}
           ${ui.field({ label: 'NLA tersewa (m²)', span: 1, hint: 'penyebut sewa/m²; penyebut kosong → N/A', control: h`<input type="number" min="0" class="input" data-en-nla-leased aria-label="NLA tersewa" value="${nlaLeased || ''}">` })}
         </div>
-        <div style="font-size:11.5px;color:var(--text-300)">Waktu simulasi sekarang: <b style="color:var(--text-100)">${NOW}</b> · rumus pemborosan: kWh zona × (1 − okupansi% ÷ ambang%) bila di bawah ambang &amp; HVAC ON dalam jadwal.</div>` })}
+        <div style="font-size:11.5px;color:var(--text-300)">Waktu simulasi sekarang: <b style="color:var(--text-100)">${X.BLD_NOW}</b> · rumus pemborosan: kWh zona × (1 − okupansi% ÷ ambang%) bila di bawah ambang &amp; HVAC ON dalam jadwal.</div>` })}
 
       ${ui.sectionCard({ title: 'Pemborosan energi per zona (estimasi, tanpa aktuasi)', sub: 'kWh saat okupansi di bawah ambang sementara HVAC/lighting aktif; pre-cooling terjadwal dikecualikan bila dicentang.', body: h`
-        ${zones.map(function (f) { var w = wasteEst(f); return w > 0 ? h`<div role="alert" style="display:flex;gap:10px;align-items:center;border:1px solid var(--border-base);border-left:3px solid var(--warn);border-radius:6px;padding:10px 14px;font-size:12.5px;margin-bottom:8px">${App.icon('Zap', 15, { style: 'color:var(--warn);flex-shrink:0' })}<span><b>${f.floor}</b> (${cohortOf(f.floor)}) — estimasi <b>${X.num(w)} kWh</b> terbuang (okupansi ${pctOf(f.occ, f.cap)}, ambang ${st.thr[f.floor]}%, sumber utama ${SOURCES[st.primary[f.floor] || 0].name}). Tindak lanjut manual oleh petugas BMS.</span></div>` : ''; })}
+        ${zones.map(function (f) { var w = X.wasteKwh(f, st); return w > 0 ? h`<div role="alert" style="display:flex;gap:10px;align-items:center;border:1px solid var(--border-base);border-left:3px solid var(--warn);border-radius:6px;padding:10px 14px;font-size:12.5px;margin-bottom:8px">${App.icon('Zap', 15, { style: 'color:var(--warn);flex-shrink:0' })}<span><b>${f.floor}</b> (${cohortOf(f.floor)}) — estimasi <b>${X.num(w)} kWh</b> terbuang (okupansi ${X.pctOf(f.occ, f.cap)}, ambang ${st.thr[f.floor]}%, sumber utama ${X.BLD_SOURCES[st.primary[f.floor] || 0].name}). Tindak lanjut manual oleh petugas BMS.</span></div>` : ''; })}
         <div data-en-chart style="min-height:210px"></div>
         <div style="font-size:11px;color:var(--text-300);margin-top:6px">Kohor pemborosan: ${Object.keys(cohorts).map(function (c) { return c + ' ' + X.num(cohorts[c]) + ' kWh'; }).join(' · ') || '—'} (FR-O15)</div>` })}
 
@@ -270,12 +229,11 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
     shared.mountChart(charts, el.querySelector('[data-en-chart]'), {
       type: 'bar', height: 210, legend: false,
       categories: chartZones.map(function (f) { return f.floor; }),
-      series: [{ name: 'kWh terbuang (estimasi)', data: chartZones.map(function (f) { return wasteEst(f); }) }],
-      distributed: chartZones.map(function (f) { return wasteEst(f) > 100 ? '#ef4444' : '#0ea5e9'; })
+      series: [{ name: 'kWh terbuang (estimasi)', data: chartZones.map(function (f) { return X.wasteKwh(f, st); }) }],
+      distributed: chartZones.map(function (f) { return X.wasteKwh(f, st) > 100 ? '#ef4444' : '#0ea5e9'; })
     }, function () { return disposed; });
   }
 
-  function applyToZones(fn) { (st.zone === 'all' ? X.BLD_FLOORS : X.BLD_FLOORS.filter(function (f) { return f.floor === st.zone; })).forEach(fn); }
   function onChangeGapOnly(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
@@ -288,17 +246,12 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
   function onChange(e) {
     if (onChangeGapOnly(e)) return;
     var t = e.target, attr = function (n) { return t.getAttribute ? t.getAttribute(n) : null; };
-    if (attr('data-en-zone') != null) st.zone = t.value;
-    else if (attr('data-en-source') != null) applyToZones(function (f) { st.primary[f.floor] = Number(t.value) || 0; });
-    else if (attr('data-en-thr') != null) applyToZones(function (f) { st.thr[f.floor] = Math.max(0, Math.min(100, Number(t.value) || 0)); });
-    else if (attr('data-en-sched-start') != null) st.schedStart = t.value || '00:00';
-    else if (attr('data-en-sched-end') != null) st.schedEnd = t.value || '23:59';
-    else if (attr('data-en-precool') != null) st.excludePrecool = !!t.checked;
+    if (zoneForm.apply(X, 'en', t, st)) { /* tersimpan di st */ }
     else if (attr('data-en-nla-total') != null) st.nlaTotal = Math.max(0, Number(t.value) || 0);
     else if (attr('data-en-nla-leased') != null) st.nlaLeased = Math.max(0, Number(t.value) || 0);
     else return;
     render();
-    if (attr('data-en-zone') != null && st.zone === 'Lt.5 — Kantor') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbld-zone' }));
+    if (attr('data-en-zone') != null && st.zone === 'Lt.5 — Kantor') App.success('xbld-zone');
   }
   function onClick(e) {
     var btnE = function (s) { return e.target.closest && e.target.closest(s); };
@@ -308,7 +261,7 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
       var rev = Number(st.rentRev), leased = Number(st.rentLeased), tot = Number(st.rentTotal), excl = Number(st.rentExcluded) || 0;
       var denom = tot - excl;
       if (!rev || !(leased > 0) || !(tot > 0) || excl < 0 || denom <= 0 || leased > denom) { st.rentMsg = 'Input tidak valid: pendapatan sewa, NLA tersewa, dan total NLA harus terisi; NLA tersewa tidak boleh melebihi penyebut setelah NLA kosong dikecualikan.'; }
-      else { st.rentMsg = 'Sewa per m² (simulasi): ' + X.rp(rev / leased) + ' dari pendapatan sewa ' + X.rp(rev) + ' dibagi NLA tersewa ' + X.num(leased) + ' m². Leased occupancy: ' + pctOf(leased, denom) + ' (' + X.num(leased) + ' / ' + X.num(denom) + ' m²; total ' + X.num(tot) + ' m² dikurangi NLA kosong dikecualikan ' + X.num(excl) + ' m²). Penyebut: ' + X.num(denom) + ' m².'; lsSave(); window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-o-rent-shown' })); }
+      else { st.rentMsg = 'Sewa per m² (simulasi): ' + X.rp(rev / leased) + ' dari pendapatan sewa ' + X.rp(rev) + ' dibagi NLA tersewa ' + X.num(leased) + ' m². Leased occupancy: ' + X.pctOf(leased, denom) + ' (' + X.num(leased) + ' / ' + X.num(denom) + ' m²; total ' + X.num(tot) + ' m² dikurangi NLA kosong dikecualikan ' + X.num(excl) + ' m²). Penyebut: ' + X.num(denom) + ' m².'; lsSave(); App.success('gap-o-rent-shown'); }
       render(); return;
     }
     if (btnE('[data-en-lease-apply]')) {
@@ -316,13 +269,13 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
       st.leaseUnit = lv('[data-en-lease-unit]'); st.leaseNla = lv('[data-en-lease-nla]'); st.leaseRate = lv('[data-en-lease-rate]'); st.leaseTenant = lv('[data-en-lease-tenant]'); st.leaseEnd = lv('[data-en-lease-end]');
       var nn = Number(st.leaseNla), rr = Number(st.leaseRate);
       if (!st.leaseUnit || !nn || nn < 1 || !rr || rr < 1 || !st.leaseTenant || !st.leaseEnd) { st.leaseMsg = 'Lengkapi unit, NLA, tarif, tenant komersial, dan akhir kontrak. Data pribadi penandatangan tidak diminta.'; }
-      else { st.leaseMsg = 'Atribut leasing tersimpan (simulasi' + (lsSave() ? ', untuk tenant/pengguna ini' : '') + '): unit ' + st.leaseUnit + ' \u00b7 NLA ' + nn + ' m\u00b2 \u00b7 tarif ' + rr + ' \u00b7 tenant ' + st.leaseTenant + ' \u00b7 sampai ' + st.leaseEnd + '.'; window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-o-lease-saved' })); }
+      else { st.leaseMsg = 'Atribut leasing tersimpan (simulasi' + (lsSave() ? ', untuk tenant/pengguna ini' : '') + '): unit ' + st.leaseUnit + ' \u00b7 NLA ' + nn + ' m\u00b2 \u00b7 tarif ' + rr + ' \u00b7 tenant ' + st.leaseTenant + ' \u00b7 sampai ' + st.leaseEnd + '.'; App.success('gap-o-lease-saved'); }
       render(); return;
     }
     if (btnE('[data-en-opex-apply]')) {
       var F2 = X.BLD_FIN;
       st.opexMsg = 'OPEX per pengunjung (simulasi): ' + X.rp(F2.opex / F2.visitors) + ' \u00b7 sumber ' + st.opexSrc + ' \u00b7 periode ' + st.opexPer + ' \u00b7 pengunjung ' + X.num(F2.visitors) + '.';
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-o-opex-shown' })); render(); return;
+      App.success('gap-o-opex-shown'); render(); return;
     }
     if (btnE('[data-en-chiller-apply]')) {
       var cv = function (s) { var n = el.querySelector(s); return n ? String(n.value || '').replace(',', '.') : ''; };
@@ -332,31 +285,31 @@ App.page('esthink-x-bld-energy', async function (el, ctx) {
       var useKw = st.chillerKw ? Number(st.chillerKw) : (ref ? ref.kw : 0), useRt = st.chillerRt ? Number(st.chillerRt) : (ref ? ref.rt : 0);
       var base = Number(st.chillerBase);
       if (!base || base <= 0 || !useRt || useRt <= 0) { st.chillerMsg = 'Baseline dan RT harus lebih dari 0; efisiensi tidak dihitung.'; }
-      else { var eff = useKw / useRt; var wors = eff > base; st.chillerMsg = st.chillerId + ': ' + eff.toFixed(2).replace('.', ',') + ' kW/RT vs baseline ' + base + ' \u2014 ' + (wors ? 'alert: efisiensi memburuk melewati ambang (simulasi).' : 'dalam ambang (simulasi).'); lsSave(); window.dispatchEvent(new CustomEvent('et:success', { detail: wors ? 'gap-o-chiller-alert' : 'gap-o-chiller-ok' })); }
+      else { var eff = useKw / useRt; var wors = eff > base; st.chillerMsg = st.chillerId + ': ' + eff.toFixed(2).replace('.', ',') + ' kW/RT vs baseline ' + base + ' \u2014 ' + (wors ? 'alert: efisiensi memburuk melewati ambang (simulasi).' : 'dalam ambang (simulasi).'); lsSave(); App.success(wors ? 'gap-o-chiller-alert' : 'gap-o-chiller-ok'); }
       render(); return;
     }
     if (btnE('[data-en-bench-apply]')) {
       st.benchCohort = (el.querySelector('[data-en-bench-cohort]') || {}).value || st.benchCohort;
       var zrows = monthlyRows().filter(function (r) { return r.cohort === st.benchCohort; });
       st.benchMsg = 'Cohort ' + st.benchCohort + ': ' + zrows.map(function (r) { return r.zone + ' EUI ' + (r.eui == null ? 'N/A' : r.eui.toFixed(2).replace('.', ',') + ' kWh/m\u00b2') + ' \u00b7 kualitas ' + r.coverage + '%'; }).join('; ') + '.';
-      lsSave(); window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-o-bench-shown' })); render(); return;
+      lsSave(); App.success('gap-o-bench-shown'); render(); return;
     }
     if (btnE('[data-en-coll-apply]')) {
       var F3 = X.BLD_FIN;
       var aging = X.BLD_AGING.map(function (t) { return t.tenant + ' >90 hari ' + X.rp(t.b90); }).join('; ');
-      st.collMsg = 'Collection rate (simulasi): ' + pctOf(F3.collected, F3.billed) + ' \u00b7 aging tunggakan: ' + aging + '. Rekonsiliasi ke leasing/akuntansi; tenant hanya entitas komersial.';
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-o-coll-shown' })); render(); return;
+      st.collMsg = 'Collection rate (simulasi): ' + X.pctOf(F3.collected, F3.billed) + ' \u00b7 aging tunggakan: ' + aging + '. Rekonsiliasi ke leasing/akuntansi; tenant hanya entitas komersial.';
+      App.success('gap-o-coll-shown'); render(); return;
     }
     if (btnE('[data-en-noi-apply]')) {
       var F4 = X.BLD_FIN; var noiV = F4.opRevenue - F4.opex;
       var nt = st.nlaTotal == null ? F4.nlaTotal : Number(st.nlaTotal);
       st.noiMsg = 'NOI (simulasi): ' + X.rp(noiV) + ' = pendapatan operasional ' + X.rp(F4.opRevenue) + ' - beban operasional ' + X.rp(F4.opex) + ' \u00b7 NOI/m\u00b2 ' + (nt > 0 ? X.rp(noiV / nt) : 'N/A') + '. Definisi: NOI tanpa bunga & penyusutan.';
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-o-noi-shown' })); render(); return;
+      App.success('gap-o-noi-shown'); render(); return;
     }
-    if (e.target.closest && e.target.closest('[data-en-export-xlsx]')) { exportXlsx(); window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbld-export' })); return; }
+    if (e.target.closest && e.target.closest('[data-en-export-xlsx]')) { exportXlsx(); App.success('xbld-export'); return; }
     if (e.target.closest && e.target.closest('[data-en-export-csv]')) { exportCsv(); return; }
     if (e.target.closest && e.target.closest('[data-en-print]')) { printReport(); return; }
-    var tpl = shared.studioTpl(e); if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
+    shared.openStudio(e);
   }
   el.addEventListener('click', onClick); el.addEventListener('change', onChange); render();
   return function () { disposed = true; shared.destroyCharts(charts); el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); };

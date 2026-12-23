@@ -1,15 +1,16 @@
 // dataset-upload.js — unggah dataset CSV/XLSX di Data Preparation: baca lokal,
 // validasi, catat ke registri. Dipindah dari shared/bi-studio.js; dipakai pipeline-canvas.js.
+import '../../../../src/lib/csv.js';
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
-  var icon = function (n, s) { return App.icon(n, s || 12); };
+  var csvText = App.libSync('lib/csv.js').csvText;
   var MAX_FILE_BYTES = 50 * 1024 * 1024; // contoh pilot: 50 MB per berkas
   var MAX_ROWS_SAMPLE = 10000; // contoh kuota simulasi: baris diproses per unggahan
 
-  /** o: { B, P, update(fn), render(), allowed(aksi), etOk(nama) } */
+  /** o: { B, P, update(fn), render(), allowed(aksi) } */
   function create(o) {
-    var B = o.B, P = o.P, update = o.update, render = o.render, allowed = o.allowed, etOk = o.etOk;
+    var B = o.B, P = o.P, update = o.update, render = o.render, allowed = o.allowed;
     var uploadRes = null, uploadErr = '', rawGrid = null, siteColIdx = -1, committedKeys = {}, registered = [], regNotice = '', destroyed = false;
     var scope = scopeKey();
     function scopeKey() { return JSON.stringify(B.currentAccountInfo()); }
@@ -19,14 +20,6 @@
       scope = scopeKey(); uploadRes = null; uploadErr = ''; rawGrid = null; siteColIdx = -1; committedKeys = {}; registered = []; regNotice = '';
     }
     function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1024 * 1024 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
-    function csvCell(v) { var s = v == null ? '' : String(v); return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-    function csvText(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n'); }
-    function downloadText(name, text, type) {
-      var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
-      var a = document.createElement('a'); var url = URL.createObjectURL(blob);
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-    }
     function hashStr(s) { var x = 5381; for (var i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) >>> 0; return x.toString(36); }
     function parseCsvText(text) {
       var rows = [], row = [], cur = '', q = false, i, c;
@@ -119,7 +112,7 @@
         if (scopeKey() !== scopeAtStart) { uploadRes = null; rawGrid = null; render(); return; }
         rawGrid = grid; siteColIdx = autoSiteCol(grid && grid[0] ? grid[0] : []);
         revalidate(); render();
-        if (uploadRes && uploadRes.valid.length) etOk('studio-prep-upload-validated');
+        if (uploadRes && uploadRes.valid.length) App.success('studio-prep-upload-validated');
       }).catch(function (e) {
         if (destroyed) return;
         if (scopeKey() !== scopeAtStart) { render(); return; }
@@ -127,8 +120,8 @@
       });
     }
     function controlsHtml() {
-      return h`${allowed('prep.edit') ? h`<label class="btn-sm-outline bi-upload-btn" data-variant="outline" data-size="sm" style="cursor:pointer;position:relative">${icon('Upload')} Unggah dataset (CSV/XLSX)<input type="file" accept=".csv,.xlsx" data-bi-prep-upload style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer" aria-label="Unggah dataset CSV atau XLSX, dibaca lokal"></label>` : ''}
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-template>${icon('Download')} Unduh template</button>`;
+      return h`${allowed('prep.edit') ? h`<label class="btn-sm-outline bi-upload-btn" data-variant="outline" data-size="sm" style="cursor:pointer;position:relative">${App.icon('Upload', 12)} Unggah dataset (CSV/XLSX)<input type="file" accept=".csv,.xlsx" data-bi-prep-upload style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer" aria-label="Unggah dataset CSV atau XLSX, dibaca lokal"></label>` : ''}
+        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-template>${App.icon('Download', 12)} Unduh template</button>`;
     }
     function resultHtml() {
       syncScope();
@@ -142,13 +135,13 @@
         : h`<div style="font-size:12px"><b>${u.valid.length} baris valid</b> · ${u.errors.length} baris ditolak · ${u.total} baris data terbaca. ${u.errors.length ? 'Baris yang ditolak tidak dicatat; unduh alasannya untuk diperbaiki.' : ''}</div>
           ${u.piiCols.some(Boolean) ? h`<div style="font-size:11.5px;color:var(--warn);margin-top:4px">Kolom yang tampak seperti data pribadi (${scrubbed.join(', ')}) dihilangkan dari hasil dan tidak ikut tercatat.</div>` : ''}
           <div style="overflow-x:auto;margin-top:8px"><table class="table dtable"><thead><tr>${u.headers.map(function (c, ci) { return u.piiCols[ci] ? '' : h`<th>${c}</th>`; })}</tr></thead><tbody>${shownValid}</tbody></table></div>
-          ${u.valid.length < 1 ? '' : h`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm" data-bi-prep-commit>${icon('Check', 12)} Catat ke registri dataset</button>${u.errors.length ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-errors>${icon('Download', 12)} Unduh alasan penolakan (${u.errors.length})</button>` : ''}</div>`}`;
+          ${u.valid.length < 1 ? '' : h`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm" data-bi-prep-commit>${App.icon('Check', 12)} Catat ke registri dataset</button>${u.errors.length ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-errors>${App.icon('Download', 12)} Unduh alasan penolakan (${u.errors.length})</button>` : ''}</div>`}`;
       return ui.sectionCard({ title: 'Hasil validasi lokal', sub: u.name + ' · ' + fmtSize(u.size) + ' · ' + u.fmt + ' · batas contoh pilot 50 MB/berkas, ' + MAX_ROWS_SAMPLE.toLocaleString('id-ID') + ' baris per unggahan · dibaca hanya di browser ini', body: h`<div><label style="font-size:11px;color:var(--text-300)">Kolom site untuk pemetaan<select aria-label="Kolom site" data-bi-prep-sitecol class="select" style="display:block;margin-top:4px">${siteOptsU}</select></label><div style="margin-top:8px">${shown}</div>${regNotice ? h`<div role="status" style="font-size:12px;color:var(--up);margin-top:6px">${regNotice}</div>` : ''}</div>` });
     }
     /** Mengembalikan true bila klik ditangani. */
     function onClick(e) {
       var t = e.target;
-      if (t.closest('[data-bi-prep-template]')) { downloadText('template-dataset.csv', csvText([['outlet_id', 'tanggal', 'kategori', 'jumlah'], ['O-KGF', '2026-11-01', 'Elektronik', '12'], ['O-KMG', '2026-11-01', 'F&B', '30']]), 'text/csv;charset=utf-8'); return true; }
+      if (t.closest('[data-bi-prep-template]')) { ui.download('template-dataset.csv', csvText([['outlet_id', 'tanggal', 'kategori', 'jumlah'], ['O-KGF', '2026-11-01', 'Elektronik', '12'], ['O-KMG', '2026-11-01', 'F&B', '30']])); return true; }
       var eC = t.closest('[data-bi-prep-commit]');
       if (eC) {
         if (!allowed('prep.edit')) return true;
@@ -167,12 +160,12 @@
         var saved = false;
         try {
           saved = update(function (s) {
-            var dsList = JSON.parse(JSON.stringify(s.datasets || []));
+            var dsList = App.clone(s.datasets || []);
             var exIdx = dsList.findIndex(function (d) { return d && d.id === slug; });
             var exDs = exIdx >= 0 ? dsList[exIdx] : null;
             var tableId = 'mdl_' + slug;
             var sourceId = 'src-up-' + slug;
-            var sources = JSON.parse(JSON.stringify(s.sources || []));
+            var sources = App.clone(s.sources || []);
             var srcRec = sources.find(function (x) { return x && x.id === sourceId; });
             if (!srcRec) {
               srcRec = { id: sourceId, connector: 'file', name: 'Unggahan ' + (regName || 'dataset'), detail: uploadRes.name + ' · dibaca lokal', tables: [tableId], mode: 'Manual', schedule: 'Unggah ulang bila berubah', lastSync: 'baru saja (simulasi)', status: 'ok', owner: 'Pengunggah (simulasi)' };
@@ -203,12 +196,12 @@
         else registered.push({ slug: slug, name: regName || 'Dataset unggahan', owner: 'Pengunggah (simulasi)', version: 'v1', fresh: 'Segar — baru saja (simulasi)', rows: validRows.length });
         regNotice = kept + ' baris dicatat ke registri dataset lokal (simulasi). Unggah berkas yang sama lagi tidak menambah baris.';
         revalidate();
-        render(); etOk('studio-dataset-registered'); return true;
+        render(); App.success('studio-dataset-registered'); return true;
       }
       var eE = t.closest('[data-bi-prep-errors]');
       if (eE) {
         var rowsE = [['baris', 'alasan']].concat((uploadRes ? uploadRes.errors : []).map(function (x) { return [x.line, x.reason]; }));
-        downloadText('alasan-penolakan.csv', csvText(rowsE)); return true;
+        ui.download('alasan-penolakan.csv', csvText(rowsE)); return true;
       }
       return false;
     }

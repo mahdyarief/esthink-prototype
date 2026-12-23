@@ -34,8 +34,6 @@
   function zonaLabel(a) { return Array.from(new Set([a.zone, a.sp])).filter(function (x) { return x && x !== '—'; }).join(' · '); }
   function isManual(t) { return !!t && !/sistem|system/i.test(t.created_by || ''); }
   function nowWIB() { return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':') + ' WIB'; }
-  function normStatus(s) { return (s === 'in_progress' || s === 'reopened') ? 'acknowledged' : s === 'closed' ? 'resolved' : s; }
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function sevColorOf(sev) { return SEV_COLOR[sev] || 'var(--text-300)'; }
 
   var creating = (window.EsthinkAlertCreating = window.EsthinkAlertCreating || new Set());
@@ -68,7 +66,7 @@
       try { if (AL.syncDashboardTickets) AL.syncDashboardTickets(); } catch (e) {}
 
       if (!window.EsthinkAlertRules) {
-        window.EsthinkAlertRules = (D.ALERT_RULES_LIB || []).map(function (r) { var c = clone(r); c.version = c.version || 1; return c; });
+        window.EsthinkAlertRules = (D.ALERT_RULES_LIB || []).map(function (r) { var c = App.clone(r); c.version = c.version || 1; return c; });
         window.EsthinkAlertRulesDeleted = [];
       }
 
@@ -77,8 +75,8 @@
           var live = null;
           try { live = AL.findAlert(a.id); } catch (e) {}
           var src = live || a;
-          var o = {}; Object.keys(src).forEach(function (k) { o[k] = src[k]; });
-          o.status = normStatus(src.status);
+          var o = Object.assign({}, src);
+          o.status = AL.normStatus(src.status);
           if (!o.history) o.history = [];
           if (!o.evidence) o.evidence = [];
           return o;
@@ -86,8 +84,8 @@
         var dashAlerts = [];
         try { dashAlerts = AL.dashboardAlerts ? AL.dashboardAlerts() : []; } catch (e) { dashAlerts = []; }
         dashAlerts.forEach(function (a) {
-          var o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; });
-          o.status = normStatus(o.status);
+          var o = Object.assign({}, a);
+          o.status = AL.normStatus(o.status);
           if (!o.history) o.history = [];
           if (!o.evidence) o.evidence = [];
           list.push(o);
@@ -97,13 +95,11 @@
       function allRules() { return window.EsthinkAlertRules || []; }
       function deletedRules() { return window.EsthinkAlertRulesDeleted || []; }
 
-      var wantedTab = (ctx.params && ctx.params._tab) || (ctx.query && ctx.query._tab) || (ctx.navId === 'esthink-rules' ? 'rules' : 'inbox');
+      var wantedTab = (ctx.params && ctx.params._tab) || (ctx.query && ctx.query._tab) || 'inbox';
       var qDash = (ctx.params && ctx.params.dashboard) || (ctx.query && ctx.query.dashboard) || null;
       var qWidget = (ctx.params && ctx.params.widget) || (ctx.query && ctx.query.widget) || null;
-      var tabDefs = [];
-      if (access.inbox) tabDefs.push({ id: 'inbox', label: 'Inbox' });
-      if (access.rules) tabDefs.push({ id: 'rules', label: 'Alert Rules' });
-      if (!tabDefs.length) tabDefs = [{ id: 'inbox', label: 'Inbox' }, { id: 'rules', label: 'Alert Rules' }];
+      var tabDefs = ctx.route.tabs.filter(function (t) { return access[t.id]; });
+      if (!tabDefs.length) tabDefs = ctx.route.tabs;
 
       var st = {
         tab: tabDefs.some(function (t) { return t.id === wantedTab; }) ? wantedTab : tabDefs[0].id,
@@ -162,7 +158,7 @@
         var rawAlerts = (D.ALERTS || []).map(function (a) {
           var live = null; try { live = AL.findAlert(a.id); } catch (e) {}
           var o = {}; Object.keys(live || a).forEach(function (k) { o[k] = (live || a)[k]; });
-          o.status = normStatus(o.status); return o;
+          o.status = AL.normStatus(o.status); return o;
         }).filter(function (a) { return AL.canSeeAlert(a, access); });
         var missing = rawAlerts.filter(function (a) {
           return a.severity === 'critical' && a.status !== 'resolved' && !tb[a.id] && !creating.has(tenantId + ':' + a.id);
@@ -380,7 +376,7 @@
           from: (r.schedule && r.schedule.from) || '08:00', to: (r.schedule && r.schedule.to) || '20:00',
           interval: r.interval || 1, severity: r.severity, cooldown: String(r.cooldown != null ? r.cooldown : M.DEFAULT_COOLDOWN),
           channels: { in_app: (r.channels || []).includes('in_app'), email: (r.channels || []).includes('email') },
-          notif: r.notif || clone(M.DEFAULT_NOTIF), template: r.template || '', confirm: false
+          notif: r.notif || App.clone(M.DEFAULT_NOTIF), template: r.template || '', confirm: false
         };
       }
       function blankForm() {
@@ -388,7 +384,7 @@
           name: '', domain: 'Both', metric: '', attr: null, outlets: [], place: '',
           operator: '', threshold: '', duration: '', schedMode: 'always', days: [1, 2, 3, 4, 5], from: '08:00', to: '20:00',
           interval: 1, severity: 'warning', cooldown: String(M.DEFAULT_COOLDOWN), channels: { in_app: true, email: false },
-          notif: clone(M.DEFAULT_NOTIF), template: '', confirm: false
+          notif: App.clone(M.DEFAULT_NOTIF), template: '', confirm: false
         };
       }
       function roundedDuration(f) {
@@ -959,7 +955,7 @@
         if (bad.length) errs.notif = 'Variabel {' + bad[0] + '} tidak dikenal';
         if (!Object.keys(errs).length) {
           var c = null;
-          try { c = M.sameLevelConflict(Object.assign({}, ruleFromForm(f, {}), { enabled: true }), allRules()); } catch (e) {}
+          try { c = M.sameLevelConflict(Object.assign({}, ruleFromForm(f, {}), { id: st.modal.id, enabled: true }), allRules()); } catch (e) {}
           if (c) {
             var sevL = (SEVERITIES.find(function (s) { return s[0] === c.severity; }) || [])[1];
             errs.conflict = 'Sudah ada aturan ' + sevL + ' untuk ' + M.metricName(c.metric, c.attr) + ' di tingkat yang sama yang mencakup ' + M.targetLabel(ruleFromForm(f, { id: st.modal.id })) + ' (' + c.id + '). Ubah aturan itu, atau pilih target yang lebih spesifik.';
@@ -977,7 +973,7 @@
           var n = Math.max.apply(null, [0].concat(rules.map(function (r) { return Number(String(r.id).split('-')[1]) || 0; }))) + 1;
           var id = 'RULE-' + String(n).padStart(2, '0');
           var nr = Object.assign({}, ruleFromForm(f, {}), { id: id, enabled: true, version: 1 });
-          try { AL.addRule(clone(nr)); } catch (e) {}
+          try { AL.addRule(App.clone(nr)); } catch (e) {}
           rules.push(nr);
           window.EsthinkAlertRules = rules;
           AL.logEsthinkAudit(user, 'Alert rule created', id, 'Rule "' + f.name.trim() + '" dibuat');
@@ -985,7 +981,7 @@
         } else {
           var v = (st.modal.version || 1) + 1;
           var upd = Object.assign({}, ruleFromForm(f, { enabled: st.modal.enabled }), { version: v });
-          try { AL.updateRule(st.modal.id, clone(upd)); } catch (e) {}
+          try { AL.updateRule(st.modal.id, App.clone(upd)); } catch (e) {}
           window.EsthinkAlertRules = rules.map(function (r) { return r.id === st.modal.id ? Object.assign({}, r, upd) : r; });
           AL.logEsthinkAudit(user, 'Alert rule updated', st.modal.id, 'Rule "' + f.name.trim() + '" diperbarui ke versi ' + v);
           if (ui.toast) ui.toast('success', 'Rule diperbarui');
@@ -1041,7 +1037,7 @@
             refreshForm();
           }
           else if (act === 'unsup') { st.showUnsup = !st.showUnsup; refreshForm(); }
-          else if (act === 'notif-reset') { setForm({ notif: clone(M.DEFAULT_NOTIF) }); refreshForm(); }
+          else if (act === 'notif-reset') { setForm({ notif: App.clone(M.DEFAULT_NOTIF) }); refreshForm(); }
           else if (act === 'test-open') openTestAlert();
         });
         formHandle.el.addEventListener('input', function (e) {

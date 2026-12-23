@@ -8,7 +8,6 @@ App.page('esthink-connectors', async function (el) {
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio; SH.setB(B);
   if (!SH.guardPage(el, 'source.edit', B)) return function () {};
-  var icon = SH.icon;
 
   // ── Registry konektor contoh read-only (FR-B12 s.d. FR-B15, FR-M01) ──────
   // Tipe, vendor, protokol, mode read-only, pemilik, status, dan sinkron
@@ -60,7 +59,7 @@ App.page('esthink-connectors', async function (el) {
         <td style="font-family:var(--font-mono);font-size:12px;white-space:nowrap">${c.lastSync}</td>
         <td><div style="font-size:12px">${c.site}<div style="font-size:11px;color:var(--text-300)">${c.zone} · ${c.sp}</div></div></td>
         <td style="text-align:right;font-family:var(--font-mono);font-size:12px;color:${pTone};white-space:nowrap" aria-label="Rekonsiliasi SIMRS ${pTxt}">${pTxt}</td>
-        <td style="${SH.STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-detail="${c.key}">${icon('Eye', 12)} Detail</button><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-retry="${c.key}">${icon('RefreshCw', 12)} Simulasi retry</button></td>
+        <td style="${SH.STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-detail="${c.key}">${App.icon('Eye', 12)} Detail</button><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-conn-retry="${c.key}">${App.icon('RefreshCw', 12)} Simulasi retry</button></td>
       </tr>`;
     }) : h`<tr><td colspan="10" style="text-align:center;padding:20px;color:var(--text-300)">Tidak ada konektor yang cocok dengan filter. Ubah kata kunci atau filter.</td></tr>`;
     return ui.sectionCard({ title: 'Registry Konektor Contoh (read-only)', sub: rows.length + ' dari ' + CONNECTORS.length + ' konektor · contoh simulasi fiktif — tipe, vendor, protokol, mode read-only, pemilik, status, dan sinkron terakhir tersimpan di sini', pad: false, style: 'margin-bottom:16px',
@@ -101,9 +100,9 @@ App.page('esthink-connectors', async function (el) {
         ${bar('Kunci dedup', 'ID event sumber + timestamp')}
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-conn-sim-retry="${c.key}">${icon('RefreshCw', 12)} Jalankan simulasi retry</button>
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-conn-sim-dedup="${c.key}">${icon('Layers', 12)} Jalankan simulasi dedup</button>
-        <span class="badge" data-variant="secondary" aria-label="Read-only: tidak ada operasi tulis">${icon('Lock', 12)} Read-only</span>
+        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-conn-sim-retry="${c.key}">${App.icon('RefreshCw', 12)} Jalankan simulasi retry</button>
+        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-conn-sim-dedup="${c.key}">${App.icon('Layers', 12)} Jalankan simulasi dedup</button>
+        <span class="badge" data-variant="secondary" aria-label="Read-only: tidak ada operasi tulis">${App.icon('Lock', 12)} Read-only</span>
       </div>
       <div data-conn-sim-out aria-live="polite" style="margin-top:12px;font-size:12px;color:var(--text-200);line-height:1.6"></div>
       <div style="margin-top:12px;font-size:11px;color:var(--text-300);line-height:1.6">Simulasi ini hanya mengubah tampilan lokal. Tidak ada data yang ditulis ke SIMRS, LIS, PACS, ERP, atau perangkat mana pun.</div>
@@ -122,8 +121,8 @@ App.page('esthink-connectors', async function (el) {
         var rb = e.target.closest && e.target.closest('[data-conn-sim-retry]');
         var db = e.target.closest && e.target.closest('[data-conn-sim-dedup]');
         if (!out) return;
-        if (rb) { out.innerHTML = 'Simulasi retry: event gagal dikirim ulang dengan backoff otomatis (contoh: 1 dtk → 2 dtk → 4 dtk). Hasil simulasi: terkirim, tanpa menulis ke sumber. Duplikat setelah retry tetap dibuang oleh dedup.'; if (c.key === 'simrs') SH.etOk('xplat-conn-sim-retry'); return; }
-        if (db) { out.innerHTML = 'Simulasi dedup: ' + c.dedup.toLocaleString('id-ID') + ' event duplikat (kunci ID event + timestamp yang sama) diperiksa dan dibuang dalam simulasi ini. Jumlah kunjungan/resep yang direkonsiliasi tidak berubah.'; if (c.key === 'simrs') SH.etOk('xplat-conn-sim-dedup'); return; }
+        if (rb) { out.innerHTML = 'Simulasi retry: event gagal dikirim ulang dengan backoff otomatis (contoh: 1 dtk → 2 dtk → 4 dtk). Hasil simulasi: terkirim, tanpa menulis ke sumber. Duplikat setelah retry tetap dibuang oleh dedup.'; if (c.key === 'simrs') App.success('xplat-conn-sim-retry'); return; }
+        if (db) { out.innerHTML = 'Simulasi dedup: ' + c.dedup.toLocaleString('id-ID') + ' event duplikat (kunci ID event + timestamp yang sama) diperiksa dan dibuang dalam simulasi ini. Jumlah kunjungan/resep yang direkonsiliasi tidak berubah.'; if (c.key === 'simrs') App.success('xplat-conn-sim-dedup'); return; }
       });
     }
   }
@@ -151,7 +150,7 @@ App.page('esthink-connectors', async function (el) {
     return ui.sectionCard({ title: 'Edge Protocol Gateway (simulasi read-only)', sub: 'OPC-UA, MQTT, Modbus TCP, BACnet/IP — hanya dibaca di browser ini. Tidak ada operasi tulis yang terekspos.', style: 'margin-bottom:16px',
       body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         ${fld('Protokol', h`<select class="select" data-gapb-gw-proto aria-label="Protokol gateway">${protoOpts}</select>`)}
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-gw-poll>${icon('RefreshCw', 12)} Polling read-only (simulasi)</button>
+        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-gw-poll>${App.icon('RefreshCw', 12)} Polling read-only (simulasi)</button>
         <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-gapb-gw-write>Tulis ke PLC (simulasi uji)</button>
       </div>
       <div role="status" aria-live="polite" data-gapb-gw-out style="margin-top:10px;font-size:12px;line-height:1.6;color:var(--text-200)">${gapB.gwMsg}</div>
@@ -163,7 +162,7 @@ App.page('esthink-connectors', async function (el) {
     return ui.sectionCard({ title: 'Adapter REST/Webhook generik (simulasi)', sub: 'HRIS, Access Control, Leasing, OPEX — mapping, retry, dan dedup sesuai kebijakan backoff dan dedup. Payload contoh hanya diproses di browser ini.', style: 'margin-bottom:16px',
       body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
         ${fld('Sistem sumber', h`<select class="select" data-gapb-ad-sys aria-label="Sistem sumber adapter">${sysOpts}</select>`)}
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-ad-run>${icon('Webhook', 12)} Jalankan adapter (simulasi)</button>
+        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-ad-run>${App.icon('Webhook', 12)} Jalankan adapter (simulasi)</button>
       </div>
       <div role="status" aria-live="polite" data-gapb-ad-out style="margin-top:10px;font-size:12px;line-height:1.6;color:var(--text-200)">${gapB.adMsg}</div>` });
   }
@@ -174,11 +173,11 @@ App.page('esthink-connectors', async function (el) {
     gapB.gwOk = true;
     gapB.gwMsg = 'Polling read-only selesai (simulasi): ' + list.length + ' perangkat ' + gapB.gwProto + ' terbaca, ' + n.toLocaleString('id-ID') + ' sampel contoh. Tidak ada perintah yang dikirim ke perangkat.';
     gapB.gwWriteMsg = '';
-    render(); SH.etOk('gap-b12-gw-poll');
+    render(); App.success('gap-b12-gw-poll');
   }
   function runGwWrite() {
     gapB.gwWriteMsg = 'Ditolak (simulasi): gateway read-only — permintaan tulis ke ' + (gapB.gwProto || 'perangkat') + ' ditolak dengan kode 403. Tidak ada endpoint tulis yang terekspos dan tidak ada perubahan pada perangkat.';
-    render(); SH.etOk('gap-b12-write-rejected');
+    render(); App.success('gap-b12-write-rejected');
   }
   function runAdapter() {
     if (!gapB.adSys) { gapB.adMsg = 'Belum tersimpan: pilih sistem sumber lebih dulu, lalu klik Jalankan adapter.'; gapB.adDone = false; render(); return; }
@@ -198,7 +197,7 @@ App.page('esthink-connectors', async function (el) {
     });
     gapB.adMsg = 'Adapter ' + gapB.adSys + ' selesai (simulasi): ' + payloads.length + ' payload contoh → ' + mapped + ' terpetakan ke ' + unit + '; ' + retries + ' event perlu percobaan ulang (backoff) dan ' + dedupRemoved + ' event duplikat dibuang oleh dedup (kunci ID event + timestamp). Tidak ada data yang ditulis ke sistem sumber.';
     gapB.adDone = true;
-    render(); SH.etOk('gap-b14-adapter');
+    render(); App.success('gap-b14-adapter');
   }
 
   function render() {
@@ -216,7 +215,7 @@ App.page('esthink-connectors', async function (el) {
     if (!t || !t.getAttribute) return;
     if (t.getAttribute('data-gapb-gw-proto') != null) { gapB.gwProto = t.value; gapB.gwOk = false; if (t.value) gapB.gwMsg = ''; render(); return; }
     if (t.getAttribute('data-gapb-ad-sys') != null) { gapB.adSys = t.value; gapB.adDone = false; if (t.value) gapB.adMsg = ''; render(); return; }
-    if (t.getAttribute('data-reg-q') != null) { regF.q = t.value; render(); if (String(t.value).trim().toLowerCase() === 'simrs' && el.querySelector('[data-conn-detail="simrs"]')) SH.etOk('xplat-conn-filter'); var inp = el.querySelector('[data-reg-q]'); if (inp) { inp.focus(); try { inp.setSelectionRange(t.value.length, t.value.length); } catch (e2) {} } }
+    if (t.getAttribute('data-reg-q') != null) { regF.q = t.value; render(); if (String(t.value).trim().toLowerCase() === 'simrs' && el.querySelector('[data-conn-detail="simrs"]')) App.success('xplat-conn-filter'); var inp = el.querySelector('[data-reg-q]'); if (inp) { inp.focus(); try { inp.setSelectionRange(t.value.length, t.value.length); } catch (e2) {} } }
   }
   function onChange(e) {
     var t = e.target;
@@ -233,11 +232,11 @@ App.page('esthink-connectors', async function (el) {
     var rst = t.closest && t.closest('[data-reg-reset]');
     if (rst) { regF = { q: '', type: 'all', status: 'all', owner: 'all' }; render(); return; }
     var cd = t.closest && t.closest('[data-conn-detail]');
-    if (cd) { openConnDetail(cd.getAttribute('data-conn-detail'), cd); if (cd.getAttribute('data-conn-detail') === 'simrs') SH.etOk('xplat-conn-detail'); return; }
+    if (cd) { openConnDetail(cd.getAttribute('data-conn-detail'), cd); if (cd.getAttribute('data-conn-detail') === 'simrs') App.success('xplat-conn-detail'); return; }
     var crt = t.closest && t.closest('[data-conn-retry]');
     if (crt) {
       var cc = CONNECTORS.filter(function (x) { return x.key === crt.getAttribute('data-conn-retry'); })[0];
-      if (cc) { ui.toast('success', 'Simulasi retry ' + cc.name + ': ' + cc.retries + ' percobaan ulang dengan backoff otomatis; duplikat tetap dibuang (dedup)'); if (cc.key === 'simrs') SH.etOk('xplat-conn-row-retry'); }
+      if (cc) { ui.toast('success', 'Simulasi retry ' + cc.name + ': ' + cc.retries + ' percobaan ulang dengan backoff otomatis; duplikat tetap dibuang (dedup)'); if (cc.key === 'simrs') App.success('xplat-conn-row-retry'); }
       return;
     }
   }

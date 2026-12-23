@@ -1,5 +1,5 @@
 // Service & Queue — replaces HEAD:src/screens/esthink/ServiceQueue.jsx
-// Libs: lib/esthinkData.js, lib/esthinkQueue.js, lib/spConfig.js (getSpConfig/getTemplate plain reads; React hooks useSpConfigs/useSpTemplates not called), lib/intelFilter.js. Helper: intelligence-filters.js (intel filter, mockLoad, deltaText ports).
+// Libs: lib/esthinkData.js, lib/esthinkQueue.js, lib/spConfig.js, lib/intelFilter.js. Helper: intelligence-filters.js (intel filter, deltaText ports, mock-load.js).
 App.page('esthink-queue', async function (el, ctx) {
   var h = App.h, ui = App.ui;
   await App.load('js/pages/esthink/shared/intelligence-filters.js');
@@ -16,16 +16,9 @@ App.page('esthink-queue', async function (el, ctx) {
   var STATUS_RANK = { critical: 0, warn: 1, ok: 2, na: 3 };
   var MONO = 'font-family:var(--font-mono);font-size:12px';
   function scoreColor(s) { return s > 70 ? 'var(--down)' : s > 40 ? 'var(--warn)' : 'var(--up)'; }
-  function queueBadge(status) {
-    if (status === 'critical') return h`<span class="badge badge-critical">KRITIS</span>`;
-    if (status === 'warn') return h`<span class="badge badge-warn">PERINGATAN</span>`;
-    if (status === 'ok') return h`<span class="badge badge-up">NORMAL</span>`;
-    return h`<span class="badge badge-unknown" title="Batas antrean belum dikonfigurasi">N/A</span>`;
-  }
   function parseWait(s) { var m = /(\d+)m(?:\s*(\d+)s)?/.exec(s || ''); return m ? (+m[1]) * 60 + (+(m[2] || 0)) : null; }
-  function fmtWait(sec) { return sec == null ? 'N/A' : Math.floor(sec / 60) + 'm ' + String(Math.round(sec % 60)).padStart(2, '0') + 's'; }
+  function fmtWait(sec) { return sec == null ? 'N/A' : D.secondsToWait(sec); }
   function utilColor(p) { return p >= 85 ? 'var(--down)' : p >= 60 ? 'var(--warn)' : 'var(--up)'; }
-  function fmtMin(sec) { return Math.floor(sec / 60) + 'm ' + String(sec % 60).padStart(2, '0') + 's'; }
   function bottleneck(len, thr, waitSec, slaSec) {
     if (!(thr > 0)) return null;
     var qn = Math.min(len / thr, 2) / 2;
@@ -52,11 +45,11 @@ App.page('esthink-queue', async function (el, ctx) {
   }
 
   var f = shared.createIntelFilter(IF, { comparison: 'weekOnly', seed: 5 });
-  var mock = shared.mockLoad('ok', 650);
+  var mock = window.EsthinkMock.mockLoad('ok', 650);
   var st = { tab: (ctx.params && ctx.params._tab === 'history') ? 'history' : 'live', domainPick: 'retail', picked: null, diningPick: null, drivePick: null };
-  var disposed = false, poll = null, destroys = [];
+  var disposed = false, destroys = [];
 
-  function cfgOf(sp) { return SC.getSpConfig ? SC.getSpConfig(sp.id) : null; }
+  function cfgOf(sp) { return SC.spStore.getConfig(sp.id); }
 
   function render() {
     if (disposed) return;
@@ -143,8 +136,8 @@ App.page('esthink-queue', async function (el, ctx) {
     var kds = domain === 'fnb' && kdsOutlets.length ? Q.KDS_PROXY[kdsOutlets[0].id] : null;
 
     var intel = shared.intelBar({ f: f, IF: IF, outlets: D.OUTLETS || [], modeLabel: days === 1 ? '1 hari \u00b7 per jam' : days + ' hari \u00b7 puncak harian' });
-    var domainTabs = h`<div style="display:flex;gap:6px;margin-bottom:12px" role="tablist" aria-label="Domain">${[['retail', 'Retail'], ['fnb', 'F&B']].map(function (pair) {
-      var id = pair[0], label = pair[1], disabled = !domainsAvail[id];
+    var domainTabs = h`<div style="display:flex;gap:6px;margin-bottom:12px" role="tablist" aria-label="Domain">${['retail', 'fnb'].map(function (id) {
+      var label = D.domainLabel(id), disabled = !domainsAvail[id];
       return h`<button type="button" role="tab" aria-selected="${domain === id ? 'true' : 'false'}" ${disabled ? 'disabled' : ''} ${disabled ? 'title="Tidak ada outlet ' + label + ' dalam pilihan outlet"' : ''} class="btn-sm${domain === id ? '' : '-outline'}" data-action="queue-domain" data-id="${id}">${label}</button>`;
     })}</div>`;
     var banner = ui.inlineNotice({ tone: 'info', icon: 'Clock', body: h`Waktu tunggu <b>Measured</b> berasal dari kamera (Vision); <b>Proxy</b> berasal dari import KDS (H-1) dan tidak digabung dengan Measured.${isLive ? ' Mode hari ini hanya memakai data kamera.' : ' Rentang ' + IF.fmtTanggal(f.from) + ' \u2013 ' + IF.fmtTanggal(f.to) + '.'}` });
@@ -216,7 +209,7 @@ App.page('esthink-queue', async function (el, ctx) {
             ? h`&gt; ${r.cfg.queueThreshold} org \u00b7 ${SC.fmtSla(r.cfg.slaSec)}`
             : h`<span style="color:var(--warn)">Belum diatur</span>`;
           var served = r.q && r.q.served != null ? r.q.served : '\u2014';
-          return h`<tr><td style="font-weight:500;color:var(--text-100)">${r.sp.name}${f.outlet === 'all' && outletObj2 ? h`<div style="font-size:10.5px;color:var(--text-300)">${outletObj2.name}</div>` : ''}</td><td style="font-size:12px;color:var(--text-300)">${zoneObj ? zoneObj.name : (r.q && r.q.zone ? r.q.zone : '\u2014')}</td><td><span style="${MONO};font-size:13px;font-weight:700;color:${r.cfg && r.cfg.queueThreshold && r.length > r.cfg.queueThreshold ? 'var(--down)' : 'var(--text-100)'}">${r.length}</span><span style="font-size:10px;color:var(--text-300);margin-left:3px">org</span></td><td style="${MONO}" title="${r.waitSec == null ? 'Kamera tidak mengirim durasi tunggu; proxy KDS tidak dipakai di mode live' : 'Measured (kamera)'}">${waitCell}</td>${maxWaitCell}<td style="${MONO};font-size:11.5px;color:var(--text-300);white-space:nowrap">${thrCell}</td><td>${scoreCell}</td><td style="${MONO};color:var(--text-200)">${served}</td>${abCell}<td>${queueBadge(r.status)}</td></tr>`;
+          return h`<tr><td style="font-weight:500;color:var(--text-100)">${r.sp.name}${f.outlet === 'all' && outletObj2 ? h`<div style="font-size:10.5px;color:var(--text-300)">${outletObj2.name}</div>` : ''}</td><td style="font-size:12px;color:var(--text-300)">${zoneObj ? zoneObj.name : (r.q && r.q.zone ? r.q.zone : '\u2014')}</td><td><span style="${MONO};font-size:13px;font-weight:700;color:${r.cfg && r.cfg.queueThreshold && r.length > r.cfg.queueThreshold ? 'var(--down)' : 'var(--text-100)'}">${r.length}</span><span style="font-size:10px;color:var(--text-300);margin-left:3px">org</span></td><td style="${MONO}" title="${r.waitSec == null ? 'Kamera tidak mengirim durasi tunggu; proxy KDS tidak dipakai di mode live' : 'Measured (kamera)'}">${waitCell}</td>${maxWaitCell}<td style="${MONO};font-size:11.5px;color:var(--text-300);white-space:nowrap">${thrCell}</td><td>${scoreCell}</td><td style="${MONO};color:var(--text-200)">${served}</td>${abCell}<td>${shared.queueBadge(r.status)}</td></tr>`;
         });
         var footNote = !anyMeasured ? h`<div style="padding:10px 16px;border-top:1px solid var(--border-dim);font-size:11px;color:var(--text-300)">Avg Tunggu N/A karena kamera outlet ini belum mengirim durasi tunggu. Bottleneck dihitung dari antrean saja. Kolom Max Tunggu &amp; Abandoned disembunyikan karena tidak didukung vendor.</div>` : '';
         statusInner = h`<div style="overflow-x:auto"><table class="table"><thead><tr><th>Service Point</th><th>Zona</th><th>Antrean</th><th>Avg Tunggu</th>${App.raw(headMax)}<th>Batas \u00b7 Target</th><th>Bottleneck</th><th>Served</th>${App.raw(headAb)}<th>Status</th></tr></thead><tbody>${bodyRows}</tbody></table>${footNote}</div>`;
@@ -227,7 +220,7 @@ App.page('esthink-queue', async function (el, ctx) {
           var avgs = days === 1 ? sArr : known(dailyOf(r.sp).map(function (d) { return d.avg; }));
           var avg = avgs.length ? avgs.reduce(function (a, v) { return a + v; }, 0) / avgs.length : null;
           var comp = thr > 0 && sArr.length ? Math.round((sArr.filter(function (v) { return v <= thr; }).length / sArr.length) * 100) : null;
-          return h`<tr><td style="font-weight:500;color:var(--text-100)">${r.sp.name}</td><td style="${MONO}">${avg == null ? '\u2014' : String(avg.toFixed(1)).replace('.', ',') + ' org'}</td><td style="${MONO}">${sArr.length ? Math.max.apply(null, sArr) + ' org' : '\u2014'}</td><td style="${MONO};color:var(--text-300)">${thr > 0 ? '&gt; ' + thr + ' org' : h`<span style="color:var(--warn)">Belum diatur</span>`}</td><td style="${MONO};color:${comp == null ? 'var(--text-300)' : comp >= 85 ? 'var(--up)' : 'var(--warn)'}">${comp == null ? 'N/A' : comp + '%'}</td><td style="${MONO}">${spikesInRange.filter(function (x) { return x.spId === r.sp.id; }).length}</td></tr>`;
+          return h`<tr><td style="font-weight:500;color:var(--text-100)">${r.sp.name}</td><td style="${MONO}">${avg == null ? '\u2014' : String(avg.toFixed(1)).replace('.', ',') + ' org'}</td><td style="${MONO}">${sArr.length ? Math.max.apply(null, sArr) + ' org' : '\u2014'}</td><td style="${MONO};color:var(--text-300)">${thr > 0 ? '> ' + thr + ' org' : h`<span style="color:var(--warn)">Belum diatur</span>`}</td><td style="${MONO};color:${comp == null ? 'var(--text-300)' : comp >= 85 ? 'var(--up)' : 'var(--warn)'}">${comp == null ? 'N/A' : comp + '%'}</td><td style="${MONO}">${spikesInRange.filter(function (x) { return x.spId === r.sp.id; }).length}</td></tr>`;
         });
         statusInner = h`<table class="table"><thead><tr><th>Service Point</th><th>Rata-rata Antrean</th><th>Puncak</th><th>Batas</th><th>Kepatuhan Batas</th><th>Spike</th></tr></thead><tbody>${perRows}</tbody></table>`;
       }
@@ -241,7 +234,7 @@ App.page('esthink-queue', async function (el, ctx) {
           var cfg = sp ? cfgOf(sp) : null;
           var thr = cfg ? cfg.queueThreshold : null;
           var mins = s.end ? (+s.end.slice(0, 2) * 60 + +s.end.slice(3)) - (+s.start.slice(0, 2) * 60 + +s.start.slice(3)) : null;
-          return h`<tr><td style="${MONO};font-size:11px;color:var(--text-300)">${s.id}</td><td style="font-weight:500;color:var(--text-100)">${sp ? sp.name : ''}</td><td style="${MONO};color:var(--text-300)">${IF.fmtTanggal(s.date)}</td><td style="${MONO}">${s.start}</td><td style="${MONO}">${s.end || '\u2014'}</td><td style="${MONO}">${mins == null ? 'berlangsung' : mins + ' mnt'}</td><td><span style="${MONO};font-weight:700;color:var(--down)">${s.peak} org</span></td><td style="${MONO};color:var(--text-300)">${thr > 0 ? '&gt; ' + thr : '\u2014'}</td><td>${s.end ? h`<span class="badge badge-up">Selesai</span>` : h`<span class="badge badge-critical">Aktif</span>`}</td><td><button type="button" class="btn-sm-ghost" data-action="queue-alert" data-id="${s.alertId || ''}" aria-label="Buka alert ${s.alertId || ''}">${s.alertId || ''} ${App.icon('ExternalLink', 11)}</button></td></tr>`;
+          return h`<tr><td style="${MONO};font-size:11px;color:var(--text-300)">${s.id}</td><td style="font-weight:500;color:var(--text-100)">${sp ? sp.name : ''}</td><td style="${MONO};color:var(--text-300)">${IF.fmtTanggal(s.date)}</td><td style="${MONO}">${s.start}</td><td style="${MONO}">${s.end || '\u2014'}</td><td style="${MONO}">${mins == null ? 'berlangsung' : mins + ' mnt'}</td><td><span style="${MONO};font-weight:700;color:var(--down)">${s.peak} org</span></td><td style="${MONO};color:var(--text-300)">${thr > 0 ? '> ' + thr : '\u2014'}</td><td>${s.end ? h`<span class="badge badge-up">Selesai</span>` : h`<span class="badge badge-critical">Aktif</span>`}</td><td><button type="button" class="btn-sm-ghost" data-action="queue-alert" data-id="${s.alertId || ''}" aria-label="Buka alert ${s.alertId || ''}">${s.alertId || ''} ${App.icon('ExternalLink', 11)}</button></td></tr>`;
         });
         statusInner = h`<div style="overflow-x:auto"><table class="table"><thead><tr><th>ID</th><th>Service Point</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Puncak</th><th>Batas</th><th>Status</th><th>Alert</th></tr></thead><tbody>${spikeRows}</tbody></table></div>`;
       }
@@ -262,14 +255,14 @@ App.page('esthink-queue', async function (el, ctx) {
       var diningBody = !dd
         ? ui.emptyState({ icon: 'Table2', title: 'Data meja belum tersedia', hint: 'Butuh master meja outlet dan kolom table_id, occupied_start_ts, occupied_end_ts di import KDS.' })
         : h`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">${ui.statCell({ label: 'Utilisasi meja', value: dd.tableUtil + '%', color: utilColor(dd.tableUtil) })}${ui.statCell({ label: 'Utilisasi kursi', value: dd.seatUtil + '%', color: utilColor(dd.seatUtil) })}${ui.statCell({ label: 'Jam puncak', value: dd.peak.h + ' \u00b7 ' + dd.peak.table + '%', color: utilColor(dd.peak.table) })}${ui.statCell({ label: 'Meja / kursi aktif', value: dd.tables + ' / ' + dd.seats })}</div><div data-queue-dining style="min-height:170px"></div><div style="display:flex;gap:14px;font-size:11px;color:var(--text-300);margin:4px 0 10px"><span><span style="color:#3B82F6">\u25a0</span> Utilisasi meja</span><span><span style="color:#A78BFA">\u25a0</span> Utilisasi kursi</span></div><table class="table"><thead><tr><th>Zona</th><th>Meja</th><th>Kursi</th><th>Util. meja</th><th>Util. kursi</th><th>Puncak</th></tr></thead><tbody>${dd.zones.map(function (z) { return h`<tr><td style="font-weight:500;color:var(--text-100)">${z.name}</td><td style="${MONO}">${z.tables}</td><td style="${MONO}">${z.seats}</td><td style="${MONO};color:${utilColor(z.tableUtil)}">${z.tableUtil}%</td><td style="${MONO};color:${utilColor(z.seatUtil)}">${z.seatUtil}%</td><td style="${MONO}">${String(z.peakHour).padStart(2, '0')}:00 \u00b7 ${z.peak}%</td></tr>`; })}</tbody></table><div style="font-size:11px;color:var(--text-300);margin-top:10px">Proxy dari import KDS \u00b7 s.d. ${IF.fmtTanggal(dd.lastDate)} \u00b7 ${dd.daysImported}/${dd.daysTotal} hari terimport \u00b7 angka per jam = rata-rata hari terimport</div>`;
-      var tpl = SC.getTemplate ? SC.getTemplate('drive_thru') : null;
+      var tpl = SC.spStore.getTemplate('drive_thru');
       var driveTarget = tpl && tpl.slaSec != null ? tpl.slaSec : 240;
       var driveList = outletsInScope.filter(function (o) { return o.format === 'drive_thru' && Q.driveThruOf(o.id, driveTarget); });
       var driveId = driveList.some(function (o) { return o.id === st.drivePick; }) ? st.drivePick : (driveList[0] && driveList[0].id);
       var dt = driveId ? Q.driveThruOf(driveId, driveTarget) : null;
       var driveBody = !dt
         ? ui.emptyState({ icon: 'Car', title: 'Tidak ada outlet drive-thru', hint: 'Tampil untuk outlet berformat drive-thru dengan kolom lane_enter_ts & service_complete_ts terisi.' })
-        : h`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">${ui.statCell({ label: 'Rata-rata', value: fmtMin(dt.avg), color: dt.avg > driveTarget ? 'var(--down)' : 'var(--up)' })}${ui.statCell({ label: 'P90', value: fmtMin(dt.p90), color: dt.p90 > driveTarget ? 'var(--warn)' : 'var(--up)' })}${ui.statCell({ label: 'Kepatuhan ' + SC.fmtSla(driveTarget), value: dt.compliance + '%', color: dt.compliance >= 85 ? 'var(--up)' : 'var(--warn)' })}${ui.statCell({ label: 'Kendaraan / hari', value: Number(dt.cars).toLocaleString('id-ID') })}</div><div data-queue-drive style="min-height:170px"></div><div style="display:flex;gap:14px;font-size:11px;color:var(--text-300);margin:4px 0 10px"><span><span style="color:#3B82F6">\u25a0</span> Rata-rata</span><span><span style="color:#F59E0B">\u25a0</span> P90</span><span><span style="color:var(--down)">\u2504</span> Target ${SC.fmtSla(driveTarget)}</span></div>${dt.overTarget && dt.overTarget.length ? ui.inlineNotice({ tone: 'warn', icon: 'AlertTriangle', body: h`Rata-rata melewati target pada jam ${dt.overTarget.join(', ')} (puncak ${dt.peak.h}, ${fmtMin(dt.peak.avg)} \u00b7 ${dt.peak.cars} kendaraan).` }) : ''}<div style="font-size:11px;color:var(--text-300);margin-top:10px">Proxy dari import KDS \u00b7 s.d. ${IF.fmtTanggal(dt.lastDate)} \u00b7 ${dt.daysImported}/${dt.daysTotal} hari terimport \u00b7 angka per jam = rata-rata hari terimport</div>`;
+        : h`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">${ui.statCell({ label: 'Rata-rata', value: D.secondsToWait(dt.avg), color: dt.avg > driveTarget ? 'var(--down)' : 'var(--up)' })}${ui.statCell({ label: 'P90', value: D.secondsToWait(dt.p90), color: dt.p90 > driveTarget ? 'var(--warn)' : 'var(--up)' })}${ui.statCell({ label: 'Kepatuhan ' + SC.fmtSla(driveTarget), value: dt.compliance + '%', color: dt.compliance >= 85 ? 'var(--up)' : 'var(--warn)' })}${ui.statCell({ label: 'Kendaraan / hari', value: Number(dt.cars).toLocaleString('id-ID') })}</div><div data-queue-drive style="min-height:170px"></div><div style="display:flex;gap:14px;font-size:11px;color:var(--text-300);margin:4px 0 10px"><span><span style="color:#3B82F6">\u25a0</span> Rata-rata</span><span><span style="color:#F59E0B">\u25a0</span> P90</span><span><span style="color:var(--down)">\u2504</span> Target ${SC.fmtSla(driveTarget)}</span></div>${dt.overTarget && dt.overTarget.length ? ui.inlineNotice({ tone: 'warn', icon: 'AlertTriangle', body: h`Rata-rata melewati target pada jam ${dt.overTarget.join(', ')} (puncak ${dt.peak.h}, ${D.secondsToWait(dt.peak.avg)} \u00b7 ${dt.peak.cars} kendaraan).` }) : ''}<div style="font-size:11px;color:var(--text-300);margin-top:10px">Proxy dari import KDS \u00b7 s.d. ${IF.fmtTanggal(dt.lastDate)} \u00b7 ${dt.daysImported}/${dt.daysTotal} hari terimport \u00b7 angka per jam = rata-rata hari terimport</div>`;
       function outletPicker(list, val, action) {
         if (!list || list.length < 2) return '';
         return h`<select class="select" aria-label="Pilih outlet" data-action="${action}" style="font-size:11.5px;height:28px;padding:2px 8px;width:auto">${list.map(function (o) { return h`<option value="${o.id}" ${o.id === val ? 'selected' : ''}>${o.name}</option>`; })}</select>`;
@@ -312,7 +305,7 @@ App.page('esthink-queue', async function (el, ctx) {
       var diningId2 = diningList2.some(function (o) { return o.id === st.diningPick; }) ? st.diningPick : (diningList2[0] && diningList2[0].id);
       var dd2 = diningId2 ? Q.diningOf(diningId2) : null;
       if (dEl && dd2) mount('[data-queue-dining]', { type: 'bar', height: 170, legend: false, categories: dd2.hourly.map(function (x) { return x.h; }), series: [{ name: 'Utilisasi meja', data: dd2.hourly.map(function (x) { return x.table; }) }, { name: 'Utilisasi kursi', data: dd2.hourly.map(function (x) { return x.seat; }) }], colors: ['#3B82F6', '#A78BFA'], yFormatter: function (v) { return v + '%'; } });
-      var tpl2 = SC.getTemplate ? SC.getTemplate('drive_thru') : null;
+      var tpl2 = SC.spStore.getTemplate('drive_thru');
       var driveTarget2 = tpl2 && tpl2.slaSec != null ? tpl2.slaSec : 240;
       var driveList2 = outletsInScope.filter(function (o) { return o.format === 'drive_thru' && Q.driveThruOf(o.id, driveTarget2); });
       var driveId2 = driveList2.some(function (o) { return o.id === st.drivePick; }) ? st.drivePick : (driveList2[0] && driveList2[0].id);
@@ -321,10 +314,6 @@ App.page('esthink-queue', async function (el, ctx) {
     }
   }
 
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (mock.isReady() || mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
-  }
   function onTab(e) {
     var t = e.target && e.target.closest ? e.target.closest('[data-va3-tab]') : null;
     if (t && e.detail && e.detail.id) { st.tab = e.detail.id; render(); }
@@ -343,9 +332,9 @@ App.page('esthink-queue', async function (el, ctx) {
       var next = cur.indexOf(id) >= 0 ? cur.filter(function (x) { return x !== id; }) : (cur.length >= 5 ? cur : cur.concat([id]));
       st.picked = next; render(); return;
     }
-    if (target.closest && target.closest('[data-action="queue-zones"]')) { e.preventDefault(); if (ctx.navigate) ctx.navigate('esthink-zones'); return; }
+    if (target.closest && target.closest('[data-action="queue-zones"]')) { e.preventDefault(); ctx.navigate('esthink-admin', { _tab: 'zones' }); return; }
     if (target.closest && target.closest('[data-action="queue-alert"]')) { if (ctx.navigate) ctx.navigate('esthink-alerts'); return; }
-    if (target.closest && target.closest('[data-action="queue-retry"]')) { mock.reload(); render(); restartPoll(); }
+    if (target.closest && target.closest('[data-action="queue-retry"]')) { mock.reload(); render(); mock.watch(render); }
   }
   function onChange(e) {
     var t = e.target;
@@ -356,11 +345,10 @@ App.page('esthink-queue', async function (el, ctx) {
   el.addEventListener('click', onClick);
   el.addEventListener('change', onChange);
   el.addEventListener('va3:tab-change', onTab);
-  render(); restartPoll();
+  render(); mock.watch(render);
   return function () {
     disposed = true;
     mock.destroy();
-    if (poll) clearInterval(poll);
     clearCharts();
     el.removeEventListener('click', onClick);
     el.removeEventListener('change', onChange);

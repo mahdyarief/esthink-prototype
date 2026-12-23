@@ -134,7 +134,7 @@
       var a = e.target.closest ? e.target.closest('[data-action]') : null;
       if (!a) return;
       var act = a.getAttribute('data-action');
-      if (act === 'experience-exit') { ctx.navigate('esthink-survey', { _tab: 'survey' }); }
+      if (act === 'experience-exit') { ctx.navigate('esthink-experience', { _tab: 'survey' }); }
       else if (act === 'experience-star' || act === 'experience-rate') { pickRating(Number(a.getAttribute('data-n'))); }
       else if (act === 'experience-chip') {
         var v = a.getAttribute('data-v');

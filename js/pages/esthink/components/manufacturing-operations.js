@@ -1,9 +1,10 @@
 // Manufacturing gap console (FR-N01..N17 sisa) — halaman baru, simulasi lokal.
 // Semua aksi hanya membaca/memproses contoh simulasi di browser. Tidak ada
 // perintah yang dikirim ke PLC/SCADA/MES/ERP. Hasil hilang saat halaman ditutup.
+import '../shared/local-config.js';
 (function () {
   'use strict';
-  var App = window.App, h = App.h, ui = App.ui, X = null, Xp = null, host = null;
+  var App = window.App, h = App.h, ui = App.ui, X = null, idr = null, Xp = null, host = null;
   function defaultSTfn() {
     return {
       sp: '', mesMsg: '', mes: null,
@@ -51,9 +52,7 @@
     { plant: 'Cikarang — Labeling', cohort: 'Minuman botol — Labeling', oee: 61.5, fpy: 93.0 }
   ];
   // App.h escapes interpolations (js/core/app.js escapeHtml); no local esc wrapper.
-  function rp(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
   function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; }
-  function ok(ev) { window.dispatchEvent(new CustomEvent('et:success', { detail: ev })); }
   function optList(cur, list, ph) {
     return h`<option value=\"\">${ph}</option>${list.map(function (v) { return h`<option${cur === v ? ' selected' : ''}>${v}</option>`; })}`;
   }
@@ -72,7 +71,7 @@
       </div>` : '';
     var reconRows = ST.recon ? h`<div style=\"display:grid;gap:6px;font-size:12.5px;min-width:0\" data-gap-recon-result>
       ${X.MFG_LINES.map(function (l, i) {
-        var delta = [0.2, -0.6, 1.8, -0.3][i];
+        var delta = X.MFG_ERP_DELTA[i];
         var erp = Math.round(l.output * (1 + delta / 100));
         var cocok = Math.abs(delta) <= 0.5;
         return h`<div style=\"display:flex;gap:10px;flex-wrap:wrap;align-items:center\" data-gap-recon-row=\"${l.line}\">
@@ -97,9 +96,9 @@
       <div>Biaya per unit ${ST.cpuLine} · shift ${ST.cpuShift} · sumber ERP (contoh simulasi) · tersedia sebelum closing</div>
       ${[['Material', ST.cpu.mat], ['Labor', ST.cpu.lab], ['Overhead', ST.cpu.oh]].map(function (kv) {
         var v = kv[1][0] - kv[1][1], fav = v <= 0;
-        return h`<div style=\"display:flex;gap:10px;flex-wrap:wrap\"><strong style=\"min-width:0;flex:0 1 90px\">${kv[0]}</strong><span>Aktual ${rp(kv[1][0])}</span><span>Standar ${rp(kv[1][1])}</span><span style=\"color:${fav ? 'var(--up)' : 'var(--down)'}\">${v > 0 ? '+' : v < 0 ? '−' : ''}${rp(Math.abs(v))}</span><span class=\"badge ${fav ? 'badge-up' : 'badge-warn'}\">${fav ? 'Favorable' : 'Unfavorable'}</span></div>`;
+        return h`<div style=\"display:flex;gap:10px;flex-wrap:wrap\"><strong style=\"min-width:0;flex:0 1 90px\">${kv[0]}</strong><span>Aktual ${idr(kv[1][0])}</span><span>Standar ${idr(kv[1][1])}</span><span style=\"color:${fav ? 'var(--up)' : 'var(--down)'}\">${v > 0 ? '+' : v < 0 ? '−' : ''}${idr(Math.abs(v))}</span><span class=\"badge ${fav ? 'badge-up' : 'badge-warn'}\">${fav ? 'Favorable' : 'Unfavorable'}</span></div>`;
       })}
-      <div>Total aktual <strong>${rp(ST.cpu.mat[0] + ST.cpu.lab[0] + ST.cpu.oh[0])}</strong> vs standar <strong>${rp(ST.cpu.mat[1] + ST.cpu.lab[1] + ST.cpu.oh[1])}</strong></div></div>` : '';
+      <div>Total aktual <strong>${idr(ST.cpu.mat[0] + ST.cpu.lab[0] + ST.cpu.oh[0])}</strong> vs standar <strong>${idr(ST.cpu.mat[1] + ST.cpu.lab[1] + ST.cpu.oh[1])}</strong></div></div>` : '';
     var bnBody = ST.bn ? h`<div data-gap-bn-result style=\"font-size:12.5px\">Bottleneck shift ${ST.bnShift} pada <strong>${ST.bnLine}</strong>: stasiun <strong>${ST.bn.station}</strong> ditandai. Evidence: siklus aktual ${ST.bn.cycle} dari ideal (melewati takt), antrean WIP ${ST.bn.wip} unit, utilisasi ${ST.bn.util}%.</div>` : '';
     var benchBody = ST.bench ? h`<div data-gap-bench-result style=\"display:grid;gap:6px;font-size:12.5px;min-width:0\">
       <div>Cohort setara: <strong>${ST.benchCohort}</strong> (tipe proses &amp; produk sama)</div>
@@ -177,7 +176,7 @@
           </div>
           <div><strong>Estimasi</strong> = unit hilang × kontribusi margin per unit. Asumsi margin terlihat dan dapat diubah di atas.</div>
           <div role=\"status\" data-gap-cost-msg>${ST.costMsg}</div>
-          ${ST.cost ? h`<div data-gap-cost-result>Estimasi biaya downtime: <strong>${rp(ST.cost.lost * ST.cost.margin)}</strong> = ${X.num(ST.cost.lost)} unit × ${rp(ST.cost.margin)} (label: estimasi, contoh simulasi).</div>` : ''}
+          ${ST.cost ? h`<div data-gap-cost-result>Estimasi biaya downtime: <strong>${idr(ST.cost.lost * ST.cost.margin)}</strong> = ${X.num(ST.cost.lost)} unit × ${idr(ST.cost.margin)} (label: estimasi, contoh simulasi).</div>` : ''}
         </div>` })}
       ${ui.sectionCard({ title: 'Drift FPY / scrap rate (FR-N14)', sub: 'Uji apakah FPY berada di bawah nilai acuan dikurangi ambang selama durasi minimum.', body: h`
         <div style=\"display:grid;gap:8px;font-size:12.5px;min-width:0\">
@@ -206,7 +205,7 @@
       ${ui.sectionCard({ title: 'Kehadiran staf per lini (FR-N15)', sub: 'Bandingkan kehadiran tim per lini dengan capaian produksi terhadap target shift.', body: h`
         <div style=\"display:grid;gap:8px;font-size:12.5px;min-width:0\">
           <label>Shift<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-staff-shift aria-label=\"Shift staffing\">
-            ${['Pagi', 'Siang', 'Malam'].map(function (s) { return h`<option${ST.staffShift === s ? ' selected' : ''}>${s}</option>`; })}
+            ${X.MFG_SHIFTS.map(function (s) { return h`<option${ST.staffShift === s ? ' selected' : ''}>${s}</option>`; })}
           </select></label>
           <div><button type=\"button\" class=\"btn-sm\" data-gap-staff-btn>Analisis staf</button></div>
           <div role=\"status\" data-gap-staff-msg>${ST.staffMsg}</div>${staffBody}
@@ -215,7 +214,7 @@
         <div style=\"display:grid;gap:8px;font-size:12.5px;min-width:0\">
           <div class=\"mfg-form\" style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end\">
             <label>Lini / produk<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-cpu-line aria-label=\"Lini biaya per unit\">${optList(ST.cpuLine, lines, 'Pilih lini…')}</select></label>
-            <label>Shift<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-cpu-shift aria-label=\"Shift biaya per unit\">${['Pagi', 'Siang', 'Malam'].map(function (s) { return h`<option${ST.cpuShift === s ? ' selected' : ''}>${s}</option>`; })}</select></label>
+            <label>Shift<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-cpu-shift aria-label=\"Shift biaya per unit\">${X.MFG_SHIFTS.map(function (s) { return h`<option${ST.cpuShift === s ? ' selected' : ''}>${s}</option>`; })}</select></label>
             <button type=\"button\" class=\"btn-sm\" data-gap-cpu-btn>Muat biaya</button>
           </div>
           <div role=\"status\" data-gap-cpu-msg>${ST.cpuMsg}</div>${cpuBody}
@@ -236,7 +235,7 @@
         <div style=\"display:grid;gap:8px;font-size:12.5px;min-width:0\">
           <div class=\"mfg-form\" style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end\">
             <label>Lini<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-bn-line aria-label=\"Lini bottleneck\">${optList(ST.bnLine, lines, 'Pilih lini…')}</select></label>
-            <label>Shift<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-bn-shift aria-label=\"Shift bottleneck\">${['Pagi', 'Siang', 'Malam'].map(function (s) { return h`<option${ST.bnShift === s ? ' selected' : ''}>${s}</option>`; })}</select></label>
+            <label>Shift<select class=\"select\" style=\"display:block;width:100%;min-width:0;margin-top:0\" data-gap-bn-shift aria-label=\"Shift bottleneck\">${X.MFG_SHIFTS.map(function (s) { return h`<option${ST.bnShift === s ? ' selected' : ''}>${s}</option>`; })}</select></label>
             <button type=\"button\" class=\"btn-sm\" data-gap-bn-btn>Cari hambatan</button>
           </div>
           <div role=\"status\" data-gap-bn-msg>${ST.bnMsg}</div>${bnBody}
@@ -301,27 +300,27 @@
     if (t.hasAttribute('data-gap-poll')) {
       ST.sp = val('[data-gap-sp]');
       if (!ST.sp || !MES[ST.sp]) { ST.mesMsg = 'Belum tersimpan: pilih Service Point dahulu.'; ST.mes = null; render(); return; }
-      ST.mes = MES[ST.sp]; ST.mesMsg = 'Data contoh dimuat dari gateway read-only (simulasi).'; render(); ok('gap-n01-poll'); return;
+      ST.mes = MES[ST.sp]; ST.mesMsg = 'Data contoh dimuat dari gateway read-only (simulasi).'; render(); App.success('gap-n01-poll'); return;
     }
     if (t.hasAttribute('data-gap-recon-btn')) {
-      ST.recon = true; render(); ok('gap-n02-recon'); return;
+      ST.recon = true; render(); App.success('gap-n02-recon'); return;
     }
     if (t.hasAttribute('data-gap-sec-btn')) {
-      ST.secDone = true; ST.secBlocked = ST.secBlocked || 'Uji keamanan lokal selesai.'; render(); ok('gap-n11-sectest'); return;
+      ST.secDone = true; ST.secBlocked = ST.secBlocked || 'Uji keamanan lokal selesai.'; render(); App.success('gap-n11-sectest'); return;
     }
     if (t.hasAttribute('data-gap-ev-btn')) {
       ST.evType = val('[data-gap-evtype]') || ST.evType;
       if (ST.evType === 'planned') {
         ST.evMsg = 'Berhenti terencana Lini 2 12.00–12.30 tercatat — tidak memicu alert (sesuai FR-N03).'; ST.evAlert = false; render(); return;
       }
-      ST.evMsg = 'Alert terbit < 1 menit sejak perubahan state DOWN Lini 3 (contoh simulasi).'; ST.evAlert = true; render(); ok('gap-n03-alert'); return;
+      ST.evMsg = 'Alert terbit < 1 menit sejak perubahan state DOWN Lini 3 (contoh simulasi).'; ST.evAlert = true; render(); App.success('gap-n03-alert'); return;
     }
     if (t.hasAttribute('data-gap-rel-btn')) {
       ST.relMachine = val('[data-gap-rel-line]');
       var rel = X.MFG_RELIABILITY.filter(function (r) { return r.line === ST.relMachine; })[0];
       if (!rel) { ST.relMsg = 'Belum tersimpan: pilih mesin/lini dahulu.'; ST.rel = null; render(); return; }
       ST.rel = rel; ST.relMsg = 'Keandalan dihitung dari event contoh 30 hari (simulasi).'; render();
-      if (rel.failures >= 3) ok('gap-n06-reliability'); else ok('gap-n06-sampel');
+      if (rel.failures >= 3) App.success('gap-n06-reliability'); else App.success('gap-n06-sampel');
       return;
     }
     if (t.hasAttribute('data-gap-cost-btn')) {
@@ -331,7 +330,7 @@
       }
       ST.lostUnits = String(Math.round(lost)); ST.marginRp = String(Math.round(margin));
       ST.cost = { lost: Math.round(lost), margin: Math.round(margin) };
-      ST.costMsg = 'Estimasi dihitung lokal (simulasi).'; render(); ok('gap-n09-cost'); return;
+      ST.costMsg = 'Estimasi dihitung lokal (simulasi).'; render(); App.success('gap-n09-cost'); return;
     }
     if (t.hasAttribute('data-gap-fpy-btn')) {
       var base = num(val('[data-gap-fpy-base]')), thr = num(val('[data-gap-fpy-thr]')),
@@ -341,7 +340,7 @@
       var savedFpy = lsSave();
       if (now < base - thr && cur >= mind) {
         ST.fpyMsg = 'Alert drift FPY: FPY ' + X.pct(now) + ' di bawah ambang ' + X.pct(base - thr) + ' selama ' + cur + ' menit ≥ ' + mind + ' menit (simulasi lokal' + (savedFpy ? '; aturan baseline/threshold/durasi tersimpan untuk tenant/pengguna ini' : '; penyimpanan lokal tidak tersedia') + ').';
-        render(); ok('gap-n14-fpy'); return;
+        render(); App.success('gap-n14-fpy'); return;
       }
       ST.fpyMsg = now < base - thr
         ? 'Belum alert: FPY di bawah ambang tetapi baru ' + cur + ' menit, belum mencapai durasi minimum ' + mind + ' menit (simulasi).'
@@ -352,14 +351,14 @@
       ST.ppeZone = val('[data-gap-ppe-zone]');
       var zo = X.MFG_PPE_ZONES.filter(function (z) { return z.zone === ST.ppeZone; })[0];
       if (!zo) { ST.ppeMsg = 'Belum tersimpan: pilih zona dahulu.'; ST.ppe = null; render(); return; }
-      ST.ppe = zo; ST.ppeMsg = 'Agregat zona dimuat dari metadata Vision contoh (simulasi).'; render(); ok('gap-n07-ppe'); return;
+      ST.ppe = zo; ST.ppeMsg = 'Agregat zona dimuat dari metadata Vision contoh (simulasi).'; render(); App.success('gap-n07-ppe'); return;
     }
     if (t.hasAttribute('data-gap-intr-btn')) {
       ST.intrZone = val('[data-gap-intr-zone]');
       if (!ST.intrZone) { ST.intrMsg = 'Belum tersimpan: pilih zona bahaya dahulu.'; ST.intr = null; render(); return; }
       ST.intrCount += 1;
       ST.intr = [ST.intrZone + ' · pukul 09.12 · durasi 3 mnt · 2 orang di zona · alert < 1 menit'];
-      ST.intrMsg = 'Event intrusi tercatat lokal (simulasi).'; render(); ok('gap-n08-intrusion'); return;
+      ST.intrMsg = 'Event intrusi tercatat lokal (simulasi).'; render(); App.success('gap-n08-intrusion'); return;
     }
     if (t.hasAttribute('data-gap-staff-btn')) {
       ST.staffShift = val('[data-gap-staff-shift]') || ST.staffShift;
@@ -373,12 +372,12 @@
           sig: a < nd ? 'Kurang staf (understaffing)' : a > nd ? 'Lebih staf (overstaffing)' : 'Staf cukup'
         };
       });
-      ST.staffMsg = 'Sinyal per lini dihitung dari agregat contoh (simulasi).'; render(); ok(ST.staffShift === 'Siang' ? 'gap-n15-staff-siang' : 'gap-n15-staff'); return;
+      ST.staffMsg = 'Sinyal per lini dihitung dari agregat contoh (simulasi).'; render(); App.success(ST.staffShift === 'Siang' ? 'gap-n15-staff-siang' : 'gap-n15-staff'); return;
     }
     if (t.hasAttribute('data-gap-cpu-btn')) {
       ST.cpuLine = val('[data-gap-cpu-line]'); ST.cpuShift = val('[data-gap-cpu-shift]') || ST.cpuShift;
       if (!UNITCOST[ST.cpuLine]) { ST.cpuMsg = 'Belum tersimpan: pilih lini/produk dahulu.'; ST.cpu = null; render(); return; }
-      ST.cpu = UNITCOST[ST.cpuLine]; ST.cpuMsg = 'Biaya per unit ERP dimuat (simulasi), tersedia sebelum closing.'; render(); ok('gap-n16-unitcost'); return;
+      ST.cpu = UNITCOST[ST.cpuLine]; ST.cpuMsg = 'Biaya per unit ERP dimuat (simulasi), tersedia sebelum closing.'; render(); App.success('gap-n16-unitcost'); return;
     }
     if (t.hasAttribute('data-gap-stock-btn')) {
       var thrD = num(val('[data-gap-stock-thr]'));
@@ -386,16 +385,13 @@
       ST.stockThresh = String(Math.round(thrD)); ST.stockDone = true;
       var savedStock = lsSave();
       ST.stockMsg = 'Kategori persediaan ERP ditandai terhadap ambang ' + ST.stockThresh + ' hari (simulasi lokal' + (savedStock ? '; ambang tersimpan untuk tenant/pengguna ini' : '; penyimpanan lokal tidak tersedia') + ').';
-      render(); ok('gap-n17-stock'); return;
+      render(); App.success('gap-n17-stock'); return;
     }
     if (t.hasAttribute('data-gap-bn-btn')) {
       ST.bnLine = val('[data-gap-bn-line]'); ST.bnShift = val('[data-gap-bn-shift]') || ST.bnShift;
       if (!ST.bnLine) { ST.bnMsg = 'Belum tersimpan: pilih lini dahulu.'; ST.bn = null; render(); return; }
-      var sts = STATIONS[ST.bnLine] || [];
-      var bi = X.MFG_LINES.map(function (l) { return l.line; }).indexOf(ST.bnLine);
-      ST.bn = { station: sts[(bi + (ST.bnShift === 'Siang' ? 1 : ST.bnShift === 'Malam' ? 2 : 0)) % Math.max(1, sts.length)] || '—',
-        cycle: '+18%', wip: 14 + bi * 7, util: [97, 92, 99, 88][bi] };
-      ST.bnMsg = 'Bottleneck ditandai dengan evidence (simulasi).'; render(); ok('gap-n05-bottleneck'); return;
+      ST.bn = X.mfgBottleneck(X.MFG_LINES.findIndex(function (l) { return l.line === ST.bnLine; }), X.MFG_SHIFTS.indexOf(ST.bnShift));
+      ST.bnMsg = 'Bottleneck ditandai dengan evidence (simulasi).'; render(); App.success('gap-n05-bottleneck'); return;
     }
     if (t.hasAttribute('data-gap-rule-btn')) {
       ST.ruleLine = val('[data-gap-rule-line]') || ST.ruleLine;
@@ -404,49 +400,22 @@
       var saved = ST.ruleLine + ': threshold alert downtime ' + Math.round(thrV) + ' menit (tersimpan lokal, simulasi).';
       ST.rules = ST.rules.concat([saved]).slice(-10); ST.ruleThr = String(Math.round(thrV));
       var savedRule = lsSave();
-      ST.ruleMsg = 'Threshold ' + ST.ruleLine + ' ' + Math.round(thrV) + ' menit tersimpan' + (savedRule ? ' untuk tenant/pengguna ini dan tetap ada sesudah reload Free Use' : ' lokal sesi ini saja (penyimpanan tidak tersedia)') + ' (simulasi).'; render(); ok('gap-n10-rule'); return;
+      ST.ruleMsg = 'Threshold ' + ST.ruleLine + ' ' + Math.round(thrV) + ' menit tersimpan' + (savedRule ? ' untuk tenant/pengguna ini dan tetap ada sesudah reload Free Use' : ' lokal sesi ini saja (penyimpanan tidak tersedia)') + ' (simulasi).'; render(); App.success('gap-n10-rule'); return;
     }
     if (t.hasAttribute('data-gap-bench-btn')) {
       ST.benchCohort = val('[data-gap-bench-cohort]');
       var rows = BENCH.filter(function (r) { return r.cohort === ST.benchCohort; });
       if (!rows.length) { ST.benchMsg = 'Belum tersimpan: pilih cohort dahulu.'; ST.bench = null; render(); return; }
-      ST.bench = rows; ST.benchMsg = 'Benchmark cohort setara dimuat (simulasi).'; render(); ok('gap-n12-benchmark'); return;
+      ST.bench = rows; ST.benchMsg = 'Benchmark cohort setara dimuat (simulasi).'; render(); App.success('gap-n12-benchmark'); return;
     }
   }
-  var STATIONS = {
-    'Lini 1 — Filling': ['Pengisian', 'Penutupan awal', 'Pemeriksaan visual'],
-    'Lini 2 — Capping': ['Pemasangan tutup', 'Pengencangan', 'Pemeriksaan torsi'],
-    'Lini 3 — Labeling': ['Pemberian label', 'Pemeriksaan sensor label', 'QC akhir'],
-    'Lini 4 — Packing': ['Pengemasan karton', 'Penyegelan', 'Paletisasi']
-  };
-  var LSKEY = null, LSOK = false;
-  function identityOf(ctx) {
-    var email = ctx && ctx.state && ctx.state.auth && ctx.state.auth.email;
-    var tenant = ctx && (ctx.tenantId || ctx.tenantName);
-    if (!email || !tenant) return null;
-    return { tenant: String(tenant), user: String(email) };
-  }
-  function lsInit(ctx) {
-    var id = identityOf(ctx);
-    if (!id) { LSKEY = null; LSOK = false; return false; }
-    LSKEY = 'esthink:mfg-gap:' + encodeURIComponent(id.tenant) + ':' + encodeURIComponent(id.user) + ':v1';
-    try { LSOK = !!window.localStorage; } catch (e) { LSOK = false; }
-    return true;
-  }
-  function lsLoad() {
-    if (!LSOK || !LSKEY) return null;
-    try { var raw = window.localStorage.getItem(LSKEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
-  }
+  var store = null;
   function lsSave() {
-    if (!LSOK || !LSKEY) return false;
-    try {
-      window.localStorage.setItem(LSKEY, JSON.stringify({
-        ruleLine: ST.ruleLine, ruleThr: ST.ruleThr, rules: ST.rules,
-        fpyBase: ST.fpyBase, fpyThr: ST.fpyThr, fpyMin: ST.fpyMin,
-        stockThresh: ST.stockThresh, savedAt: 'simulasi-lokal'
-      }));
-      return true;
-    } catch (e) { return false; }
+    return store.save({
+      ruleLine: ST.ruleLine, ruleThr: ST.ruleThr, rules: ST.rules,
+      fpyBase: ST.fpyBase, fpyThr: ST.fpyThr, fpyMin: ST.fpyMin,
+      stockThresh: ST.stockThresh, savedAt: 'simulasi-lokal'
+    });
   }
   function lsApply(d) {
     if (!d) return;
@@ -466,20 +435,20 @@
     // the user scroll the last control clear of it instead of it staying
     // blocked behind the toggle at maximum scroll.
     try { if (window.ETDemo && window.ETDemo.active) box.style.paddingBottom = '160px'; } catch (e) {}
-    var idNow = identityOf(ctx);
+    var idNow = window.LocalConfig.identityOf(ctx);
     var idKey = idNow ? idNow.tenant + '|' + idNow.user : null;
     if (idKey !== lastIdentityKey) {
       ST = defaultSTfn();
       lastIdentityKey = idKey;
     }
-    var hasId = lsInit(ctx);
-    if (hasId) lsApply(lsLoad());
+    store = window.LocalConfig.open(idNow && 'esthink:mfg-gap:' + encodeURIComponent(idNow.tenant) + ':' + encodeURIComponent(idNow.user) + ':v1');
+    lsApply(store.load());
     box.addEventListener('input', onInput);
     box.addEventListener('change', onChange);
     box.addEventListener('click', onClick);
     if (X) { render(); return; }
-    Xp = Xp || App.lib('lib/esthinkExpansion.js');
-    Xp.then(function (lib) { X = lib; if (host === box) render(); })
+    Xp = Xp || Promise.all([App.lib('lib/esthinkExpansion.js'), App.lib('lib/finance.js')]);
+    Xp.then(function (libs) { X = libs[0]; idr = libs[1].idr; if (host === box) render(); })
       .catch(function (e) { if (host === box) box.innerHTML = String(ui.errorState({ message: e.message })); });
   }
   window.MfgGap = { mount: mount };

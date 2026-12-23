@@ -8,8 +8,6 @@ App.page('esthink-x-bh-fin', async function (el, ctx) {
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false;
-  function ratio(v, dp) { return v == null || isNaN(v) ? 'N/A' : v.toFixed(dp == null ? 2 : dp).replace('.', ','); }
-  function div(a, b) { return b > 0 ? a / b : null; }
 
   // Kamus rumus versi simulasi lokal. Perubahan versi dicatat di audit log halaman ini.
   var st = { version: 'v3', audit: [
@@ -40,24 +38,24 @@ App.page('esthink-x-bh-fin', async function (el, ctx) {
     if (disposed) return;
     var B = X.BH_BS, P = X.BH_PL, ann = st.version === 'v3';
     var cards = [
-      ['Gross profit margin', div(P.revenue - P.cogs, P.revenue), 'pct', 'laba kotor ÷ pendapatan'],
-      ['Net profit margin', div(P.netIncome, P.revenue), 'pct', 'laba bersih ÷ pendapatan'],
-      ['EBITDA margin', div(P.ebitda, P.revenue), 'pct', 'ukuran non-IFRS'],
-      ['Current ratio', div(B.currentAssets, B.currentLiab), 'ratio', 'aset lancar ÷ liabilitas jangka pendek'],
-      ['Quick ratio', div(B.currentAssets - B.inventory, B.currentLiab), 'ratio', '(aset lancar − persediaan) ÷ liabilitas JP'],
-      ['Debt to equity', div(B.totalLiab, B.equity), 'ratio', 'total liabilitas ÷ ekuitas'],
-      ['ROA' + (ann ? ' (annualized)' : ' (v2)'), div(P.netIncome * (ann ? 12 : 1), B.totalAssetsAvg), 'pct', 'laba bersih ÷ rata-rata total aset'],
-      ['ROE' + (ann ? ' (annualized)' : ' (v2)'), div(P.netIncome * (ann ? 12 : 1), B.equityAvg), 'pct', 'laba bersih ÷ rata-rata ekuitas']
+      ['Gross profit margin', X.div(P.revenue - P.cogs, P.revenue), 'pct', 'laba kotor ÷ pendapatan'],
+      ['Net profit margin', X.div(P.netIncome, P.revenue), 'pct', 'laba bersih ÷ pendapatan'],
+      ['EBITDA margin', X.div(P.ebitda, P.revenue), 'pct', 'ukuran non-IFRS'],
+      ['Current ratio', X.div(B.currentAssets, B.currentLiab), 'ratio', 'aset lancar ÷ liabilitas jangka pendek'],
+      ['Quick ratio', X.div(B.currentAssets - B.inventory, B.currentLiab), 'ratio', '(aset lancar − persediaan) ÷ liabilitas JP'],
+      ['Debt to equity', X.div(B.totalLiab, B.equity), 'ratio', 'total liabilitas ÷ ekuitas'],
+      ['ROA' + (ann ? ' (annualized)' : ' (v2)'), X.div(P.netIncome * (ann ? 12 : 1), B.totalAssetsAvg), 'pct', 'laba bersih ÷ rata-rata total aset'],
+      ['ROE' + (ann ? ' (annualized)' : ' (v2)'), X.div(P.netIncome * (ann ? 12 : 1), B.equityAvg), 'pct', 'laba bersih ÷ rata-rata ekuitas']
     ];
     var body = h`
-      ${ui.inlineNotice({ tone: 'info', body: 'Angka dibaca dari sistem akuntansi/ERP lewat pemetaan COA dan ter-rekonsiliasi dengan trial balance. ESTHINK tidak menjurnal atau melakukan closing.' })}
+      ${ui.inlineNotice({ tone: 'info', body: X.ERP_NOTICE })}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" aria-label="Status periode">
         <span class="badge badge-warn">Periode November 2026: Terbuka (parsial — belum tutup buku)</span>
         <span class="badge badge-up">Periode Oktober 2026: Tertutup</span>
         <span class="badge badge-unknown">Kamus rumus: ${st.version}${ann ? ' (aktif)' : ' (arsip — bukan versi aktif)'}</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:12px">
-        ${cards.map(function (c) { return ui.kpiCard({ label: c[0], value: c[2] === 'pct' ? (c[1] == null ? 'N/A' : X.pct(c[1] * 100)) : ratio(c[1]), sub: c[3], icon: 'Scale', na: c[1] == null }); })}
+        ${cards.map(function (c) { return ui.kpiCard({ label: c[0], value: c[2] === 'pct' ? (c[1] == null ? 'N/A' : X.pct(c[1] * 100)) : X.ratio(c[1]), sub: c[3], icon: 'Scale', na: c[1] == null }); })}
       </div>
       ${ui.sectionCard({ title: 'Kamus rumus keuangan', sub: 'Setiap KPI: definisi dan formula; sumber akun hanya tampil untuk Finance/Executive (tersamar untuk peran lain), dan versi. Beralih versi hanya mengubah tampilan simulasi lokal dan dicatat di audit log di bawah.', style: 'margin-top:14px', body: h`
         <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:12px">
@@ -79,7 +77,6 @@ App.page('esthink-x-bh-fin', async function (el, ctx) {
       render();
     }
   }
-  function onClick(e) { var tpl = shared.studioTpl(e); if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); } }
-  el.addEventListener('click', onClick); el.addEventListener('change', onChange); render();
-  return function () { disposed = true; el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); };
+  el.addEventListener('click', shared.openStudio); el.addEventListener('change', onChange); render();
+  return function () { disposed = true; el.removeEventListener('click', shared.openStudio); el.removeEventListener('change', onChange); };
 });

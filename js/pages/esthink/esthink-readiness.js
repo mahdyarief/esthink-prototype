@@ -1,9 +1,8 @@
 // Implementation Readiness — replaces HEAD:src/screens/esthink/Readiness.jsx
-// Libs: lib/esthinkData.js (READINESS, OUTLETS, activeOutlets). Helper: intelligence-filters.js (mockLoad port).
+// Libs: lib/esthinkData.js (READINESS, OUTLETS, activeOutlets). Helper: mock-load.js.
 App.page('esthink-readiness', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/intelligence-filters.js');
-  var shared = window.EsthinkIntel;
+  await App.load('js/pages/esthink/shared/mock-load.js');
   var D;
   try { D = await App.lib('lib/esthinkData.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
@@ -26,20 +25,13 @@ App.page('esthink-readiness', async function (el, ctx) {
       : ['badge-unknown', 'Pending'];
     return h`<span class="badge ${pair[0]}" style="${style || ''}">${pair[1]}</span>`;
   }
-  function copyStages(src) {
-    return (src || []).map(function (s) {
-      var o = {}; Object.keys(s).forEach(function (k) { o[k] = s[k]; });
-      o.items = (s.items || []).map(function (it) { var c = {}; Object.keys(it).forEach(function (k) { c[k] = it[k]; }); return c; });
-      return o;
-    });
-  }
 
   var st = {
     outlet: 'OUT-01',
-    stages: copyStages(D.READINESS),
-    mock: shared.mockLoad('ok', 650)
+    stages: App.clone(D.READINESS || []),
+    mock: window.EsthinkMock.mockLoad('ok', 650)
   };
-  var disposed = false, poll = null;
+  var disposed = false;
 
   function render() {
     if (disposed) return;
@@ -88,10 +80,6 @@ App.page('esthink-readiness', async function (el, ctx) {
     }));
   }
 
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
-  }
   function onOutlet(e) {
     var t = e.target && e.target.closest ? e.target.closest('[data-va3-outlet-value]') : null;
     if (t && e.detail && e.detail.value != null) { st.outlet = e.detail.value; render(); }
@@ -102,10 +90,10 @@ App.page('esthink-readiness', async function (el, ctx) {
       var si = Number(dom.getAttribute('data-si')), ii = Number(dom.getAttribute('data-ii'));
       st.stages = st.stages.map(function (s, sIdx) {
         if (sIdx !== si) return s;
-        var o = {}; Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+        var o = Object.assign({}, s);
         o.items = (s.items || []).map(function (it, iIdx) {
           if (iIdx !== ii) return it;
-          var c = {}; Object.keys(it).forEach(function (k) { c[k] = it[k]; }); c.status = 'done'; return c;
+          return Object.assign({}, it, { status: 'done' });
         });
         return o;
       });
@@ -113,16 +101,15 @@ App.page('esthink-readiness', async function (el, ctx) {
       ui.toast('success', 'Item ditandai selesai');
       return;
     }
-    if (e.target.closest && e.target.closest('[data-action="readiness-retry"]')) { st.mock.reload(); render(); restartPoll(); }
+    if (e.target.closest && e.target.closest('[data-action="readiness-retry"]')) { st.mock.reload(); render(); st.mock.watch(render); }
   }
 
   el.addEventListener('click', onClick);
   el.addEventListener('va3:outlet-change', onOutlet);
-  render(); restartPoll();
+  render(); st.mock.watch(render);
   return function () {
     disposed = true;
     st.mock.destroy();
-    if (poll) clearInterval(poll);
     el.removeEventListener('click', onClick);
     el.removeEventListener('va3:outlet-change', onOutlet);
   };

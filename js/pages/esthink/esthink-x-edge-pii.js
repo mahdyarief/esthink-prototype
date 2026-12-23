@@ -3,6 +3,8 @@
 // Simulasi UI lokal saja: payload contoh di halaman ini fiktif dan tidak memakai PII nyata.
 App.page('esthink-x-edge-pii', async function (el, ctx) {
   var h = App.h, ui = App.ui, X;
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
+  var shared = window.ExpansionShared;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false;
@@ -13,11 +15,6 @@ App.page('esthink-x-edge-pii', async function (el, ctx) {
   // Payload contoh fiktif. Hanya NAMA field yang dipakai; nilai sengaja tidak ada.
   // Nama yang cocok dengan PII_FIELDS lolos; nama lain (nama_ibu_kandung, telepon_rumah) di luar allowlist.
   var SIM_FIELDS = ['No. rekam medis', 'Tanggal lahir', 'Diagnosa (ICD-10)', 'nama_ibu_kandung', 'telepon_rumah'];
-  function badge(ok, children) { return h`<span class="badge ${ok ? 'badge-up' : 'badge-warn'}" style="font-size:9px">${children}</span>`; }
-  function nowLabel() {
-    try { return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' · simulasi lokal'; }
-    catch (e) { return 'Simulasi lokal'; }
-  }
 
   function runAllowlistSim() {
     // Klasifikasi hanya berdasarkan nama field terhadap allowlist. Nilai payload tidak dibaca/ditampilkan.
@@ -28,7 +25,7 @@ App.page('esthink-x-edge-pii', async function (el, ctx) {
     simResult = { allowed: allowed, dropped: dropped };
     if (dropped.length) {
       localQuarantine.unshift({
-        at: nowLabel(),
+        at: shared.nowLabel(),
         reason: 'Field di luar allowlist di-drop dan dilaporkan (simulasi): ' + dropped.join(', ') + '. Record ditahan di karantina lokal simulasi, bukan diteruskan.',
         names: dropped.slice(), records: 1
       });
@@ -62,7 +59,7 @@ App.page('esthink-x-edge-pii', async function (el, ctx) {
           ${X.PII_FIELDS.map(function (f) {
             var ok = f.test.indexOf('Lulus') === 0;
             return h`<div class="card" style="padding:12px 14px;border-top:3px solid ${ok ? 'var(--up)' : 'var(--warn)'}">
-              <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12.5px;font-weight:600">${f.field}</span>${badge(ok, f.test)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12.5px;font-weight:600">${f.field}</span>${shared.simBadge(ok, f.test)}</div>
               <div style="font-size:11.5px;color:var(--text-200);margin-top:6px">${f.method}</div>
               <div style="font-size:11px;color:var(--text-300);margin-top:4px">Contoh hasil: <span style="font-family:var(--font-mono)">${f.sample}</span></div>
             </div>`;
@@ -90,7 +87,7 @@ App.page('esthink-x-edge-pii', async function (el, ctx) {
   function onClick(e) {
     var t = e.target.closest && e.target.closest('[data-action="pii-run-allowlist"]'); if (!t) return;
     runAllowlistSim(); render();
-    if (simResult && simResult.dropped.indexOf('nama_ibu_kandung') >= 0 && simResult.dropped.indexOf('telepon_rumah') >= 0) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xedge-pii-run' }));
+    if (simResult && simResult.dropped.indexOf('nama_ibu_kandung') >= 0 && simResult.dropped.indexOf('telepon_rumah') >= 0) App.success('xedge-pii-run');
   }
   el.addEventListener('click', onClick); render();
   return function () { disposed = true; el.removeEventListener('click', onClick); };

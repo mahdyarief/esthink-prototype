@@ -1,12 +1,8 @@
 // admin-zones.js — ESTHINK Admin hub, tab "Zona & Service Point".
 // Ports HEAD:src/screens/esthink/ZoneEditor.jsx and
 // HEAD:src/screens/esthink/SpCategoryDefaults.jsx.
-// The lib/spConfig.js React hook (useSpConfigs/useSpTemplates via
-// useSyncExternalStore) is ported to plain JS here: the store lives in this
-// helper, seeded from D.SERVICE_POINTS, and render() re-reads it. The store
-// functions (save/reset/remove/confirm/templateUsage/fmtSla/spConfigStatus)
-// mirror lib/spConfig.js exactly. Zone channel identity uses the a11y helper
-// lib/a11y.js (onActivateKey) via App.lib.
+// Service point thresholds live in the shared spStore (lib/spConfig.js), which
+// Service & Queue reads too; render() re-reads it.
 // Loaded by the hub with App.load on first entry.
 (function () {
   'use strict';
@@ -44,102 +40,20 @@
     missing: h`<span class="badge badge-critical">Belum lengkap</span>`
   };
   var MONO = 'font-family:var(--font-mono);font-size:12px';
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  function inputStyle() {
-    return App.css({ width: '100%', background: 'var(--bg-overlay)', border: '1px solid var(--border-base)', borderRadius: 'var(--radius)', padding: '8px 11px', fontSize: 12.5, color: 'var(--text-100)', outline: 'none' });
-  }
-
-  // ---- spConfig store (plain-JS port of lib/spConfig.js) ----
-  var STARTER_TEMPLATES = {
-    cashier: { queueThreshold: 8, slaSec: 180, minDurationMin: 5, cooldownMin: 3 },
-    fitting: { queueThreshold: 5, slaSec: 300, minDurationMin: 5, cooldownMin: 3 },
-    customer_service: { queueThreshold: 5, slaSec: 240, minDurationMin: 5, cooldownMin: 3 },
-    pickup: { queueThreshold: 6, slaSec: 360, minDurationMin: 5, cooldownMin: 3 },
-    returns: { queueThreshold: 4, slaSec: 300, minDurationMin: 5, cooldownMin: 3 },
-    ordering: { queueThreshold: 8, slaSec: 240, minDurationMin: 5, cooldownMin: 3 },
-    payment: { queueThreshold: 6, slaSec: 180, minDurationMin: 5, cooldownMin: 3 },
-    waiting_list: { queueThreshold: 10, slaSec: 900, minDurationMin: 10, cooldownMin: 5 },
-    drive_thru: { queueThreshold: 6, slaSec: 240, minDurationMin: 5, cooldownMin: 3 }
-  };
-  var SP_AGGREGATION = { max: 'Ambil terbesar', sum: 'Jumlahkan' };
-  var SP_CONFIG_FIELDS = ['queueThreshold', 'slaSec', 'minDurationMin', 'cooldownMin'];
-  var SP_SEED = {
-    'SP-01': { queueThreshold: 8, slaSec: 180, minDurationMin: 5, cooldownMin: 3, aggregation: 'max', custom: true },
-    'SP-02': { queueThreshold: 8, slaSec: 180, minDurationMin: 5, cooldownMin: 3, aggregation: 'max', custom: true },
-    'SP-42': { queueThreshold: null, slaSec: 360, minDurationMin: 5, cooldownMin: 3, aggregation: 'max', custom: true }
-  };
-  function createSpStore(servicePoints) {
-    var templates = { values: clone(STARTER_TEMPLATES), confirmed: false, confirmedAt: null };
-    function fromTemplate(category) {
-      var base = clone(templates.values[category] || {});
-      base.aggregation = 'max'; base.custom = false; base.category = category;
-      return base;
-    }
-    var state = {};
-    (servicePoints || []).forEach(function (sp) {
-      state[sp.id] = SP_SEED[sp.id]
-        ? Object.assign(clone(SP_SEED[sp.id]), { category: sp.category })
-        : fromTemplate(sp.category);
-    });
-    return {
-      getConfig: function (id) { return state[id]; },
-      getTemplate: function (cat) { return templates.values[cat]; },
-      getTemplates: function () { return templates; },
-      saveSpConfig: function (id, cfg, category) {
-        var c = Object.assign({}, cfg);
-        c.category = category != null ? category : (state[id] && state[id].category);
-        c.custom = true;
-        state[id] = c;
-      },
-      resetSpConfig: function (id, category) { state[id] = fromTemplate(category); },
-      initSpConfig: function (id, category) { if (!state[id]) state[id] = fromTemplate(category); },
-      removeSpConfig: function (id) { delete state[id]; },
-      templateUsage: function (category) {
-        var list = Object.keys(state).map(function (k) { return state[k]; }).filter(function (c) { return c.category === category; });
-        return {
-          inherit: list.filter(function (c) { return !c.custom; }).length,
-          custom: list.filter(function (c) { return c.custom; }).length
-        };
-      },
-      saveTemplate: function (category, vals) {
-        templates.values[category] = Object.assign({}, vals);
-        Object.keys(state).forEach(function (id) {
-          var c = state[id];
-          if (!c.custom && c.category === category) state[id] = Object.assign({}, c, vals);
-        });
-      },
-      confirmTemplates: function () { templates.confirmed = true; templates.confirmedAt = new Date().toISOString(); },
-      spConfigStatus: function (cfg) {
-        if (!cfg) return 'missing';
-        var ok = SP_CONFIG_FIELDS.every(function (k) { return Number(cfg[k]) > 0; });
-        if (!ok) return 'missing';
-        return cfg.custom ? 'custom' : 'default';
-      },
-      fmtSla: function (sec) {
-        if (!(sec > 0)) return '—';
-        var m = Math.floor(sec / 60), s = sec % 60;
-        return s ? '≤ ' + m + 'm ' + (s < 10 ? '0' : '') + s + 's' : '≤ ' + m + ' menit';
-      }
-    };
-  }
 
   window.AdminZonesTab = { mount: mount };
 
   async function mount(el, env) {
     var D = env.libs.D;
-    var A11Y = null;
-    try { A11Y = await App.lib('lib/a11y.js'); } catch (e) { A11Y = null; }
+    var SP = await App.lib('lib/spConfig.js');
+    var onActivateKey = (await App.lib('lib/a11y.js')).onActivateKey;
     if (env.isDisposed()) return function () {};
-    var onActivateKey = (A11Y && A11Y.onActivateKey) || function (fn) {
-      return function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } };
-    };
-
-    var store = createSpStore(D.SERVICE_POINTS || []);
+    var store = SP.spStore;
 
     // ---- state ----
     var outlet = 'OUT-01';
-    var zones = clone(D.zonesForOutlet('OUT-01') || []);
-    var servicePoints = clone(D.servicePointsForOutlet('OUT-01') || []);
+    var zones = App.clone(D.zonesForOutlet('OUT-01') || []);
+    var servicePoints = App.clone(D.servicePointsForOutlet('OUT-01') || []);
     var selZoneId = null;
     var zoneForm = Object.assign({}, emptyZoneForm);
     var zoneErr = '';
@@ -153,9 +67,7 @@
     var mock = 'loading';
 
     var zoneHandle = null, spHandle = null, confirmHandle = null, tplHandle = null;
-    var timers = [];
-    function later(fn, ms) { var t = setTimeout(function () { if (!env.isDisposed()) fn(); }, ms); timers.push(t); return t; }
-    later(function () { mock = 'ready'; render(); }, 650);
+    env.later(function () { mock = 'ready'; render(); }, 650);
 
     function currentOutlet() { return D.outletById(outlet); }
     function domain() { var o = currentOutlet(); return o ? D.formatDomain(o.format) : 'retail'; }
@@ -169,7 +81,7 @@
     }
     function kameraSp(id) { return (D.CHANNEL_MAPPINGS || []).filter(function (m) { return m.spId === id && m.status === 'mapped'; }); }
     function belumLengkap() {
-      return servicePoints.filter(function (sp) { return store.spConfigStatus(store.getConfig(sp.id)) === 'missing'; });
+      return servicePoints.filter(function (sp) { return SP.spConfigStatus(store.getConfig(sp.id)) === 'missing'; });
     }
 
     // ---------- SpCategoryDefaults section ----------
@@ -275,7 +187,7 @@
                 <td style="font-weight:500;color:var(--text-100);font-size:12.5px">${D.SP_LABEL[r.cat] || r.cat}</td>
                 <td style="font-size:12px;color:var(--text-300)">${r.dom}</td>
                 <td style="${MONO}">&gt; ${v.queueThreshold} org</td>
-                <td style="${MONO}">${store.fmtSla(v.slaSec)}</td>
+                <td style="${MONO}">${SP.fmtSla(v.slaSec)}</td>
                 <td style="${MONO};color:var(--text-300)">${v.minDurationMin} mnt</td>
                 <td style="${MONO};color:var(--text-300)">${v.cooldownMin} mnt</td>
                 <td style="font-size:11.5px;color:var(--text-300)">${u.inherit + u.custom === 0 ? '—' : h`${u.inherit} default${u.custom > 0 ? ' · ' + u.custom + ' khusus' : ''}`}</td>
@@ -359,7 +271,7 @@
       parts.push(ui.field({
         label: 'Bila diliput lebih dari satu kamera',
         hint: 'Ambil terbesar untuk kamera yang tumpang tindih; jumlahkan bila tiap kamera meliput lajur berbeda',
-        control: h`<select class="select" data-admin-field="sp-aggregation">${Object.keys(SP_AGGREGATION).map(function (k) { return h`<option value="${k}"${k === f.aggregation ? ' selected' : ''}>${SP_AGGREGATION[k]}</option>`; })}</select>`
+        control: h`<select class="select" data-admin-field="sp-aggregation">${Object.keys(SP.SP_AGGREGATION).map(function (k) { return h`<option value="${k}"${k === f.aggregation ? ' selected' : ''}>${SP.SP_AGGREGATION[k]}</option>`; })}</select>`
       }));
       if (Number(f.queueThreshold) > 0 && Number(f.minDurationMin) > 0) {
         parts.push(h`<div style="margin-top:6px">${ui.inlineNotice({ tone: 'info', body: h`Pratinjau: spike tercatat bila antrean <b>lebih dari ${f.queueThreshold} orang selama ≥ ${f.minDurationMin} menit</b>${Number(f.cooldownMin) > 0 ? h`, dan dianggap selesai setelah kembali di bawah batas selama ${f.cooldownMin} menit` : ''}.` })}</div>`);
@@ -422,7 +334,7 @@
       if (Object.keys(e).length) { if (spHandle) spHandle.setBody(spModalBody()); return; }
       var cfg = formToCfg(f);
       var tpl = store.getTemplate(f.category) || {};
-      var samaDefault = SP_CONFIG_FIELDS.every(function (k) { return cfg[k] === tpl[k]; }) && cfg.aggregation === 'max';
+      var samaDefault = SP.SP_CONFIG_FIELDS.every(function (k) { return cfg[k] === tpl[k]; }) && cfg.aggregation === 'max';
       if (spModal.mode === 'add') {
         var id = 'SP-NEW-' + Date.now().toString().slice(-5);
         servicePoints = servicePoints.concat([{ id: id, outletId: outlet, zoneId: f.zoneId, name: String(f.name).trim(), category: f.category }]);
@@ -533,10 +445,10 @@
       else if (servicePoints.length === 0) spTableBody = h`<tbody><tr><td colspan="9">${ui.emptyState({ title: 'Belum ada service point', hint: 'Tambahkan service point setelah zona tersedia.' })}</td></tr></tbody>`;
       else spTableBody = h`<tbody>${servicePoints.map(function (sp) {
         var cfg = store.getConfig(sp.id);
-        var status = store.spConfigStatus(cfg);
+        var status = SP.spConfigStatus(cfg);
         var cams = kameraSp(sp.id);
         var camCell = cams.length
-          ? h`<span style="font-family:var(--font-mono)">${cams.map(function (c) { return c.raw; }).join(', ')}${cams.length > 1 ? h`<span style="color:var(--text-300)"> · ${SP_AGGREGATION[(cfg && cfg.aggregation) || 'max']}</span>` : ''}</span>`
+          ? h`<span style="font-family:var(--font-mono)">${cams.map(function (c) { return c.raw; }).join(', ')}${cams.length > 1 ? h`<span style="color:var(--text-300)"> · ${SP.SP_AGGREGATION[(cfg && cfg.aggregation) || 'max']}</span>` : ''}</span>`
           : h`<span style="color:var(--warn)">Belum dipetakan</span>`;
         return h`<tr>
           <td style="font-weight:500;color:var(--text-100);font-size:12.5px">${sp.name}</td>
@@ -544,7 +456,7 @@
           <td style="font-size:12px;color:var(--text-300)">${zoneName(sp.zoneId)}</td>
           <td style="font-size:11.5px">${camCell}</td>
           <td style="${MONO}">${cfg && cfg.queueThreshold > 0 ? '> ' + cfg.queueThreshold + ' org' : h`<span style="color:var(--down)">—</span>`}</td>
-          <td style="${MONO}">${store.fmtSla(cfg && cfg.slaSec)}</td>
+          <td style="${MONO}">${SP.fmtSla(cfg && cfg.slaSec)}</td>
           <td style="${MONO};color:var(--text-300)">${cfg && cfg.minDurationMin > 0 ? cfg.minDurationMin + ' mnt' : '—'}</td>
           <td>${CFG_STATUS[status]}</td>
           <td style="white-space:nowrap">
@@ -605,8 +517,8 @@
       } else if (act === 'sp-delete') { confirmSt = { kind: 'sp', id: spid }; openConfirm(); }
       else if (act === 'tpl-edit') openTplModal(b.getAttribute('data-cat'));
       else if (act === 'tpl-confirm') { store.confirmTemplates(); env.toast('success', 'Default per kategori dikonfirmasi'); render(); }
-      else if (act === 'goto-mapping') env.navigateTo('esthink-mapping');
-      else if (act === 'goto-rules') env.navigateTo('esthink-rules');
+      else if (act === 'goto-mapping') App.navigate('esthink-admin', { _tab: 'mapping' });
+      else if (act === 'goto-rules') App.navigate('esthink-alerts', { _tab: 'rules' });
     }
     function onActivateZoneKey(e) {
       var b = e.target.closest ? e.target.closest('[data-admin-action="zone-select"]') : null;
@@ -628,8 +540,9 @@
       var v = e.detail && e.detail.value;
       if (v == null || v === outlet) return;
       outlet = v;
-      zones = clone(D.zonesForOutlet(outlet) || []);
-      servicePoints = clone(D.servicePointsForOutlet(outlet) || []);
+      zones = App.clone(D.zonesForOutlet(outlet) || []);
+      servicePoints = App.clone(D.servicePointsForOutlet(outlet) || []);
+      store.syncSpConfigs(D.SERVICE_POINTS);
       selZoneId = null;
       render();
     }
@@ -641,7 +554,7 @@
     render();
 
     return function dispose() {
-      timers.forEach(clearTimeout);
+      store.syncSpConfigs(D.SERVICE_POINTS);
       el.removeEventListener('click', onClick);
       el.removeEventListener('keydown', onActivateZoneKey);
       el.removeEventListener('change', onChange);

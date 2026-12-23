@@ -4915,62 +4915,6 @@ SERIES('cap.wan', [{
   issued: '2026-06-01',
   expiry: '2026-08-30',
   days_left: 62
-}]), SERIES('lumora.hourly', Array.from({
-  length: 12
-}, (_, i) => ({
-  t: `${9 + i}:00`,
-  v: Math.round(80 + Math.sin(i / 2) * 60 + i * 8)
-}))), SERIES('lumora.funnel', [{
-  name: 'Kunjungan',
-  value: 1842,
-  fill: '#5821B6'
-}, {
-  name: 'Browsing',
-  value: 1240,
-  fill: '#7C5BD6'
-}, {
-  name: 'Interaksi',
-  value: 620,
-  fill: '#818CF8'
-}, {
-  name: 'Pembelian',
-  value: 288,
-  fill: '#2DD4BF'
-}]), SERIES('lumora.topzones', [{
-  zone: 'Display Utama',
-  visitors: 610,
-  dwell: '3m 00s',
-  conv: '34%',
-  revenue: 'Rp 24 jt',
-  status: 'queue'
-}, {
-  zone: 'Kasir Zona A',
-  visitors: 390,
-  dwell: '3m 30s',
-  conv: '—',
-  revenue: 'Rp 18 jt',
-  status: 'queue'
-}, {
-  zone: 'F&B Corner',
-  visitors: 280,
-  dwell: '5m 40s',
-  conv: '28%',
-  revenue: 'Rp 12 jt',
-  status: 'normal'
-}, {
-  zone: 'Entrance',
-  visitors: 420,
-  dwell: '1m 05s',
-  conv: '—',
-  revenue: '—',
-  status: 'normal'
-}, {
-  zone: 'Fitting Room',
-  visitors: 150,
-  dwell: '7m 00s',
-  conv: '18%',
-  revenue: 'Rp 6 jt',
-  status: 'low'
 }])];
 
 // ── Seri grafik PT Andalan Solusi (t5) ───────────────────────────────────

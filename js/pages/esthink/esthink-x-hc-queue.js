@@ -10,9 +10,9 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
   var _who = (ctx.state && ctx.state.auth && ctx.state.auth.email) || 'anon';
   var _tid = ctx.tenantId || 'anon';
   var CFG_KEY = 'atlasone_gapm_queue_' + _tid + '_' + _who;
-  function cfgLoad() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; } }
-  function cfgSave(v) { try { localStorage.setItem(CFG_KEY, JSON.stringify(v)); } catch (e) {} }
   await App.load('js/pages/esthink/shared/expansion-ui.js');
+  await App.load('js/pages/esthink/shared/local-config.js');
+  var store = window.LocalConfig.open(CFG_KEY);
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
@@ -28,7 +28,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
   ];
   var intervalId = '15mnt', site = '', source = 'semua';
   // Ambang/durasi SPM per unit (poli). Default 60 mnt merujuk Kepmenkes 129/2008.
-  var _savedCfg = cfgLoad();
+  var _savedCfg = store.load() || {};
   var spm = _savedCfg.spm && typeof _savedCfg.spm === 'object' ? _savedCfg.spm : {}; // kunci site|poli -> {thr, dur}
   var spmReasonDraft = '';
   var audit = []; // jejak perubahan ambang/durasi (lokal)
@@ -69,10 +69,9 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
   }
   function gapBenchRows() { return BENCH.filter(function (b) { return b.kohor === gapBench; }); }
 
-  function iv() { return INTERVALS.filter(function (i) { return i.id === intervalId; })[0] || INTERVALS[0]; }
   function keyOf(p) { return p.site + '|' + p.poli; }
   function cfgOf(p) { return spm[keyOf(p)] || { thr: 60, dur: 15 }; }
-  function adj(v) { return Math.round(v * iv().f); }
+  function adj(v) { return Math.round(v * X.intervalOf(INTERVALS, intervalId).f); }
   function sustained(p, thr) { return adj(p.median) > thr ? (SUSTAINED[p.poli] != null ? SUSTAINED[p.poli] : 30) : 0; }
   function alertState(p) {
     var c = cfgOf(p), over = adj(p.median) > c.thr, sus = sustained(p, c.thr);
@@ -116,7 +115,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
             <option value="measured"${source === 'measured' ? ' selected' : ''}>Terukur — SIMRS</option>
             <option value="proxy"${source === 'proxy' ? ' selected' : ''}>Proxy — Vision</option>
           </select></label>
-        <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Interval ${iv().label}: nilai median/P90 disesuaikan faktor simulasi per interval. Terukur = timestamp SIMRS; proxy = estimasi Vision, selalu dilabeli.</span>
+        <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Interval ${X.intervalOf(INTERVALS, intervalId).label}: nilai median/P90 disesuaikan faktor simulasi per interval. Terukur = timestamp SIMRS; proxy = estimasi Vision, selalu dilabeli.</span>
       </div>
       ${ui.sectionCard({ title: 'Simulasi layanan pasien', sub: 'Fase 2 · Data contoh lokal. Proposal DP-01/DP-05/DP-08/DP-12/DP-25 tetap terbuka dan belum disetujui.', style: 'margin-top:14px;gap:0', body: h`
         <div class="hc-task"><div class="hc-purpose"><strong>Farmasi</strong><span>Lihat waktu tunggu menurut jenis obat.</span></div>
@@ -248,8 +247,8 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
     var t = e.target;
     if (!t.getAttribute) return;
     if (t.hasAttribute('data-xhc-site')) { site = t.value; render(); }
-    else if (t.hasAttribute('data-xhc-interval')) { intervalId = t.value; render(); if (intervalId === 'bulan') window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-interval-bulan' })); }
-    else if (t.hasAttribute('data-xhc-source')) { source = t.value; render(); if (source === 'proxy') window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-source-proxy' })); else if (source === 'measured') window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-source-measured' })); }
+    else if (t.hasAttribute('data-xhc-interval')) { intervalId = t.value; render(); if (intervalId === 'bulan') App.success('gap-m-interval-bulan'); }
+    else if (t.hasAttribute('data-xhc-source')) { source = t.value; render(); if (source === 'proxy') App.success('gap-m-source-proxy'); else if (source === 'measured') App.success('gap-m-source-measured'); }
     else if (t.hasAttribute('data-xhc-spm-unit')) { spm.__sel = t.value; render(); }
   }
   function onClick(e) {
@@ -260,7 +259,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       var v = ps ? ps.value : '';
       if (!v) { gapPharmErr = 'Pilih jenis obat dulu (jadi, racikan, atau tak diketahui).'; gapPharm = ''; render(); return; }
       gapPharmErr = ''; gapPharm = v; render();
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-pharm-' + v }));
+      App.success('gap-m-pharm-' + v);
       return;
     }
     if (has('[data-gapm-igd-check]')) {
@@ -276,8 +275,8 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       else if (med > thr) gapIgdOut = 'PANTAU (simulasi): median ' + String(med).replace('.', ',') + ' mnt > target ' + thr + ' mnt, tetapi baru ' + sus + ' mnt berturut-turut — belum mencapai durasi minimum ' + dur + ' mnt. Tidak ada alert.';
       else gapIgdOut = 'OK (simulasi): median tanggap IGD ' + String(med).replace('.', ',') + ' mnt ≤ target SPM ' + thr + ' mnt. Tidak ada alert.';
       render();
-      if (med > thr && sus >= dur) window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-igd-alert' }));
-      _savedCfg.igdThr = thr; _savedCfg.igdDur = dur; cfgSave(_savedCfg);
+      if (med > thr && sus >= dur) App.success('gap-m-igd-alert');
+      _savedCfg.igdThr = thr; _savedCfg.igdDur = dur; store.save(_savedCfg);
       return;
     }
     if (has('[data-gapm-occ-show]')) {
@@ -292,7 +291,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       gapOccErr = ''; gapOccPoli = poli;
       gapOcc = 'Okupansi Vision ' + poli + ' (simulasi): ' + cnt + ' orang agregat — hitungan agregat tanpa identifikasi individu; sumber Vision (proxy, bukan timestamp SIMRS), RS: ' + (prow ? prow.site : '') + '.';
       render();
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-occ' }));
+      App.success('gap-m-occ');
       return;
     }
     if (has('[data-gapm-bench-show]')) {
@@ -300,7 +299,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       var bv = bs ? bs.value : '';
       if (!bv) { gapBenchOut = ''; render(); return; }
       gapBench = bv; gapBenchOut = 'ok'; render();
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-bench-' + bv }));
+      App.success('gap-m-bench-' + bv);
       return;
     }
     var rateBtn = e.target.closest ? e.target.closest('[data-gapm-csat-rate]') : null;
@@ -314,7 +313,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       gapCsatDone = 'CSAT anonim diterima (simulasi): rating ' + gapCsatRate + ' bintang' + (txt.trim() ? ', komentar tersimpan tanpa data pribadi.' : '.');
       gapCsatCorr = 'ok';
       render();
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-csat' }));
+      App.success('gap-m-csat');
       return;
     }
     var apply = e.target.closest ? e.target.closest('[data-xhc-apply-spm]') : null;
@@ -330,18 +329,17 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
       if (k && (old.thr !== thr || old.dur !== dur)) {
         spm[k] = { thr: thr, dur: dur };
         spm.__sel = k;
-        _savedCfg.spm = spm; cfgSave(_savedCfg);
+        _savedCfg.spm = spm; store.save(_savedCfg);
         audit.unshift({ when: new Date().toLocaleString('id-ID'), unit: k.replace('|', ' — '), thrOld: old.thr, thrNew: thr, durOld: old.dur, durNew: dur, reason: reason });
         spmReasonDraft = '';
       }
       render();
       var logEl = el.querySelector('[role="log"]');
       if (logEl) { logEl.textContent = audit.length ? audit.map(function (a) { return a.when + ' — ' + a.unit + ': ambang ' + a.thrOld + ' → ' + a.thrNew + ' mnt; durasi ' + a.durOld + ' → ' + a.durNew + ' mnt' + (a.reason ? ' · alasan: ' + a.reason : ''); }).join('\n') : logEl.textContent; }
-      if (audit.length && audit[0].reason === 'Uji lokal SPM') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xspm-apply' }));
+      if (audit.length && audit[0].reason === 'Uji lokal SPM') App.success('xspm-apply');
       return;
     }
-    var tpl = shared.studioTpl(e);
-    if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
+    shared.openStudio(e);
   }
     el.addEventListener('change', onChange);
   el.addEventListener('click', onClick);

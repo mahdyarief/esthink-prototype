@@ -17,7 +17,7 @@ const pct = n => `${r1(n).toString().replace('.', ',')}%`;
 exports.pct = pct;
 const rp = n => n >= 1e9 ? `Rp ${r1(n / 1e9).toString().replace('.', ',')} M` : n >= 1e6 ? `Rp ${r1(n / 1e6).toString().replace('.', ',')} jt` : `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 exports.rp = rp;
-const num = n => Number(n).toLocaleString('id-ID');
+const { num } = require("./format.js");
 
 // Metodologi KPI (format MethodologyTip: formula, coverage, freshness, caveat)
 exports.num = num;
@@ -870,5 +870,59 @@ const LDAP = exports.LDAP = {
     group: 'GG-IT-Admin',
     role: 'Org Admin'
   }]
+};
+
+// ── Hitungan dan daftar yang dipakai lebih dari satu halaman ekspansi ──
+/** Pilihan interval aktif; id tidak dikenal kembali ke yang pertama. Faktor tiap halaman berbeda, jadi daftarnya dari pemanggil. */
+exports.intervalOf = (intervals, id) => intervals.filter(i => i.id === id)[0] || intervals[0];
+
+// Manufacturing.
+exports.MFG_SHIFTS = ['Pagi', 'Siang', 'Malam'];
+exports.MFG_ERP_DELTA = [0.2, -0.6, 1.8, -0.3]; // % terhadap counter MES per lini, simulasi
+const MFG_STATIONS = {
+  'Lini 1 — Filling': ['Pengisian', 'Penutupan awal', 'Pemeriksaan visual'],
+  'Lini 2 — Capping': ['Pemasangan tutup', 'Pengencangan', 'Pemeriksaan torsi'],
+  'Lini 3 — Labeling': ['Pemberian label', 'Pemeriksaan sensor label', 'QC akhir'],
+  'Lini 4 — Packing': ['Pengemasan karton', 'Penyegelan', 'Paletisasi']
+};
+const MFG_UTIL = [97, 92, 99, 88]; // utilisasi %, simulasi
+/** Bottleneck satu lini pada satu shift. Indeks mengikuti MFG_LINES dan MFG_SHIFTS. */
+exports.mfgBottleneck = (lineIdx, shiftIdx) => {
+  const stations = MFG_STATIONS[MFG_LINES[lineIdx].line], i = lineIdx + shiftIdx;
+  return { station: stations[i % stations.length], util: MFG_UTIL[i % MFG_UTIL.length], wip: 14 + (lineIdx * 7 + shiftIdx * 3) % 22, cycle: '+18%' };
+};
+
+// Building: satu sumber utama per zona, urutan BLD_COVERAGE mengikuti BLD_FLOORS.
+const BLD_SOURCES = exports.BLD_SOURCES = [
+  { name: 'Meter PLN utama', share: 0.78 },
+  { name: 'Sub-meter zona', share: 0.17 },
+  { name: 'Genset (cadangan)', share: 0.05 }
+];
+exports.BLD_COVERAGE = [98, 96, 94, 91, 88]; // cakupan meter valid %, simulasi
+const BLD_NOW = exports.BLD_NOW = '16:20'; // waktu simulasi untuk uji jadwal
+exports.pctOf = (a, b) => b > 0 ? pct(a / b * 100) : 'N/A';
+exports.floorsOf = zone => zone === 'all' ? BLD_FLOORS : BLD_FLOORS.filter(f => f.floor === zone);
+/** kWh dari sumber utama terpilih. cfg.primary: indeks BLD_SOURCES per lantai. */
+exports.srcKwh = (f, cfg) => Math.round(f.kwh * BLD_SOURCES[cfg.primary[f.floor] || 0].share);
+/** Estimasi kWh terbuang. cfg: { thr, excludePrecool, schedStart, schedEnd }. */
+exports.wasteKwh = (f, cfg) => {
+  const thr = Number(cfg.thr[f.floor]) || 0;
+  const occP = f.cap > 0 ? f.occ / f.cap * 100 : 0;
+  if (!thr || occP >= thr || f.hvac !== 'ON') return 0;
+  if (cfg.excludePrecool && BLD_NOW < cfg.schedStart) return 0; // jendela pre-cooling dikecualikan
+  if (BLD_NOW < cfg.schedStart || BLD_NOW > cfg.schedEnd) return 0;
+  return Math.round(f.kwh * (1 - occP / thr));
+};
+
+// Business Health
+exports.COA_CATS = ['Pendapatan', 'HPP', 'Beban SDM', 'Beban Utilitas', 'Beban Operasional Lain', 'Pendapatan Lain-lain', 'Aset Lancar', 'Liabilitas Jangka Pendek'];
+exports.ERP_NOTICE = 'Angka dibaca dari sistem akuntansi/ERP lewat pemetaan COA dan ter-rekonsiliasi dengan trial balance. ESTHINK tidak menjurnal atau melakukan closing.';
+exports.ratio = (v, dp) => v == null || isNaN(v) ? 'N/A' : v.toFixed(dp == null ? 2 : dp).replace('.', ',');
+exports.div = (a, b) => b > 0 ? a / b : null;
+/** Skor kesehatan dari daftar { weight, score }; total bobot seharusnya 100. */
+exports.healthCalc = list => {
+  const total = list.reduce((a, c) => a + (Number(c.weight) || 0), 0);
+  const score = Math.round(list.reduce((a, c) => a + (Number(c.weight) || 0) * c.score, 0) / 100);
+  return { total, score, band: healthBand(score) };
 };
 });

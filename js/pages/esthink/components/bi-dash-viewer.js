@@ -3,13 +3,11 @@
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
-  var icon = window.__biStudio.icon;
   var ROLES = ['Organization Admin', 'Outlet Manager', 'Operations', 'Commercial', 'CX Manager', 'Executive Viewer', 'Data Analyst'];
   var INTERVALS = [[30, '30 detik'], [60, '1 menit'], [300, '5 menit']];
 
   function mount(el, ctx, intel, P) {
     var B = ctx._B, SH = ctx._SH;
-    var clone = SH.clone;
     var destroyed = false, destroys = [], pendingMounts = [], tvTimer = null;
     var studio = SH.createStudio(B, function () { if (!suppress) render(); });
     var suppress = false;
@@ -45,22 +43,13 @@
         return null;
       } catch (e) { return null; }
     }
-    function showNoAccess() {
-      try {
-        el.innerHTML = String(ui.esthinkPage({
-          title: 'Tidak ada akses', domain: 'Analytics Studio',
-          subtitle: 'Peran akun aktif tidak memiliki akses ke halaman ini',
-          body: h`<div data-bi-no-access="1">${ui.emptyState({ icon: 'ShieldOff', title: 'Tidak ada akses', hint: 'Peran akun aktif tidak memiliki akses ke halaman ini. Kembali ke Dashboard untuk melanjutkan.', action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${icon('LayoutDashboard', 11)} Ke Dashboard</a>` })}</div>`
-        }));
-      } catch (e) { try { el.textContent = 'Tidak ada akses.'; } catch (e2) {} }
-    }
     function showScopeDenied() {
       if (tvTimer) { clearInterval(tvTimer); tvTimer = null; }
       try {
         el.innerHTML = String(ui.esthinkPage({
           title: 'Tidak ada akses', domain: intel ? 'Intelligence' : 'Analytics Studio',
           subtitle: 'Cakupan outlet akun tidak dapat dibaca',
-          body: h`<div data-bi-no-access="1">${ui.emptyState({ icon: 'ShieldOff', title: 'Tidak ada akses', hint: 'Cakupan outlet akun tidak dapat dibaca. Kembali ke Dashboard untuk melanjutkan.', action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${icon('LayoutDashboard', 11)} Ke Dashboard</a>` })}</div>`
+          body: h`<div data-bi-no-access="1">${ui.emptyState({ icon: 'ShieldOff', title: 'Tidak ada akses', hint: 'Cakupan outlet akun tidak dapat dibaca. Kembali ke Dashboard untuk melanjutkan.', action: h`<a href="#/esthink-bi-dash" class="btn-sm" data-bi-go-dashboard>${App.icon('LayoutDashboard', 11)} Ke Dashboard</a>` })}</div>`
         }));
       } catch (e) { try { el.textContent = 'Tidak ada akses.'; } catch (e2) {} }
     }
@@ -80,7 +69,6 @@
       } catch (e) {}
       return seedIdsCache;
     }
-    var etOk = SH.etOk;
     function currentAuthName() {
       var stt = (window.App && window.App.state) || ctx.state || {};
       var auth = stt.auth || {};
@@ -120,11 +108,11 @@
         return (B.BI_OUTLETS || []).map(function (o) { return o && o.outlet; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
       }
       var keys = {};
-      (sc.outlets || []).concat(sc.names || []).forEach(function (x) { var k = SH.normalizeOutletKey(x); if (k) keys[k] = true; });
-      var filtered = vals.filter(function (v) { return keys[SH.normalizeOutletKey(v)]; });
+      (sc.outlets || []).concat(sc.names || []).forEach(function (x) { var k = B.normOutletKey(x); if (k) keys[k] = true; });
+      var filtered = vals.filter(function (v) { return keys[B.normOutletKey(v)]; });
       if (!filtered.length && dim === 'outlet') {
         filtered = (sc.names || []).filter(function (n) {
-          return !vals.length || vals.some(function (v) { return SH.normalizeOutletKey(v) === SH.normalizeOutletKey(n); });
+          return !vals.length || vals.some(function (v) { return B.normOutletKey(v) === B.normOutletKey(n); });
         });
       }
       return filtered.filter(function (v, i, a) { return a.indexOf(v) === i; });
@@ -150,9 +138,9 @@
       if (!health) return '';
       var m = HEALTH[health.kind];
       return h`<div class="card px-[10px] py-[8px]" data-bi-dash-health="${health.kind}" role="status" style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-        ${icon(m[2], 14)} ${SH.pill(m[0], m[1])}
+        ${App.icon(m[2], 14)} ${SH.pill(m[0], m[1])}
         <span style="font-size:12px;color:var(--text-200);min-width:0;overflow-wrap:anywhere">${P.healthText(health)}</span>
-        ${!tv && canDo('pipeline.view') ? h`<a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-health-monitor style="margin-left:auto">${icon('Activity', 12)} Lihat Pipeline Monitor</a>` : ''}
+        ${!tv && canDo('pipeline.view') ? h`<a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-health-monitor style="margin-left:auto">${App.icon('Activity', 12)} Lihat Pipeline Monitor</a>` : ''}
       </div>`;
     }
     function activeDashDs() {
@@ -171,7 +159,7 @@
     function dashById(id) { return studio.get().dashboards.find(function (d) { return d.id === id; }); }
     function dup(d) {
       if (!d || !canDo('dashboard.create')) return null;
-      var c = clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = currentAuthName(); c.ownerEmail = SH.currentEmail(); c.updated = '25 Nov 2026';
+      var c = App.clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = currentAuthName(); c.ownerEmail = SH.currentEmail(); c.updated = '25 Nov 2026';
       c.status = 'Draf'; c.pinned = false; delete c.archived; delete c.draft;
       var saved = update(function (s) { return Object.assign({}, s, { dashboards: s.dashboards.concat([c]) }); });
       if (!saved) return null;
@@ -199,7 +187,7 @@
         var on = domain === x;
         return h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-domain="${x}" aria-pressed="${on ? 'true' : 'false'}" style="border:1px solid var(--border-base);background:${on ? 'rgba(99,102,241,.12)' : 'transparent'};color:${on ? '#4F46E5' : 'var(--text-200)'};font-weight:${on ? 700 : 500}">${x} <span style="color:var(--text-300);font-weight:400">${count(x)}</span></button>`;
       });
-      var archiveChip = ownedArchived.length ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-show-archived aria-pressed="${showArchived ? 'true' : 'false'}" style="border:1px solid var(--border-base);background:${showArchived ? 'rgba(99,102,241,.12)' : 'transparent'};color:${showArchived ? '#4F46E5' : 'var(--text-200)'};font-weight:${showArchived ? 700 : 500}">${icon('Archive', 12)} Arsip <span style="color:var(--text-300);font-weight:400">${ownedArchived.length}</span></button>` : '';
+      var archiveChip = ownedArchived.length ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-show-archived aria-pressed="${showArchived ? 'true' : 'false'}" style="border:1px solid var(--border-base);background:${showArchived ? 'rgba(99,102,241,.12)' : 'transparent'};color:${showArchived ? '#4F46E5' : 'var(--text-200)'};font-weight:${showArchived ? 700 : 500}">${App.icon('Archive', 12)} Arsip <span style="color:var(--text-300);font-weight:400">${ownedArchived.length}</span></button>` : '';
       var canCreate = canDo('dashboard.create');
       var cards = list.map(function (d) {
         var owned = isOwner(d);
@@ -209,22 +197,22 @@
         var uncertPill = dashDs && dashDs.origin === 'question' ? SH.pill('Belum tersertifikasi', 'warn') : '';
         var secondBtn = !canCreate ? ''
           : d.archived
-            ? (owned ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-restore="${d.id}">${icon('RotateCcw', 12)} Pulihkan</button>` : '')
+            ? (owned ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-restore="${d.id}">${App.icon('RotateCcw', 12)} Pulihkan</button>` : '')
             : (d.kind === 'template' || !canEdit(d))
-              ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-dup-open="${d.id}">${icon('Copy', 12)} Salin &amp; ubah</button>`
-              : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-edit="${d.id}">${icon('Pencil', 12)} Edit</button>`;
+              ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-dup-open="${d.id}">${App.icon('Copy', 12)} Salin &amp; ubah</button>`
+              : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-edit="${d.id}">${App.icon('Pencil', 12)} Edit</button>`;
         var archiveBtn = owned && !d.archived && canCreate
-          ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-archive="${d.id}">${icon('Archive', 12)} Arsipkan</button>`
+          ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-archive="${d.id}">${App.icon('Archive', 12)} Arsipkan</button>`
           : '';
         return h`<div class="card px-[14px] py-[14px]" style="display:flex;flex-direction:column;gap:8px">
           <div style="display:flex;justify-content:space-between;gap:8px">
-            <div style="display:flex;gap:8px;align-items:center;min-width:0">${icon('LayoutDashboard', 16, { style: 'color:var(--cyan);flex-shrink:0' })}<b style="font-size:13px">${d.name}</b></div>
+            <div style="display:flex;gap:8px;align-items:center;min-width:0">${App.icon('LayoutDashboard', 16)}<b style="font-size:13px">${d.name}</b></div>
             ${uncertPill ? h`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${uncertPill}${kindPill}</div>` : kindPill}
           </div>
           ${pinnedPill}
           ${thumbHtml(d)}
           <div style="font-size:11px;color:var(--text-300)">${d.domain} · ${(d.visuals || []).length} visual · ${d.owner} · ${d.updated}</div>
-          <div style="font-size:11px;color:var(--text-300)">${icon('Users', 11)} ${(d.share && d.share.roles || []).join(', ')}${d.schedule ? ' · Terjadwal ' + String(d.schedule.freq).toLowerCase() : ''}</div>
+          <div style="font-size:11px;color:var(--text-300)">${App.icon('Users', 11)} ${(d.share && d.share.roles || []).join(', ')}${d.schedule ? ' · Terjadwal ' + String(d.schedule.freq).toLowerCase() : ''}</div>
           <div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap">
             <button type="button" class="btn-sm" data-bi-open-dash="${d.id}">Buka</button>
             ${secondBtn}
@@ -236,7 +224,7 @@
       el.innerHTML = String(ui.esthinkPage({
         title: 'Dashboard', domain: 'Analytics Studio · Langkah 5',
         subtitle: 'Template domain dari Estrada dan dashboard buatan tim. Template bisa disalin lalu diubah sendiri; isinya tetap dibatasi site yang ditugaskan ke tiap user.',
-        actions: canCreate ? h`<button type="button" class="btn-sm" data-bi-new-report>${icon('Plus', 13)} Report baru</button>` : '',
+        actions: canCreate ? h`<button type="button" class="btn-sm" data-bi-new-report>${App.icon('Plus', 13)} Report baru</button>` : '',
         body: h`<div>${SH.stepBar(5)}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" role="group" aria-label="Filter domain">${chipBtns}</div>
           ${archiveChip ? h`<div style="margin-bottom:12px">${archiveChip}</div>` : ''}
@@ -251,15 +239,15 @@
     function flat(v) { return ['kpi', 'gauge'].indexOf(v.type) >= 0; }
     function revokedCardHtml(v) {
       return h`<div class="card px-[12px] py-[12px]" data-bi-card="${v.id}" data-bi-revoked="1" style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
-        <div data-bi-card-body role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${icon('ShieldOff', 14)} <span><b>Akses ke model dicabut</b><br>Anda tidak memiliki akses ke data widget ini sampai model data dibagikan lagi.</span></div>
+        <div data-bi-card-body role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${App.icon('ShieldOff', 14)} <span><b>Akses ke model dicabut</b><br>Anda tidak memiliki akses ke data widget ini sampai model data dibagikan lagi.</span></div>
       </div>`;
     }
     function alertSamples(st, ds, v, defRange) {
       var siteDim = ds && ds.siteDim;
       var measure = (v && v.values && v.values[0]) || '';
       if (!siteDim || !measure) return [];
-      var fr = defRange || SH.DEFAULT_RANGE;
-      var vf = clone(v.filters || {});
+      var fr = defRange || B.DEFAULT_RANGE;
+      var vf = App.clone(v.filters || {});
       Object.keys(vf).forEach(function (k) { if (!vf[k] || !vf[k].length) delete vf[k]; });
       var r;
       try {
@@ -334,7 +322,7 @@
       var access = modelAccessOf(st, dash.dataset);
       var ds = (st.datasets || []).find(function (d) { return d.id === dash.dataset; }) || null;
       var revoked = access !== 'ok' || !ds;
-      if (!range) range = clone(dash.range || (ds && ds.range) || SH.DEFAULT_RANGE);
+      if (!range) range = App.clone(dash.range || (ds && ds.range) || B.DEFAULT_RANGE);
       var dom = B.dashDomain(dash);
       var isQ = !!(ds && ds.origin === 'question');
       var fresh = null;
@@ -361,7 +349,7 @@
           ${SH.pill(fm ? fm.label : 'Data terkini', fm ? fm.tone : 'ok')}
           <span role="status" aria-live="polite" style="font-size:12px;color:var(--text-200)">${fm ? fm.text : ''}</span>
           <span style="margin-left:auto;min-width:0;max-width:100%">${viewAsHtml(ds)}</span>
-          <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-dash-reload>${icon('RefreshCw', 12)} Muat ulang</button>
+          <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-dash-reload>${App.icon('RefreshCw', 12)} Muat ulang</button>
         </div>`;
       }
       if (!revoked && lockSite && ds && (!ds.siteDim || ds.siteMapped === false)) {
@@ -372,14 +360,14 @@
           domain: intel ? 'Intelligence · ' + dom : 'Dashboard · ' + dash.domain,
           subtitle: dash.owner + ' · diperbarui ' + dash.updated,
           actions: intel
-            ? (canDo('dashboard.create') ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back-studio>${icon('Pencil', 12)} Kelola di Studio</button>` : '')
-            : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back>${icon('ArrowLeft', 13)} Semua dashboard</button>`,
+            ? (canDo('dashboard.create') ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back-studio>${App.icon('Pencil', 12)} Kelola di Studio</button>` : '')
+            : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back>${App.icon('ArrowLeft', 13)} Semua dashboard</button>`,
           body: h`<div>${freshBar}${lockControl}${ui.emptyState({ icon: 'ShieldOff', title: 'Tidak ada akses', hint: 'Model ini tidak memuat dimensi Outlet sehingga tidak dapat dilihat sebagai Outlet Manager.' })}</div>`
         }));
         return;
       }
       var F = (ds && !revoked) ? B.fieldsOf(ds, st.measures, st.calcs) : { dims: [] };
-      var filters = revoked ? {} : clone(slicerVals);
+      var filters = revoked ? {} : App.clone(slicerVals);
       if (!revoked) {
         Object.keys(filters).forEach(function (k) { if (!filters[k] || !filters[k].length) delete filters[k]; });
         if (effectiveSite !== 'all' && ds && ds.siteDim) filters[ds.siteDim] = [effectiveSite];
@@ -450,13 +438,7 @@
           });
           lines.push('');
         });
-        var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-        var a = document.createElement('a');
-        var url = URL.createObjectURL(blob);
-        a.href = url;
-        a.download = String(dash.name).replace(/[^\w]+/g, '-').toLowerCase() + '-' + range.from + '_' + range.to + '.csv';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        ui.download(String(dash.name).replace(/[^\w]+/g, '-').toLowerCase() + '-' + range.from + '_' + range.to + '.csv', '\ufeff' + lines.join('\n'));
         ui.toast('success', 'Data semua visual diekspor (CSV, bisa dibuka di Excel)');
       }
       window.__biExportCsv = exportCsv;
@@ -498,7 +480,7 @@
       var crossTag = (!revoked && cross) ? SH.crossTag(B, cross) : '';
       var staleNotice = stale ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: (fresh && fresh.text) || 'Data lama.' })}</div>` : '';
       var revokedNotice = revoked ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: 'Akses ke model dicabut. Data dashboard tidak dapat ditampilkan sampai model data dibagikan lagi oleh pemiliknya.' })}</div>` : '';
-      evalCtx = (!revoked && !failed && ds && dash.status !== 'Draf') ? { st: st, dash: dash, ds: ds, range: clone(dash.range || ds.range || SH.DEFAULT_RANGE) } : null;
+      evalCtx = (!revoked && !failed && ds && dash.status !== 'Draf') ? { st: st, dash: dash, ds: ds, range: App.clone(dash.range || ds.range || B.DEFAULT_RANGE) } : null;
       if (evalCtx && AL) runAlertEval();
       var firstBreachWidget = breached.length && breached[0].v && breached[0].v.id ? breached[0].v.id : '';
       var uncAlertNames = [], uncAlertWidgets = [], uncWidgetMap = {};
@@ -541,13 +523,13 @@
         var siteText = revoked ? 'Model tidak tersedia' : (effectiveSite === 'all' ? 'Semua ' + String(SH.dimName(B, ds.siteDim)).toLowerCase() : effectiveSite);
         el.innerHTML = String(h`<div role="dialog" aria-label="Mode layar ${dash.name}" style="position:fixed;inset:0;z-index:2000;background:var(--bg-base,#f4f6fa);overflow:auto;padding:14px 20px">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
-            ${icon('MonitorPlay', 18, { style: 'color:var(--cyan)' })}
+            ${App.icon('MonitorPlay', 18)}
             <div style="font-size:18px;font-weight:700;color:var(--text-100)">${dash.name}</div>
             <span style="font-size:12px;color:var(--text-300)">${siteText} · ${range.from} – ${range.to}</span>
-            <span style="margin-left:auto;font-size:12px;color:var(--text-200);display:inline-flex;align-items:center;gap:6px">${icon('RefreshCw', 12)} Diperbarui ${tick.toLocaleTimeString('id-ID')} · tiap
+            <span style="margin-left:auto;font-size:12px;color:var(--text-200);display:inline-flex;align-items:center;gap:6px">${App.icon('RefreshCw', 12)} Diperbarui ${tick.toLocaleTimeString('id-ID')} · tiap
               <select aria-label="Interval pembaruan" data-bi-tv-every class="select" style="width:auto;padding:3px 6px">${INTERVALS.map(function (p) { return h`<option value="${p[0]}"${every === p[0] ? h` selected` : ''}>${p[1]}</option>`; })}</select>
             </span>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-exit>${icon('X', 12)} Keluar (Esc)</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-exit>${App.icon('X', 12)} Keluar (Esc)</button>
           </div>
           ${healthBar(health)}${crossTag}${breachTv || (uncAlertNote ? alertBlockedCard : '')}${staleNotice}${revokedNotice}
           <div data-bi-tv-grid>${grid}</div>
@@ -557,35 +539,35 @@
       }
 
       var pinBtn = dash.status === 'Draf'
-        ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" disabled title="Publikasikan dulu supaya bisa ditampilkan di Intelligence">${dash.pinned ? h`${icon('PinOff', 12)} Lepas dari Intelligence` : h`${icon('Pin', 12)} Tampilkan di Intelligence`}</button>`
-        : h`<button type="button" class="${dash.pinned ? 'btn-sm' : 'btn-sm-outline'}" data-variant="${dash.pinned ? '' : 'outline'}" data-size="sm" aria-pressed="${dash.pinned ? 'true' : 'false'}" data-bi-toggle-pin title="${dash.pinned ? 'Sedang tampil di menu Intelligence › ' + dom + '. Klik untuk melepas.' : 'Tampilkan sebagai menu di Intelligence › ' + dom}">${dash.pinned ? h`${icon('PinOff', 12)} Lepas dari Intelligence` : h`${icon('Pin', 12)} Tampilkan di Intelligence`}</button>`;
+        ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" disabled title="Publikasikan dulu supaya bisa ditampilkan di Intelligence">${dash.pinned ? h`${App.icon('PinOff', 12)} Lepas dari Intelligence` : h`${App.icon('Pin', 12)} Tampilkan di Intelligence`}</button>`
+        : h`<button type="button" class="${dash.pinned ? 'btn-sm' : 'btn-sm-outline'}" data-variant="${dash.pinned ? '' : 'outline'}" data-size="sm" aria-pressed="${dash.pinned ? 'true' : 'false'}" data-bi-toggle-pin title="${dash.pinned ? 'Sedang tampil di menu Intelligence › ' + dom + '. Klik untuk melepas.' : 'Tampilkan sebagai menu di Intelligence › ' + dom}">${dash.pinned ? h`${App.icon('PinOff', 12)} Lepas dari Intelligence` : h`${App.icon('Pin', 12)} Tampilkan di Intelligence`}</button>`;
       var controls = showControls(dash);
       var canCreate = canDo('dashboard.create');
       var editOrDup = !canCreate ? ''
         : (dash.kind === 'template' || !canEdit(dash))
-          ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-dup-open2="${dash.id}">${icon('Copy', 12)} Salin &amp; ubah</button>`
-          : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-edit="${dash.id}">${icon('Pencil', 12)} Edit</button>`;
+          ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-dup-open2="${dash.id}">${App.icon('Copy', 12)} Salin &amp; ubah</button>`
+          : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-edit="${dash.id}">${App.icon('Pencil', 12)} Edit</button>`;
       var actions = intel
-        ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-enter title="Tampilkan memenuhi layar dengan pembaruan otomatis">${icon('MonitorPlay', 12)} Mode layar</button>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-export>${icon('FileDown', 12)} CSV</button>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-print>${icon('Printer', 12)} PDF</button>
-            ${canCreate ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back-studio title="Edit, bagikan, atau jadwalkan di Analytics Studio">${icon('Pencil', 12)} Kelola di Studio</button>` : ''}
-            ${controls ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-unpin-open style="color:var(--down)" title="Hilangkan dari menu Intelligence. Dashboard tetap ada di Analytics Studio.">${icon('PinOff', 12)} Lepas dari Intelligence</button>` : ''}`
-        : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back>${icon('ArrowLeft', 13)} Semua dashboard</button>
+        ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-enter title="Tampilkan memenuhi layar dengan pembaruan otomatis">${App.icon('MonitorPlay', 12)} Mode layar</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-export>${App.icon('FileDown', 12)} CSV</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-print>${App.icon('Printer', 12)} PDF</button>
+            ${canCreate ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back-studio title="Edit, bagikan, atau jadwalkan di Analytics Studio">${App.icon('Pencil', 12)} Kelola di Studio</button>` : ''}
+            ${controls ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-unpin-open style="color:var(--down)" title="Hilangkan dari menu Intelligence. Dashboard tetap ada di Analytics Studio.">${App.icon('PinOff', 12)} Lepas dari Intelligence</button>` : ''}`
+        : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back>${App.icon('ArrowLeft', 13)} Semua dashboard</button>
             ${editOrDup}
             ${controls ? pinBtn : ''}
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-enter title="Tampilkan memenuhi layar dengan pembaruan otomatis">${icon('MonitorPlay', 12)} Mode layar</button>
-            ${controls ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-share-open>${icon('Share2', 12)} Bagikan</button>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sched-open>${icon('CalendarClock', 12)} Jadwalkan</button>` : ''}
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-export>${icon('FileDown', 12)} CSV</button>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-print>${icon('Printer', 12)} PDF</button>`;
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-tv-enter title="Tampilkan memenuhi layar dengan pembaruan otomatis">${App.icon('MonitorPlay', 12)} Mode layar</button>
+            ${controls ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-share-open>${App.icon('Share2', 12)} Bagikan</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sched-open>${App.icon('CalendarClock', 12)} Jadwalkan</button>` : ''}
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-export>${App.icon('FileDown', 12)} CSV</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-print>${App.icon('Printer', 12)} PDF</button>`;
 
       var summaryLis = failed ? [] : summary.map(function (s) { return h`<li>${s}</li>`; });
       var summaryBody = failed
-        ? h`<div role="alert" style="font-size:12px;color:var(--down);line-height:1.6">Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><a href="#/esthink-sources" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-open-sources>${icon('Database', 12)} Buka Sumber Data</a></div>`
+        ? h`<div role="alert" style="font-size:12px;color:var(--down);line-height:1.6">Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><a href="#/esthink-sources" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-open-sources>${App.icon('Database', 12)} Buka Sumber Data</a></div>`
         : h`<ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.7;color:var(--text-200)">${summaryLis.length ? summaryLis : h`<li>Belum cukup data untuk ringkasan.</li>`}</ul>`;
       var summaryCard = h`<div class="card px-[12px] py-[12px]" style="background:rgba(139,92,246,.06)">
-        <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">${icon('Sparkles', 13, { style: 'color:#8B5CF6' })} AI Insight · ringkasan halaman</div>
+        <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">${App.icon('Sparkles', 13)} AI Insight · ringkasan halaman</div>
         ${summaryBody}
       </div>`;
       var alertPanel = breachCard || alertBlockedCard;
@@ -628,7 +610,7 @@
         if (!card || card.querySelector('[data-bi-origin]')) return;
         var head = card.firstElementChild;
         if (!head) return;
-        head.insertAdjacentHTML('beforeend', String(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px;gap:4px" title="Asal angka: telusuri asal angka widget di Lineage" aria-label="Asal angka" data-bi-origin="${v.id}" data-bi-origin-dash="${dash.id}">${icon('GitBranch', 12)} Asal angka</button>`));
+        head.insertAdjacentHTML('beforeend', String(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px;gap:4px" title="Asal angka: telusuri asal angka widget di Lineage" aria-label="Asal angka" data-bi-origin="${v.id}" data-bi-origin-dash="${dash.id}">${App.icon('GitBranch', 12)} Asal angka</button>`));
       });
     }
     function saveDash(id, p) {
@@ -652,7 +634,7 @@
 
     function openShare(dash) {
       if (!showControls(dash)) { modal = null; return; }
-      if (!shareRoles) shareRoles = clone((dash.share && dash.share.roles) || []);
+      if (!shareRoles) shareRoles = App.clone((dash.share && dash.share.roles) || []);
       var rows = ROLES.map(function (r) {
         var dis = r === 'Organization Admin';
         return h`<label style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border-dim);font-size:12.5px"><input type="checkbox" data-bi-share-role="${r}"${shareRoles.indexOf(r) >= 0 ? h` checked` : ''}${dis ? h` disabled` : ''} class="input" style="width:auto;flex:none">${r}</label>`;
@@ -681,7 +663,7 @@
     }
     function openSchedule(dash) {
       if (!showControls(dash)) { modal = null; return; }
-      if (!sched) sched = clone(dash.schedule || { freq: 'Mingguan', day: 'Senin', time: '07:00', to: [] });
+      if (!sched) sched = App.clone(dash.schedule || { freq: 'Mingguan', day: 'Senin', time: '07:00', to: [] });
       function uncertifiedCheck() {
         try {
           if (typeof B.uncertifiedOf !== 'function') return { blocked: true, msg: 'Jadwal ditolak: status metrik tidak dapat diperiksa.' };
@@ -709,9 +691,9 @@
       function bodyHtml() {
         var unc = uncertifiedCheck();
         var draftNotice = unc.blocked ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: unc.msg })}</div>` : '';
-        var freqOpts = ['Harian', 'Mingguan', 'Bulanan'].map(function (x) { return h`<option value="${x}"${sched.freq === x ? h` selected` : ''}>${x}</option>`; });
+        var freqOpts = B.FREQ_OPTIONS.map(function (x) { return h`<option value="${x}"${sched.freq === x ? h` selected` : ''}>${x}</option>`; });
         var dayOpts = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Tanggal 1'].map(function (x) { return h`<option value="${x}"${sched.day === x ? h` selected` : ''}>${x}</option>`; });
-        var tags = (sched.to || []).map(function (t2) { return h`<span class="tag">${t2} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px" aria-label="Hapus ${t2}" data-bi-sched-rm="${t2}">${icon('X', 10)}</button></span>`; });
+        var tags = (sched.to || []).map(function (t2) { return h`<span class="tag">${t2} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px" aria-label="Hapus ${t2}" data-bi-sched-rm="${t2}">${App.icon('X', 10)}</button></span>`; });
         return h`${draftNotice}<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px">
           ${ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-bi-sched-field="freq" class="select">${freqOpts}</select>` })}
           ${ui.field({ label: 'Hari', span: 1, control: h`<select data-bi-sched-field="day" class="select"${sched.freq === 'Harian' ? h` disabled` : ''}>${dayOpts}</select>` })}
@@ -780,7 +762,7 @@
             ui.toast('error', uncNow.msg);
             return;
           }
-          var sc = clone(sched);
+          var sc = App.clone(sched);
           var payload = { freq: sc.freq, day: sc.day, time: sc.time, to: (sc.to || []).slice() };
           var saveRes = null;
           suppress = true;
@@ -799,7 +781,7 @@
           if (saveRes.droppedRecipients && saveRes.droppedRecipients.length) {
             ui.toast('info', 'Penerima tanpa akses dilewati: ' + saveRes.droppedRecipients.join(', '));
           }
-          etOk('studio-dashboard-schedule-saved');
+          App.success('studio-dashboard-schedule-saved');
           render();
         }
       });
@@ -808,7 +790,7 @@
       if (!showControls(dash)) { modal = null; return; }
       var handle = ui.modal.open({ title: 'Lepas dari menu Intelligence?', sub: dash.name, width: 460, onClose: function(){ modal=null; },
         body: h`<div style="font-size:12.5px;color:var(--text-200);line-height:1.6">Menu <b>${dash.name}</b> hilang dari Intelligence › ${B.dashDomain(dash)} untuk semua pengguna. Dashboard-nya tidak dihapus: tetap ada di Analytics Studio › Dashboard dan bisa ditampilkan lagi kapan saja.</div>`,
-        footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-unpin-cancel>Batal</button><button type="button" class="btn-sm" data-bi-unpin-ok>${icon('PinOff', 12)} Lepas</button>` });
+        footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-unpin-cancel>Batal</button><button type="button" class="btn-sm" data-bi-unpin-ok>${App.icon('PinOff', 12)} Lepas</button>` });
       handle.el.addEventListener('click', function (e) {
         if (e.target.closest && e.target.closest('[data-bi-unpin-cancel]')) { modal = null; handle.close(); }
         else if (e.target.closest && e.target.closest('[data-bi-unpin-ok]')) { modal = null; handle.close(); togglePin(dash); }
@@ -819,7 +801,7 @@
         body: h`<div style="font-size:12.5px;color:var(--text-200);line-height:1.6">${restore
           ? h`Dashboard <b>${dash.name}</b> kembali tampil di galeri dashboard.`
           : h`Dashboard <b>${dash.name}</b> disembunyikan dari galeri dan menu Intelligence. Dashboard tidak dihapus dan bisa dipulihkan kapan saja dari daftar arsip.`}</div>`,
-        footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-archive-cancel>Batal</button><button type="button" class="btn-sm" data-bi-${restore ? 'restore' : 'archive'}-ok>${icon(restore ? 'RotateCcw' : 'Archive', 12)} ${restore ? 'Pulihkan' : 'Arsipkan'}</button>` });
+        footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-archive-cancel>Batal</button><button type="button" class="btn-sm" data-bi-${restore ? 'restore' : 'archive'}-ok>${App.icon(restore ? 'RotateCcw' : 'Archive', 12)} ${restore ? 'Pulihkan' : 'Arsipkan'}</button>` });
       handle.el.addEventListener('click', function (e) {
         if (e.target.closest && e.target.closest('[data-bi-archive-cancel]')) { handle.close(); return; }
         if (e.target.closest && e.target.closest('[data-bi-archive-ok]')) {
@@ -848,7 +830,7 @@
         else if (B && typeof B.guardPage === 'function') res = B.guardPage(el, 'dashboard.create');
       } catch (e) { res = false; }
       if (res === true) return true;
-      try { if (!el.querySelector('[data-bi-no-access]')) showNoAccess(); } catch (e2) {}
+      try { if (!el.querySelector('[data-bi-no-access]')) SH.noAccess(el); } catch (e2) {}
       return false;
     }
     function render() {
@@ -877,7 +859,7 @@
           title: dash2.name,
           domain: 'Dashboard · ' + dash2.domain,
           subtitle: dash2.owner + ' · diarsipkan',
-          actions: h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back>${icon('ArrowLeft', 13)} Semua dashboard</button>`,
+          actions: h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-back>${App.icon('ArrowLeft', 13)} Semua dashboard</button>`,
           body: ui.emptyState({ icon: 'Archive', title: 'Dashboard diarsipkan', hint: isOwner(dash2) ? 'Dashboard ini sudah diarsipkan. Pulihkan dulu dari daftar arsip di galeri Dashboard untuk membukanya kembali.' : 'Dashboard ini sudah diarsipkan atau tidak dapat diakses.' })
         }));
         return;
@@ -1001,7 +983,7 @@
       var extra = t.closest && t.closest('[data-bi-extra]');
       if (extra) {
         var dim = extra.getAttribute('data-bi-extra');
-        var nv = clone(slicerVals); nv[dim] = t.value ? [t.value] : []; slicerVals = nv; render();
+        var nv = App.clone(slicerVals); nv[dim] = t.value ? [t.value] : []; slicerVals = nv; render();
       }
     }
     function onKeyDown(e) {

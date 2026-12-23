@@ -29,10 +29,10 @@
     });
   }
 
-  /** opts: { openWizard(), navigate(id, params) }. Mengembalikan true bila klik ditangani. */
+  /** opts: { openWizard() }. Mengembalikan true bila klik ditangani. */
   function onClick(e, opts) {
     if (e.target.closest('[data-target-add]')) { opts.openWizard(); return true; }
-    if (e.target.closest('[data-target-manage]')) { opts.navigate('esthink-admin', { _tab: 'studio' }); return true; }
+    if (e.target.closest('[data-target-manage]')) { App.navigate('esthink-admin', { _tab: 'studio' }); return true; }
     return false;
   }
 

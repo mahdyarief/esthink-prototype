@@ -3,10 +3,11 @@
 // Tidak ada pengiriman, tautan publik, akun nyata, atau API.
 App.page('esthink-reports', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  var D = null, XL = null, B = null, SH = null;
+  var D = null, XL = null, B = null, SH = null, csvCell = null;
   try {
     D = await App.lib('lib/esthinkData.js');
     XL = await App.lib('lib/xlsx.js');
+    csvCell = (await App.lib('lib/csv.js')).csvCell;
     B = await App.lib('lib/biStudio.js');
     await App.load('js/pages/esthink/shared/bi-studio.js');
     SH = window.__biStudio || null;
@@ -26,26 +27,24 @@ App.page('esthink-reports', async function (el, ctx) {
 
   // Lingkup akun dari kontrak gelombang 2 (B.scopeOf): akun satu outlet hanya
   // melihat baris, KPI, kutipan, penerima jadwal, cetak, dan ekspornya sendiri.
-  var scope = { all: false, outlets: [], names: [] };
-  try { scope = B.scopeOf ? B.scopeOf() : { all: false, outlets: [], names: [] }; } catch (e) { scope = { all: false, outlets: [], names: [] }; }
+  var scope = SH.scopeOf();
   var isScoped = !!(scope && scope.all === false);
-  function normOutlet(v) { return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9]+/g, ''); }
   var scopedOutletKeys = {};
   (function () {
     if (!isScoped) return;
-    function addKey(v) { var k2 = normOutlet(v); if (k2) scopedOutletKeys[k2] = true; }
+    function addKey(v) { var k2 = B.normOutletKey(v); if (k2) scopedOutletKeys[k2] = true; }
     (scope.outlets || []).forEach(addKey);
     (scope.names || []).forEach(addKey);
     (D.OUTLETS || []).forEach(function (o) {
       if (!o) return;
-      if (scopedOutletKeys[normOutlet(o.id)] || scopedOutletKeys[normOutlet(o.code)] || scopedOutletKeys[normOutlet(o.name)]) {
+      if (scopedOutletKeys[B.normOutletKey(o.id)] || scopedOutletKeys[B.normOutletKey(o.code)] || scopedOutletKeys[B.normOutletKey(o.name)]) {
         addKey(o.id); addKey(o.code); addKey(o.name);
       }
     });
   })();
   function scopedRowsFor(rep) {
     if (!isScoped) return rep.rows;
-    return rep.rows.filter(function (r) { return !!scopedOutletKeys[normOutlet(r[0])]; });
+    return rep.rows.filter(function (r) { return !!scopedOutletKeys[B.normOutletKey(r[0])]; });
   }
   function scopedCitationFor(rep) {
     if (!isScoped) {
@@ -176,17 +175,6 @@ App.page('esthink-reports', async function (el, ctx) {
     return REPORTS[0];
   }
 
-  function downloadBlob(blob, filename) {
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
-  }
-
   function exportExcel(rep) {
     if (!XL || typeof XL.buildWorkbook !== 'function') {
       ui.toast ? ui.toast('down', 'Modul spreadsheet lokal tidak tersedia.') : null;
@@ -218,19 +206,13 @@ App.page('esthink-reports', async function (el, ctx) {
         labelCol: true
       }
     ]);
-    downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-      'esthink-' + rep.id + '-contoh.xlsx');
+    ui.download('esthink-' + rep.id + '-contoh.xlsx', bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
   function exportCSV(rep) {
-    function esc(v) {
-      var s = v == null ? '' : String(v);
-      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }
-    var head = ['Outlet', 'Pengunjung', 'Conversion (%)', 'Revenue / Visitor (Rp ribu)', 'Kualitas data'].map(esc).join(',');
-    var body = scopedRowsFor(rep).map(function (r) { return r.map(esc).join(','); });
-    downloadBlob(new Blob(['\ufeff' + [head].concat(body).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }),
-      'esthink-' + rep.id + '-contoh.csv');
+    var head = ['Outlet', 'Pengunjung', 'Conversion (%)', 'Revenue / Visitor (Rp ribu)', 'Kualitas data'];
+    var lines = [head].concat(scopedRowsFor(rep)).map(function (r) { return r.map(csvCell).join(','); });
+    ui.download('esthink-' + rep.id + '-contoh.csv', '\ufeff' + lines.join('\r\n') + '\r\n');
   }
 
   function jadwalLabel(s) {
@@ -410,7 +392,7 @@ App.page('esthink-reports', async function (el, ctx) {
             sub: 'Peran penerima terpilih saja · tanpa alamat email',
             body: h`<form data-testid="rp-schedule-form" aria-label="Formulir jadwal laporan">
               ${ui.field({ label: 'Laporan', span: 1, id: 'rp-f-report', control: h`<select id="rp-f-report" aria-label="Laporan untuk jadwal" class="select" name="reportId" data-testid="rp-f-report">${REPORTS.map(function (r) { return h`<option value="${r.id}"${r.id === state.selected ? ' selected' : ''}>${r.name}</option>`; })}</select>` })}
-              ${ui.field({ label: 'Frekuensi', span: 1, id: 'rp-f-freq', control: h`<select id="rp-f-freq" aria-label="Frekuensi jadwal laporan" class="select" name="freq" data-testid="rp-f-freq">${['Harian', 'Mingguan', 'Bulanan'].map(function (f) { return h`<option value="${f}">${f}</option>`; })}</select>` })}
+              ${ui.field({ label: 'Frekuensi', span: 1, id: 'rp-f-freq', control: h`<select id="rp-f-freq" aria-label="Frekuensi jadwal laporan" class="select" name="freq" data-testid="rp-f-freq">${B.FREQ_OPTIONS.map(function (f) { return h`<option value="${f}">${f}</option>`; })}</select>` })}
               ${ui.field({ label: 'Waktu', span: 1, id: 'rp-f-time', control: h`<input id="rp-f-time" aria-label="Waktu kirim jadwal laporan" class="input" type="text" inputmode="numeric" name="time" value="06:00" placeholder="HH:MM" maxlength="5" autocomplete="off" data-testid="rp-f-time" required>`, hint: 'Format 24 jam (HH:MM).' })}
               ${ui.field({ label: 'Zona waktu', span: 1, id: 'rp-f-tz', control: h`<select id="rp-f-tz" aria-label="Zona waktu jadwal laporan" class="select" name="tz" data-testid="rp-f-tz">${['WIB (UTC+7)', 'WITA (UTC+8)', 'WIT (UTC+9)'].map(function (z) { return h`<option value="${z}">${z}</option>`; })}</select>` })}
               ${ui.field({ label: 'Peran penerima', span: 2, id: 'rp-f-role', control: h`<select id="rp-f-role" aria-label="Peran penerima jadwal laporan" class="select" name="role" data-testid="rp-f-role">${visibleRoles.map(function (r) { return h`<option value="${r}">${r}</option>`; })}</select>`, hint: 'Penerima dibatasi pada peran terpilih; tidak ada pengiriman nyata di mock ini.' })}
@@ -482,8 +464,6 @@ App.page('esthink-reports', async function (el, ctx) {
     return unverified('pertanyaan tidak menyebut metrik pada ' + rep.name + '; metrik tersedia: ' + kpis.map(function (k) { return k.label; }).join(', ') + '.');
   }
 
-  function etOk(d) { try { window.dispatchEvent(new CustomEvent('et:success', { detail: d })); } catch (e) {} }
-
   function onSubmit(e) {
     var chatForm = e.target.closest && e.target.closest('[data-testid="rp-chat-form"]');
     if (chatForm) {
@@ -492,7 +472,7 @@ App.page('esthink-reports', async function (el, ctx) {
       var ans = chatAnswerFor(String(qd.get('question') || ''));
       chatAnswer = ans;
       render();
-      if (ans.kind === 'verified' && ans.report === 'Daily Operations Report') etOk('gap-i14-cited');
+      if (ans.kind === 'verified' && ans.report === 'Daily Operations Report') App.success('gap-i14-cited');
       return;
     }
     var form = e.target.closest && e.target.closest('[data-testid="rp-schedule-form"]');
@@ -518,7 +498,7 @@ App.page('esthink-reports', async function (el, ctx) {
     };
     state.schedules.push(entry);
     render();
-    if (entry.reportId === 'weekly' && entry.freq === 'Mingguan' && entry.time === '09:45' && entry.tz === 'WIB (UTC+7)' && entry.role === 'Eksekutif') etOk('reports-schedule-saved');
+    if (entry.reportId === 'weekly' && entry.freq === 'Mingguan' && entry.time === '09:45' && entry.tz === 'WIB (UTC+7)' && entry.role === 'Eksekutif') App.success('reports-schedule-saved');
     var st = el.querySelector('[data-testid="rp-schedule-status"]');
     if (st) st.textContent = 'Jadwal ' + reportById(entry.reportId).name + ' ditambahkan (lokal saja, tidak dikirim).';
   }
@@ -530,8 +510,8 @@ App.page('esthink-reports', async function (el, ctx) {
     var id = t.getAttribute('data-id');
     if (a === 'rp-select') { state.selected = id; chatAnswer = null; render(); return; }
     if (a === 'rp-print') { window.print(); return; }
-    if (a === 'rp-xlsx') { exportExcel(reportById(state.selected)); etOk('reports-export-xlsx'); return; }
-    if (a === 'rp-csv') { exportCSV(reportById(state.selected)); etOk('reports-export-csv'); return; }
+    if (a === 'rp-xlsx') { exportExcel(reportById(state.selected)); App.success('reports-export-xlsx'); return; }
+    if (a === 'rp-csv') { exportCSV(reportById(state.selected)); App.success('reports-export-csv'); return; }
     if (a === 'rp-dash-open') {
       e.preventDefault();
       try { window.location.hash = '#/esthink-bi-dash?open=' + encodeURIComponent(id || ''); } catch (err) {}
@@ -600,7 +580,7 @@ App.page('esthink-reports', async function (el, ctx) {
         state.schedules = state.schedules.filter(function (s) { return s.id !== id; });
         render();
         ui.toast('success', 'Jadwal ' + targetReport.name + ' dihapus.');
-        etOk('reports-schedule-deleted');
+        App.success('reports-schedule-deleted');
       });
       return;
     }
@@ -611,8 +591,8 @@ App.page('esthink-reports', async function (el, ctx) {
         return s;
       });
       render();
-      if (id === 'local-1' && a === 'rp-pause') etOk('reports-schedule-paused');
-      if (id === 'local-1' && a === 'rp-resume') etOk('reports-schedule-resumed');
+      if (id === 'local-1' && a === 'rp-pause') App.success('reports-schedule-paused');
+      if (id === 'local-1' && a === 'rp-resume') App.success('reports-schedule-resumed');
     }
   }
 

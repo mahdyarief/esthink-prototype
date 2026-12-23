@@ -1,22 +1,12 @@
 // experience-charts.js — experience charts helper: Recharts ComposedChart port (mixed bar+line, dual axis, dashed line).
 // App.ui.chart only does single-type charts, so Experience's two ComposedCharts need this.
-// Loads local ApexCharts (same vendor file) via App.load; no network. Returns destroy fn.
+// Loads local ApexCharts via App.ui.loadApex; no network. Returns destroy fn.
 (function () {
   'use strict';
-  var loading = null;
-  function loadApex() {
-    if (window.ApexCharts) return Promise.resolve(window.ApexCharts);
-    if (loading) return loading;
-    loading = App.load('assets/vendor/apexcharts/apexcharts.min.js').then(function () {
-      if (!window.ApexCharts) throw new Error('ApexCharts loaded but window.ApexCharts is missing');
-      return window.ApexCharts;
-    }).catch(function (e) { loading = null; throw e; });
-    return loading;
-  }
   // opts: {height, categories, bar:{name,data,color}, line:{name,data,color,dashed,width}, line2:{name,data,color,dashed,width}, yLeft:{min,max,ticks}, legend:false}
   window.__experienceChart = function (el, o) {
     if (!el) return Promise.reject(new Error('E3 chart: element required'));
-    return loadApex().then(function (ApexCharts) {
+    return App.ui.loadApex().then(function (ApexCharts) {
       el.innerHTML = '';
       var series = [], colors = [];
       if (o.bar) { series.push({ name: o.bar.name, type: 'bar', data: o.bar.data }); colors.push(o.bar.color); }

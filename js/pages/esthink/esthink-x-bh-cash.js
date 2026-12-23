@@ -7,8 +7,6 @@ App.page('esthink-x-bh-cash', async function (el, ctx) {
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false, charts = [];
-  function ratio(v, dp) { return v == null || isNaN(v) ? 'N/A' : v.toFixed(dp == null ? 2 : dp).replace('.', ','); }
-  function div(a, b) { return b > 0 ? a / b : null; }
 
   // Tren kas simulasi 6 bulan (Rp M) konsisten dekat OCF berjalan.
   var CASH_TREND = [8.1, 8.6, 8.9, 9.2, 9.6, 10.2];
@@ -21,7 +19,7 @@ App.page('esthink-x-bh-cash', async function (el, ctx) {
 
   var st = { partial: true, days: X.BH_CASH.days || 30, shiftPct: 10, shiftKind: 'ar' };
 
-  function cloneAging(kind) { return X.BH_AGING[kind].map(function (r) { return { b: r.b, v: r.v }; }); }
+  function cloneAging(kind) { return App.clone(X.BH_AGING[kind]); }
   function shifted(kind) {
     var rows = cloneAging(kind), p = Math.min(90, Math.max(0, Number(st.shiftPct) || 0)) / 100;
     var moved = 0;
@@ -42,9 +40,9 @@ App.page('esthink-x-bh-cash', async function (el, ctx) {
     if (disposed) return;
     shared.destroyCharts(charts);
     var B = X.BH_BS, d = Number(st.days) || 0;
-    var dso = div(B.arAvg, B.creditRevenue) == null ? null : B.arAvg / B.creditRevenue * d;
-    var dio = div(B.inventory, X.BH_PL.cogs) == null ? null : B.inventory / X.BH_PL.cogs * d;
-    var dpo = div(B.apAvg, X.BH_PL.cogs) == null ? null : B.apAvg / X.BH_PL.cogs * d;
+    var dso = X.div(B.arAvg, B.creditRevenue) == null ? null : B.arAvg / B.creditRevenue * d;
+    var dio = X.div(B.inventory, X.BH_PL.cogs) == null ? null : B.inventory / X.BH_PL.cogs * d;
+    var dpo = X.div(B.apAvg, X.BH_PL.cogs) == null ? null : B.apAvg / X.BH_PL.cogs * d;
     var ccc = (dso == null || dio == null || dpo == null) ? null : dso + dio - dpo;
     var ccr = X.BH_PL.netIncome > 0 ? X.BH_CASH.ocf / X.BH_PL.netIncome : null;
     var sh = shifted(st.shiftKind);
@@ -53,14 +51,14 @@ App.page('esthink-x-bh-cash', async function (el, ctx) {
     var alertOn = sh.moved > 0 && (st.shiftPct >= 25 || last.v > (cloneAging(st.shiftKind)[sh.rows.length - 1].v || 0));
 
     var body = h`
-      ${ui.inlineNotice({ tone: 'info', body: 'Angka dibaca dari sistem akuntansi/ERP lewat pemetaan COA dan ter-rekonsiliasi dengan trial balance. ESTHINK tidak menjurnal atau melakukan closing. Tren kas konsisten dengan laporan arus kas; OCF ditampilkan pada periode yang sama — periode parsial diberi label eksplisit.' })}
+      ${ui.inlineNotice({ tone: 'info', body: X.ERP_NOTICE + ' Tren kas konsisten dengan laporan arus kas; OCF ditampilkan pada periode yang sama — periode parsial diberi label eksplisit.' })}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" aria-label="Status periode">
         <span class="badge badge-warn">Periode November 2026: Terbuka${st.partial ? ' — parsial (bulan belum penuh)' : ''}</span>
         <span class="badge badge-up">Periode Oktober 2026: Tertutup</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:12px">
         ${ui.kpiCard({ label: 'Arus kas operasional', value: X.rp(X.BH_CASH.ocf), sub: st.partial ? 'periode parsial — label estimasi untuk proyeksi bulan penuh' : 'periode penuh', icon: 'Wallet' })}
-        ${ui.kpiCard({ label: 'Cash conversion ratio', value: ccr == null ? 'N/A' : ratio(ccr), sub: 'arus kas operasional ÷ laba bersih', na: ccr == null })}
+        ${ui.kpiCard({ label: 'Cash conversion ratio', value: ccr == null ? 'N/A' : X.ratio(ccr), sub: 'arus kas operasional ÷ laba bersih', na: ccr == null })}
         ${ui.kpiCard({ label: 'DSO', value: dso == null ? 'N/A' : Math.round(dso) + ' hari', sub: 'piutang ÷ pendapatan kredit × hari', na: dso == null })}
         ${ui.kpiCard({ label: 'DIO', value: dio == null ? 'N/A' : Math.round(dio) + ' hari', sub: 'persediaan ÷ HPP × hari', na: dio == null })}
         ${ui.kpiCard({ label: 'DPO', value: dpo == null ? 'N/A' : Math.round(dpo) + ' hari', sub: 'utang usaha ÷ HPP × hari', na: dpo == null })}
@@ -122,10 +120,9 @@ App.page('esthink-x-bh-cash', async function (el, ctx) {
     else if (a('data-qc-shift-pct') != null) st.shiftPct = Math.max(0, Math.min(90, Number(t.value) || 0));
     else return;
     render();
-    if (st.shiftPct === 45 && st.shiftKind === 'ar') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbh-shift' }));
-    else if (a('data-qc-partial') != null && st.partial) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xbh-partial' }));
+    if (st.shiftPct === 45 && st.shiftKind === 'ar') App.success('xbh-shift');
+    else if (a('data-qc-partial') != null && st.partial) App.success('xbh-partial');
   }
-  function onClick(e) { var tpl = shared.studioTpl(e); if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); } }
-  el.addEventListener('click', onClick); el.addEventListener('change', onChange); render();
-  return function () { disposed = true; shared.destroyCharts(charts); el.removeEventListener('click', onClick); el.removeEventListener('change', onChange); };
+  el.addEventListener('click', shared.openStudio); el.addEventListener('change', onChange); render();
+  return function () { disposed = true; shared.destroyCharts(charts); el.removeEventListener('click', shared.openStudio); el.removeEventListener('change', onChange); };
 });

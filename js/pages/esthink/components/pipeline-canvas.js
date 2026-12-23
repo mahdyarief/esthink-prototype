@@ -1,6 +1,7 @@
 // pipeline-canvas.js — kanvas Data Preparation: susun langkah, lihat pengaruhnya,
 // uji, terbitkan, dan jalankan pipeline. Hitungan dan aturan ada di lib/biPipeline.js (P)
 // dan lib/biWarehouse.js (W); berkas ini hanya menggambar dan meneruskan perubahan.
+import '../../../../src/lib/format.js';
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
@@ -51,8 +52,7 @@
     document.head.appendChild(s);
   })();
 
-  var clone = window.__biStudio.clone, num = window.__biStudio.num;
-  var icon = function (n, s, a) { return App.icon(n, s || 12, a); };
+  var num = App.libSync('lib/format.js').num;
   var contentOf = function (p) { return JSON.stringify([p.name, p.schedule, p.nodes, p.target]); };
   var firstLayer = function (schemas) { return schemas.filter(function (s) { return s !== 'raw'; })[0] || ''; };
   var tableName = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '') || 'tabel_baru'; };
@@ -66,14 +66,13 @@
     var scope = scopeKey();
     var work = null, savedText = '', nodeId = null, calc = null, notice = null, tested = false;
     var studio = SH.createStudio(B, function () { if (!suppress) { calc = null; if (work && !dirty()) reload(); schedule(); } });
-    var upload = window.__datasetUpload.create({ B: B, P: P, update: update, render: render, allowed: allowed, etOk: etOk });
+    var upload = window.__datasetUpload.create({ B: B, P: P, update: update, render: render, allowed: allowed });
     var wanted = new URLSearchParams((location.hash.split('?')[1]) || '').get('pipe');
 
     // ── Pembantu ──────────────────────────────────────────────────────────────
     function scopeKey() { return JSON.stringify(B.currentAccountInfo()); }
     function allowed(action) { return !!B.can(action); }
     function editable() { return allowed('prep.edit') && !media.matches; }
-    function etOk(detail) { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); }
     function quiet(fn) { suppress = true; try { return fn(); } finally { suppress = false; } }
     function update(fn) { return quiet(function () { return studio.update(fn) !== false; }); }
     function say(tone, text, link) { notice = { tone: tone, text: text, link: link }; }
@@ -84,11 +83,11 @@
     // ── Salinan kerja ─────────────────────────────────────────────────────────
     function load(id) {
       var list = P.pipelinesOf(studio.get());
-      work = clone(list.find(function (p) { return p.id === id; }) || list[0]);
+      work = App.clone(list.find(function (p) { return p.id === id; }) || list[0]);
       savedText = contentOf(work); calc = null; nodeId = null; tested = false;
     }
     function reload() { var keep = nodeId; load(work.id); nodeId = keep; }
-    function change(fn) { var next = clone(work); fn(next); setWork(next); }
+    function change(fn) { var next = App.clone(work); fn(next); setWork(next); }
     function setWork(next) { work = next; calc = null; notice = null; tested = false; }
     /** Simpan ke akun, lalu catat jumlah pipeline untuk kuota organisasi. */
     function persist(fn) {
@@ -211,8 +210,8 @@
     }
     function items(legend, path, list, addLabel, row) {
       return h`<fieldset><legend>${legend}</legend>${list.map(function (x, i) {
-        return h`<div class="bi-flow-item"><div>${row(x, path + '.' + i)}</div><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-node-del-item="${path}.${i}" aria-label="Hapus ${addLabel} ${i + 1}">${icon('Trash2')}</button></div>`;
-      })}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-node-add-item="${path}">${icon('Plus')} Tambah ${addLabel}</button></fieldset>`;
+        return h`<div class="bi-flow-item"><div>${row(x, path + '.' + i)}</div><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-node-del-item="${path}.${i}" aria-label="Hapus ${addLabel} ${i + 1}">${App.icon('Trash2', 12)}</button></div>`;
+      })}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-node-add-item="${path}">${App.icon('Plus', 12)} Tambah ${addLabel}</button></fieldset>`;
     }
     var note = function (t) { return h`<div style="font-size:11.5px;color:var(--text-300)">${t}</div>`; };
 
@@ -225,7 +224,7 @@
         return [
           select('Koneksi', 'connId', c.connId, [['', 'Pilih koneksi']].concat(cat.map(function (x) { return [x.connId, x.name + (DEAD.indexOf(x.sim) >= 0 ? ' (tidak terbaca)' : '')]; }))),
           select('Tabel', 'table', c.table, [['', 'Pilih tabel']].concat(conn ? conn.tables.map(function (t) { return [t.table, t.label]; }) : [])),
-          pii.length ? h`<div data-bi-node-pii style="font-size:12px">${pii.map(function (x) { return h`<div style="display:flex;gap:6px;align-items:center">${icon('ShieldCheck', 13, { style: 'color:var(--up);flex:none' })}<span><b>${x.name}</b>: data pribadi, dihapus sebelum disimpan</span></div>`; })}</div>` : '',
+          pii.length ? h`<div data-bi-node-pii style="font-size:12px">${pii.map(function (x) { return h`<div style="display:flex;gap:6px;align-items:center">${App.icon('ShieldCheck', 13, { style: 'color:var(--up);flex:none' })}<span><b>${x.name}</b>: data pribadi, dihapus sebelum disimpan</span></div>`; })}</div>` : '',
           check('Simpan salinan asli ke Raw', 'saveRaw', c.saveRaw && !why, { off: !!why, note: why || 'Kolom data pribadi tetap dihapus lebih dulu.' }),
           c.saveRaw && !why ? text('Masa simpan Raw (hari)', 'rawDays', c.rawDays, { type: 'number' }) : ''
         ];
@@ -327,7 +326,7 @@
       var own = calc.info[n.id].own;
       return ui.sectionCard({
         title: n.kind === 'target' ? 'Tujuan' : KIND[n.kind].label, sub: titleOf(n) !== KIND[n.kind].label ? titleOf(n) : '',
-        actions: n.kind === 'target' ? '' : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-prep-delstep="${n.id}" style="color:var(--down)">${icon('Trash2')} Hapus langkah</button>`,
+        actions: n.kind === 'target' ? '' : h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-prep-delstep="${n.id}" style="color:var(--down)">${App.icon('Trash2', 12)} Hapus langkah</button>`,
         body: h`<div data-bi-node-panel="${n.id}" class="bi-flow-g">${own.map(issueLine)}${FORM[n.kind](n.config, P.columnsAt(studio.get(), work, n.id), n)}${inputsHtml(n)}</div>`
       });
     }
@@ -336,12 +335,12 @@
     }
 
     // ── Gambar ────────────────────────────────────────────────────────────────
-    function stateIcon(state) { return state === 'galat' ? icon('XCircle', 12, { style: 'color:var(--down);flex:none' }) : state === 'peringatan' ? icon('AlertTriangle', 12, { style: 'color:var(--warn);flex:none' }) : ''; }
+    function stateIcon(state) { return state === 'galat' ? App.icon('XCircle', 12, { style: 'color:var(--down);flex:none' }) : state === 'peringatan' ? App.icon('AlertTriangle', 12, { style: 'color:var(--warn);flex:none' }) : ''; }
     function nodeButton(n, at) {
       var i = calc.info[n.id], from = n.inputs.map(nodeOf).filter(Boolean).map(titleOf).join(', '), r = i.r;
       var label = titleOf(n) + ', ' + KIND[n.kind].label + ', ' + i.text + (i.state === 'ok' ? '' : ', ' + i.state) + (from ? ', masukan dari ' + from : '');
       return h`<button type="button" class="bi-node" data-bi-node="${n.id}" data-kind="${n.kind}" data-state="${i.state}" aria-pressed="${n.id === nodeId ? 'true' : 'false'}" aria-label="${label}" title="${titleOf(n)}"${at ? h` style="left:${at.x}px;top:${at.y}px"` : ''}>
-        <b>${icon(KIND[n.kind].icon, 13, { style: 'color:var(--cyan);flex:none' })}<span>${titleOf(n)}</span></b>
+        <b>${App.icon(KIND[n.kind].icon, 13, { style: 'color:var(--cyan);flex:none' })}<span>${titleOf(n)}</span></b>
         <small data-bi-node-in="${r.in}" data-bi-node-out="${r.out}" data-bi-node-rejected="${r.rejected}">${stateIcon(i.state)}${i.text}</small></button>`;
     }
     function canvasHtml() {
@@ -362,7 +361,7 @@
     }
     function checksHtml(list) {
       return h`<ul data-bi-prep-checks style="list-style:none;margin:8px 0 0;padding:0;font-size:12px;display:grid;gap:4px">${list.map(function (c) {
-        return h`<li style="display:flex;gap:6px;align-items:flex-start">${c.ok ? icon('CheckCircle2', 13, { style: 'color:var(--up);flex:none;margin-top:2px' }) : stateIcon(c.act === 'hentikan' ? 'galat' : 'peringatan')}<span>${c.ok ? 'Lolos' : c.act === 'hentikan' ? 'Hentikan' : 'Peringatan'} · ${c.text.replace(/: lolos$/, '')}</span></li>`;
+        return h`<li style="display:flex;gap:6px;align-items:flex-start">${c.ok ? App.icon('CheckCircle2', 13, { style: 'color:var(--up);flex:none;margin-top:2px' }) : stateIcon(c.act === 'hentikan' ? 'galat' : 'peringatan')}<span>${c.ok ? 'Lolos' : c.act === 'hentikan' ? 'Hentikan' : 'Peringatan'} · ${c.text.replace(/: lolos$/, '')}</span></li>`;
       })}</ul>`;
     }
     function cell(v) { return v == null || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('id-ID') : String(v); }
@@ -412,10 +411,10 @@
       if (!notice) return '';
       var tone = { up: ['CheckCircle2', 'var(--up)'], down: ['XCircle', 'var(--down)'], warn: ['AlertTriangle', 'var(--warn)'] }[notice.tone];
       return h`<div role="${notice.tone === 'down' ? 'alert' : 'status'}" data-bi-prep-notice="${notice.tone}"${notice.link ? h` data-bi-prep-run-notice` : ''} style="font-size:12px;margin-bottom:12px;padding:9px 12px;border:1px solid var(--border-base);border-left:3px solid ${tone[1]};border-radius:var(--radius);background:var(--bg-elevated)">
-        <div style="display:flex;gap:8px;align-items:flex-start">${icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="#/esthink-bi-pipeline" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
+        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="#/esthink-bi-pipeline" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
         ${tested && calc.res.checks.length ? checksHtml(calc.res.checks) : ''}</div>`;
     }
-    function button(attr, ic, label, cls) { return h`<button type="button" class="${cls || 'btn-sm-outline'}" data-variant="outline" data-size="${cls ? 'xs' : 'sm'}" ${App.raw(attr)}>${icon(ic)} ${label}</button>`; }
+    function button(attr, ic, label, cls) { return h`<button type="button" class="${cls || 'btn-sm-outline'}" data-variant="outline" data-size="${cls ? 'xs' : 'sm'}" ${App.raw(attr)}>${App.icon(ic, 12)} ${label}</button>`; }
     function view() {
       var can = allowed('prep.edit'), edit = editable(), small = media.matches, pipes = P.pipelinesOf(studio.get()), n = nodeOf(nodeId), i = calc.info[n.id];
       return ui.esthinkPage({
@@ -424,13 +423,13 @@
         body: h`<div class="bi-flow">${SH.stepBar(2)}
           <div class="bi-flow-row"><select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${options(pipes.map(function (p) { return [p.id, p.id === work.id ? work.name : p.name]; }), work.id)}</select>
             ${can ? button('data-bi-prep-test', 'ListChecks', 'Uji coba') : ''}${edit ? [button('data-bi-prep-save', 'Save', 'Simpan draf'), button('data-bi-prep-publish', 'Send', 'Terbitkan')] : ''}
-            ${can ? h`<button type="button" class="btn-sm" data-bi-prep-run${work.published ? '' : ' disabled aria-describedby=bi-run-why'}>${icon('Play')} Jalankan</button>` : ''}
+            ${can ? h`<button type="button" class="btn-sm" data-bi-prep-run${work.published ? '' : ' disabled aria-describedby=bi-run-why'}>${App.icon('Play', 12)} Jalankan</button>` : ''}
             ${can && !work.published ? h`<span id="bi-run-why" style="font-size:12px;color:var(--text-300)">Terbitkan dulu sebelum menjalankan.</span>` : ''}</div>
           <div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-bottom:10px">${statusText()}</div>
           <div class="bi-flow-row">${edit ? [button('data-bi-prep-new', 'Plus', 'Pipeline baru')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', t.name); })) : ''}
             ${upload.controlsHtml()}
-            <a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${icon('Activity')} Pipeline Monitor</a>
-            <a href="#/esthink-bi-model" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model">${icon('ArrowRight')} Langkah berikutnya: Model &amp; Metrik</a></div>
+            <a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${App.icon('Activity', 12)} Pipeline Monitor</a>
+            <a href="#/esthink-bi-model" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model">${App.icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a></div>
           ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">Menyusun alur memerlukan layar lebih lebar (minimal 1024 px).</div>` : ''}
           ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}
           ${edit ? h`<div class="bi-flow-row" role="group" aria-label="Tambah langkah"><span style="font-size:12px;color:var(--text-300)">Tambah ${n.kind === 'target' ? 'sebelum' : 'setelah'} ${titleOf(n)}:</span>${P.KINDS.filter(function (k) { return k.kind !== 'target'; }).map(function (k) { return button('data-bi-prep-addstep="' + k.kind + '"', k.icon, k.label, 'btn-xs-outline'); })}</div>` : ''}
@@ -481,7 +480,7 @@
       if (!persist(function (s) { return P.savePipeline(s, p); })) { say('down', 'Pipeline gagal dibuat. Penyimpanan penuh atau tidak tersedia.'); return; }
       load(p.id);
       say('up', 'Pipeline "' + p.name + '" dibuat sebagai draf.');
-      if (template !== 'kosong') etOk('studio-flow-created');
+      if (template !== 'kosong') App.success('studio-flow-created');
     }
     function saveDraft() {
       if (!dirty()) { say('up', 'Tidak ada perubahan yang perlu disimpan.'); return; }
@@ -500,7 +499,7 @@
       if (!persist(function () { return r.state; })) { say('down', 'Gagal diterbitkan. Penyimpanan penuh atau tidak tersedia. Versi sebelumnya tidak berubah.'); return; }
       reload();
       say('up', 'Versi ' + work.version + ' terbit. Jadwal dan Jalankan memakai versi ini.');
-      etOk('studio-flow-published');
+      App.success('studio-flow-published');
     }
     function test() {
       calc = null;
@@ -508,7 +507,7 @@
       tested = true;
       if (r.status === 'Gagal') { nodeId = firstBad(); say('down', 'Uji coba berhenti: ' + r.error + kept); return; }
       say(r.status === 'Sebagian' ? 'warn' : 'up', ['Uji coba selesai.' + kept, num(r.sources.reduce(function (a, s) { return a + s.rows; }, 0)) + ' baris dibaca, ' + num(r.rows.length) + ' baris keluar, ' + num(r.nodes && Object.values(r.nodes).reduce(function (a, x) { return a + x.rejected; }, 0)) + ' ditolak.']);
-      etOk('studio-flow-tested');
+      App.success('studio-flow-tested');
     }
     function run() {
       if (!work.published) return;
@@ -527,15 +526,15 @@
       r.skipped.forEach(function (x) { lines.push('Pipeline "' + x.name + '" tidak ikut berjalan: ' + x.reason); });
       var worst = r.ok ? (r.skipped.length || r.runs.some(function (x) { return x.status !== 'Sukses'; }) ? 'warn' : 'up') : 'down';
       say(worst, lines, r.runs.length > 0);
-      if (r.ok) { ui.toast('success', 'Pipeline "' + r.runs[0].pipe + '" dijalankan · ' + r.runs.length + ' baris eksekusi ditambahkan ke Pipeline Monitor'); etOk('studio-prep-run'); }
+      if (r.ok) { ui.toast('success', 'Pipeline "' + r.runs[0].pipe + '" dijalankan · ' + r.runs.length + ' baris eksekusi ditambahkan ke Pipeline Monitor'); App.success('studio-prep-run'); }
       else ui.toast('error', 'Run tidak berhasil.');
-      if (r.runs.some(function (x) { return x.status !== 'Gagal'; })) etOk('studio-flow-ran');
+      if (r.runs.some(function (x) { return x.status !== 'Gagal'; })) App.success('studio-flow-ran');
     }
     function addStep(kind) {
       var r = P.addNode(work, kind, nodeId);
       if (!r.nodeId) return;
       setWork(r.pipeline); nodeId = r.nodeId;
-      if (kind === 'filter') etOk('studio-prep-step-added');
+      if (kind === 'filter') App.success('studio-prep-step-added');
     }
     function delStep(id) {
       var gone = nodeOf(id);
@@ -575,7 +574,7 @@
           var conn = catalog(c).find(function (x) { return x.connId === c.connId; });
           c.table = conn && conn.tables.length === 1 ? conn.tables[0].table : '';
         }
-        if (last === 'rule') path.reduce(function (o, k, i) { if (i === path.length - 1) o[k] = Object.assign({ rule: t.value }, clone(RULE_INIT[t.value]), { act: at.act }); return o[k]; }, c);
+        if (last === 'rule') path.reduce(function (o, k, i) { if (i === path.length - 1) o[k] = Object.assign({ rule: t.value }, App.clone(RULE_INIT[t.value]), { act: at.act }); return o[k]; }, c);
         // Nama hasil mengikuti kolomnya selama belum diisi sendiri.
         if (kind === 'aggregate' && last === 'col' && (!at.as || at.as === old)) at.as = t.value;
         if (kind === 'aggregate' && last === 'fn' && t.value === 'count') { at.col = ''; at.as = at.as || 'jumlah_baris'; }
@@ -623,7 +622,7 @@
       if (upload.onClick(e)) return;
       if ((b = hit('[data-bi-node],[data-bi-issue-node]'))) {
         nodeId = b.getAttribute('data-bi-node') || b.getAttribute('data-bi-issue-node');
-        render(); etOk('studio-node-selected'); return;
+        render(); App.success('studio-node-selected'); return;
       }
       var acts = [
         ['[data-bi-prep-test]', test], ['[data-bi-prep-run]', run],
@@ -633,7 +632,7 @@
         ['[data-bi-prep-delstep]', function (x) { delStep(x.getAttribute('data-bi-prep-delstep')); }, 1],
         ['[data-bi-node-add-item]', function (x) {
           var path = x.getAttribute('data-bi-node-add-item'), at = nodeOf(nodeId).config[path].length;
-          change(function (p) { p.nodes.find(function (n) { return n.id === nodeId; }).config[path].push(clone(ITEM_INIT[path])); });
+          change(function (p) { p.nodes.find(function (n) { return n.id === nodeId; }).config[path].push(App.clone(ITEM_INIT[path])); });
           focusNext = '[data-bi-node-field^="' + path + '.' + at + '."]';
         }, 1],
         ['[data-bi-node-del-item]', function (x) {

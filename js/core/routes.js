@@ -1,5 +1,6 @@
-// Route map -- every navId from HEAD:src/App.jsx NAV (+ SUB_TO_HUB subs) and every AdminApp page (admin/ prefix).
+// Route map -- every navId from HEAD:src/App.jsx NAV and every AdminApp page (admin/ prefix).
 // bc = breadcrumb as in App.jsx NAV / AdminApp NAV. screen = HEAD SCREENS key.
+// tabs: tab halaman hub, dibuka dengan ?_tab=<id>. Yang pertama terbuka bila tanpa _tab. aka: kata lain untuk pencarian menu.
 window.ROUTES = {
   "dashboard": {"file": "js/pages/esopt/platform/dashboard.js", "bc": ["Dashboard", "Operasional"], "screen": "dashboard", "view": "ops"},
   "dashboard-cfo": {"file": "js/pages/esopt/platform/dashboard-cfo.js", "bc": ["Dashboard", "Dashboard Finansial"], "screen": "dashboard-cfo", "view": "cfo"},
@@ -87,30 +88,33 @@ window.ROUTES = {
   "ticket-mine": {"file": "js/pages/esopt/platform/ticket-mine.js", "bc": ["Ticketing", "Tugas Saya"], "screen": "ticket-mine", "view": "mine"},
   "ticket-reported": {"file": "js/pages/esopt/platform/ticket-reported.js", "bc": ["Ticketing", "Laporan Saya"], "screen": "ticket-reported", "view": "reported"},
   "ticket-group": {"file": "js/pages/esopt/platform/ticket-group.js", "bc": ["Ticketing", "Antrian Group"], "screen": "ticket-group", "view": "group"},
-  "lumora-dashboard": {"file": "js/pages/esthink/lumora-dashboard.js", "bc": ["ESTHINK", "BI Dashboard"], "screen": "lumora-dashboard"},
-  "lumora-heatmap": {"file": "js/pages/esthink/lumora-heatmap.js", "bc": ["ESTHINK", "Heatmap & Footfall"], "screen": "lumora-heatmap"},
-  "lumora-queue": {"file": "js/pages/esthink/lumora-queue.js", "bc": ["ESTHINK", "Queue Monitor"], "screen": "lumora-queue"},
-  "lumora-flow": {"file": "js/pages/esthink/lumora-flow.js", "bc": ["ESTHINK", "People Flow & Journey"], "screen": "lumora-flow"},
   "esthink-overview": {"file": "js/pages/esthink/esthink-overview.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Overview"], "screen": "esthink-overview"},
   "esthink-liveops": {"file": "js/pages/esthink/esthink-liveops.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Live Operations"], "screen": "esthink-liveops"},
   "esthink-flow": {"file": "js/pages/esthink/esthink-flow.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Customer Flow"], "screen": "esthink-flow"},
   "esthink-queue": {"file": "js/pages/esthink/esthink-queue.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Service & Queue"], "screen": "esthink-queue"},
   "esthink-sales": {"file": "js/pages/esthink/esthink-sales.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Sales & Conversion"], "screen": "esthink-sales"},
-  "esthink-experience": {"file": "js/pages/esthink/esthink-experience.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Experience"], "screen": "esthink-experience", "hub": true},
+  "esthink-experience": {"file": "js/pages/esthink/esthink-experience.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Experience"], "screen": "esthink-experience", "tabs": [
+    {"id": "dashboard", "label": "CSAT Dashboard"},
+    {"id": "survey", "label": "Survey Builder"}
+  ]},
   "esthink-benchmark": {"file": "js/pages/esthink/esthink-benchmark.js", "bc": ["ESTHINK", "Intelligence", "Retail & F&B", "Benchmarking"], "screen": "esthink-benchmark"},
-  "esthink-alerts": {"file": "js/pages/esthink/esthink-alerts.js", "bc": ["ESTHINK", "Decision & Action", "Alert & Actions"], "screen": "esthink-alerts", "hub": true},
-  "esthink-rules": {"file": "js/pages/esthink/esthink-rules.js", "bc": ["ESTHINK", "Decision & Action", "Alert Rules"], "screen": "esthink-rules"},
-  "esthink-survey": {"file": "js/pages/esthink/esthink-survey.js", "bc": ["ESTHINK", "Experience Setup", "Survey Builder"], "screen": "esthink-survey"},
+  "esthink-alerts": {"file": "js/pages/esthink/esthink-alerts.js", "bc": ["ESTHINK", "Decision & Action", "Alert & Actions"], "screen": "esthink-alerts", "tabs": [
+    {"id": "inbox", "label": "Inbox"},
+    {"id": "rules", "label": "Alert Rules"}
+  ]},
   "esthink-csat-form": {"file": "js/pages/esthink/esthink-csat-form.js", "bc": ["ESTHINK", "Experience Setup", "Public Form (Preview)"], "screen": "esthink-csat-form"},
-  "esthink-outlets": {"file": "js/pages/esthink/esthink-outlets.js", "bc": ["ESTHINK", "Data & Administration", "Outlets & Domain Pack"], "screen": "esthink-outlets"},
-  "esthink-zones": {"file": "js/pages/esthink/esthink-zones.js", "bc": ["ESTHINK", "Data & Administration", "Zone & Service Point"], "screen": "esthink-zones"},
   "esthink-sources": {"file": "js/pages/esthink/esthink-sources.js", "bc": ["ESTHINK", "Analytics Studio", "Sumber Data"], "screen": "esthink-sources"},
   "esthink-connectors": {"file": "js/pages/esthink/esthink-connectors.js", "bc": ["ESTHINK", "Data & Administration", "Registry Konektor"], "screen": "esthink-connectors"},
-  "esthink-import": {"file": "js/pages/esthink/esthink-import.js", "bc": ["ESTHINK", "Data & Administration", "Import POS & KDS"], "screen": "esthink-import"},
-  "esthink-mapping": {"file": "js/pages/esthink/esthink-mapping.js", "bc": ["ESTHINK", "Data & Administration", "Pemetaan Kamera"], "screen": "esthink-mapping"},
-  "esthink-license": {"file": "js/pages/esthink/esthink-license.js", "bc": ["ESTHINK", "Data & Administration", "Lisensi & Kuota"], "screen": "esthink-license"},
-  "esthink-audit": {"file": "js/pages/esthink/esthink-audit.js", "bc": ["ESTHINK", "Data & Administration", "Audit Log"], "screen": "esthink-audit"},
-  "esthink-admin": {"file": "js/pages/esthink/esthink-admin.js", "bc": ["ESTHINK", "Data & Administration"], "screen": "esthink-admin", "hub": true},
+  "esthink-admin": {"file": "js/pages/esthink/esthink-admin.js", "bc": ["ESTHINK", "Data & Administration"], "screen": "esthink-admin", "tabs": [
+    {"id": "devices", "label": "Perangkat & Collector"},
+    {"id": "import", "label": "Import POS & KDS"},
+    {"id": "mapping", "label": "Pemetaan Kamera"},
+    {"id": "outlets", "label": "Site & Domain Pack", "aka": "Outlets"},
+    {"id": "zones", "label": "Zona & Service Point", "aka": "Zone"},
+    {"id": "license", "label": "Lisensi & Kuota"},
+    {"id": "studio", "label": "Batas Studio"},
+    {"id": "audit", "label": "Audit Log", "menu": "audit"}
+  ]},
   "esthink-readiness": {"file": "js/pages/esthink/esthink-readiness.js", "bc": ["ESTHINK", "Phase 2", "Implementation Readiness"], "screen": "esthink-readiness"},
   "esthink-domainpack": {"file": "js/pages/esthink/esthink-domainpack.js", "bc": ["ESTHINK", "Phase 2", "Domain Pack Builder"], "screen": "esthink-domainpack"},
   "esthink-bi-question": {"file": "js/pages/esthink/esthink-bi-question.js", "bc": ["ESTHINK", "Analytics Studio", "Question"], "screen": "esthink-bi-question"},
@@ -144,7 +148,6 @@ window.ROUTES = {
   "esthink-x-edge-ot": {"file": "js/pages/esthink/esthink-x-edge-ot.js", "bc": ["ESTHINK", "Edge & Compliance", "OT/BMS Gateway"], "screen": "esthink-x-edge-ot"},
   "esthink-x-edge-admin": {"file": "js/pages/esthink/esthink-x-edge-admin.js", "bc": ["ESTHINK", "Edge & Compliance", "Edge Administration"], "screen": "esthink-x-edge-admin"},
   "esthink-x-edge-ldap": {"file": "js/pages/esthink/esthink-x-edge-ldap.js", "bc": ["ESTHINK", "Edge & Compliance", "Directory (LDAP/AD)"], "screen": "esthink-x-edge-ldap"},
-  "esthink-actions": {"file": "js/pages/esthink/esthink-alerts.js", "bc": ["ESTHINK", "Decision & Action", "Alert & Actions"], "screen": "esthink-alerts", "hub": "esthink-alerts", "hubTab": "inbox"},
   "admin/overview": {"file": "js/pages/admin/overview.js", "bc": ["Admin Console", "Ringkasan Platform"], "screen": "overview"},
   "admin/company": {"file": "js/pages/admin/company.js", "bc": ["Admin Console", "Company Master"], "screen": "company"},
   "admin/subs": {"file": "js/pages/admin/subs.js", "bc": ["Admin Console", "Subscription"], "screen": "subs"},
@@ -158,17 +161,3 @@ window.ROUTES = {
   "admin/staff": {"file": "js/pages/admin/staff.js", "bc": ["Admin Console", "Pengguna Estrada"], "screen": "staff"},
 };
 window.ADMIN_ONLY = ['ai-packages','subscriptions','company-master'];
-window.HIDDEN_SEARCH = ['esthink-pinned','locations','country-master','lumora-dashboard','lumora-heatmap','lumora-queue','lumora-flow','esthink-csat-form','subscriptions','company-master','ai-packages','esthink-readiness','esthink-whitelabel','esthink-savedviews','esthink-configurator'];
-window.SUB_TO_HUB = {
-  "esthink-survey": ["esthink-experience", "survey"],
-  "esthink-actions": ["esthink-alerts", "inbox"],
-  "esthink-rules": ["esthink-alerts", "rules"],
-  "esthink-import": ["esthink-admin", "import"],
-  "esthink-mapping": ["esthink-admin", "mapping"],
-  "esthink-outlets": ["esthink-admin", "outlets"],
-  "esthink-zones": ["esthink-admin", "zones"],
-  "esthink-license": ["esthink-admin", "license"],
-  "esthink-audit": ["esthink-admin", "audit"],
-};
-window.PHASE2_IDS = ['esthink-readiness','esthink-whitelabel','esthink-savedviews','esthink-configurator'];
-window.SHOW_PHASE2 = false;

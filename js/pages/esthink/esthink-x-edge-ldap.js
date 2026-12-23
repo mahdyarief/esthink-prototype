@@ -5,6 +5,7 @@
 // yang di-scope per tenant/user (kunci esthink_gap_p_ldap_v1) — gagal tertutup di mode skenario.
 App.page('esthink-x-edge-ldap', async function (el, ctx) {
   var h = App.h, ui = App.ui, X;
+  await App.load('js/pages/esthink/shared/local-config.js');
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var L = X.LDAP;
@@ -17,7 +18,6 @@ App.page('esthink-x-edge-ldap', async function (el, ctx) {
     { group: 'GG-Direksi', role: 'Director' },
     { group: 'GG-Manajemen-Unit', role: 'Store Manager' }
   ];
-  function gpFire(detail) { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); }
   function gpVal(sel) { var n = el.querySelector(sel); return n ? String(n.value || '').trim() : ''; }
   // Rerender rebuilds the select; preserve the live selection and minutes
   // before any click handler so a click never clears them.
@@ -28,35 +28,14 @@ App.page('esthink-x-edge-ldap', async function (el, ctx) {
     if (mm && mm.value !== undefined) gs.inactiveMinutes = String(mm.value);
   }
   // --- Persistence (tenant/user scoped, Free Use only; null in scenario mode).
-  function gpScopeKey() {
-    try {
-      if (window.ETDemo && window.ETDemo.active) return null;
-      var st = window.App && window.App.state; if (!st) return null;
-      var auth = st.auth || {};
-      var email = String(auth.email || '').trim().toLowerCase();
-      var role = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
-      var support = st.support || null, tenant = st.tenant || null;
-      var tenantPart = String((support && (support.tenantId != null ? support.tenantId : support.tenantName)) || (tenant && (tenant.id != null ? tenant.id : tenant.name)) || st.tenantName || auth.tenant || '').trim();
-      var outlets = Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v).trim(); }).filter(Boolean).sort() : [];
-      if (!email || !role || !tenantPart) return null;
-      var enc = function (v) { return encodeURIComponent(String(v)).replace(/%/g, '-'); };
-      return 'esthink_gap_p_ldap_v1:' + enc(tenantPart) + ':' + enc(email) + ':' + enc(role) + ':' + enc(outlets.join(','));
-    } catch (e) { return null; }
-  }
-  var LDAP_CFG_KEYS = ['reviewGroup', 'inactiveMinutes', 'lifecycle'];
-  function gpSaveCfg() {
-    var k = gpScopeKey(); if (!k) return false;
-    try { var clean = {}; LDAP_CFG_KEYS.forEach(function (f) { clean[f] = gs[f] != null ? gs[f] : lifecycle; }); if (clean.lifecycle == null) clean.lifecycle = lifecycle; clean._v = 1; localStorage.setItem(k, JSON.stringify(clean)); return true; } catch (e) { return false; }
-  }
+  function gpStore() { return window.LocalConfig.open(window.LocalConfig.accountKey('esthink_gap_p_ldap_v1')); }
+  function gpSaveCfg() { return gpStore().save({ reviewGroup: gs.reviewGroup, inactiveMinutes: gs.inactiveMinutes, lifecycle: lifecycle, _v: 1 }); }
   function gpLoadCfg() {
-    var k = gpScopeKey(); if (!k) return false;
-    try {
-      var s = JSON.parse(localStorage.getItem(k) || 'null'); if (!s || s._v !== 1) return false;
-      if (typeof s.reviewGroup === 'string') gs.reviewGroup = s.reviewGroup;
-      if (typeof s.inactiveMinutes === 'string') gs.inactiveMinutes = s.inactiveMinutes;
-      if (s.lifecycle && typeof s.lifecycle === 'object') lifecycle = Object.assign({}, lifecycle, s.lifecycle);
-      return true;
-    } catch (e) { return false; }
+    var s = gpStore().load(); if (!s || s._v !== 1) return false;
+    if (typeof s.reviewGroup === 'string') gs.reviewGroup = s.reviewGroup;
+    if (typeof s.inactiveMinutes === 'string') gs.inactiveMinutes = s.inactiveMinutes;
+    if (s.lifecycle && typeof s.lifecycle === 'object') lifecycle = Object.assign({}, lifecycle, s.lifecycle);
+    return true;
   }
   var restored = gpLoadCfg();
   if (restored && gs.reviewGroup) gs.syncResult = 'Konfigurasi terpulihkan dari simpanan lokal (Free Use): group ' + gs.reviewGroup + ', penonaktifan ' + (gs.inactiveMinutes || '—') + ' menit. Hasil hitung simulasi bersifat sementara.';
@@ -145,7 +124,7 @@ App.page('esthink-x-edge-ldap', async function (el, ctx) {
       }
     } else return;
     render();
-    if (fire) gpFire(fire);
+    if (fire) App.success(fire);
   }
   el.addEventListener('click', onClick); render();
   return function () { disposed = true; el.removeEventListener('click', onClick); };

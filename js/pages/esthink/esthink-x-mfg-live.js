@@ -9,17 +9,8 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false;
   var STATE = { RUN: ['Berjalan', 'var(--up)'], IDLE: ['Idle', 'var(--warn)'], DOWN: ['Down', 'var(--down)'], PLANNED: ['Berhenti terencana', 'var(--info)'] };
-  // Contoh simulasi lokal (bukan data ERP/MES nyata): faktor output per shift,
-  // selisih ERP vs counter MES per lini, stasiun per lini. Direset saat halaman ditutup.
-  var SHIFTS = ['Pagi', 'Siang', 'Malam'];
+  // Contoh simulasi lokal (bukan data ERP/MES nyata): faktor output per shift.
   var SHIFT_FACTOR = [1, 0.58, 0.31];
-  var ERP_DELTA = [0.2, -0.6, 1.8, -0.3]; // % terhadap counter MES, contoh simulasi
-  var STATIONS = {
-    'Lini 1 — Filling': ['Pengisian', 'Penutupan awal', 'Pemeriksaan visual'],
-    'Lini 2 — Capping': ['Pemasangan tutup', 'Pengencangan', 'Pemeriksaan torsi'],
-    'Lini 3 — Labeling': ['Pemberian label', 'Pemeriksaan sensor label', 'QC akhir'],
-    'Lini 4 — Packing': ['Pengemasan karton', 'Penyegelan', 'Paletisasi']
-  };
   var selLine = '', selShift = 0;
 
   function parseOps(s) { var p = String(s || '').split('/'); return { actual: parseInt(p[0], 10) || 0, need: parseInt(p[1], 10) || 0 }; }
@@ -30,19 +21,13 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
     return { label: 'Staf cukup', cls: 'badge-up', note: o.actual + ' dari ' + o.need + ' operator terisi' };
   }
   function mesOut(l, idx) { return Math.round(l.output * SHIFT_FACTOR[selShift]); }
-  function erpOut(l, idx) { return Math.round(mesOut(l, idx) * (1 + ERP_DELTA[idx] / 100)); }
+  function erpOut(l, idx) { return Math.round(mesOut(l, idx) * (1 + X.MFG_ERP_DELTA[idx] / 100)); }
   function plannedStop(l, idx) {
     // Contoh simulasi: Lini 2 shift Siang berhenti terencana untuk changeover.
     if (idx === 1 && selShift === 1) return { start: '12.00', end: '12.30', text: 'Penggantian material (changeover)' };
     return null;
   }
   function stateOf(l, idx) { return plannedStop(l, idx) ? 'PLANNED' : l.state; }
-  function bottleneck(l, idx) {
-    var sts = STATIONS[l.line] || [];
-    var bi = (idx + selShift) % Math.max(1, sts.length);
-    var util = [97, 92, 99, 88];
-    return { station: sts[bi] || '—', util: util[(idx + selShift) % util.length], wip: 14 + ((idx * 7 + selShift * 3) % 22), cycle: '+18%' };
-  }
   function intrusionEvidence(l, idx) {
     var rows = [];
     for (var i = 0; i < l.intrusion; i++) {
@@ -82,7 +67,7 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
       ${ui.inlineNotice({ tone: 'info', body: 'Data mesin dibaca dari PLC/MES lewat gateway read-only. ESTHINK tidak mengirim perintah ke mesin. Angka shift, ERP, dan bukti di bawah adalah contoh simulasi lokal untuk prototipe.' })}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0">
         ${ui.kpiCard({ label: 'Lini down', value: down + ' / ' + lines.length, sub: planned ? planned + ' berhenti terencana (tanpa alert)' : 'tidak ada berhenti terencana', tone: down ? 'down' : 'up', icon: 'Factory', freshnessSec: 20 })}
-        ${ui.kpiCard({ label: 'Output vs target (shift ' + SHIFTS[selShift] + ')', value: X.pct(tgtTotal ? outTotal / tgtTotal * 100 : 0), sub: X.num(outTotal) + ' dari ' + X.num(tgtTotal) + ' unit (MES)', tone: 'warn', icon: 'Gauge' })}
+        ${ui.kpiCard({ label: 'Output vs target (shift ' + X.MFG_SHIFTS[selShift] + ')', value: X.pct(tgtTotal ? outTotal / tgtTotal * 100 : 0), sub: X.num(outTotal) + ' dari ' + X.num(tgtTotal) + ' unit (MES)', tone: 'warn', icon: 'Gauge' })}
         ${ui.kpiCard({ label: 'Selisih ERP vs MES terbesar', value: worst ? X.pct(worstDiff) : '—', sub: worst ? worst.l.line + ' · target rekonsiliasi ≥ 99,5% per shift' : 'pilih lini', tone: worstDiff > 0.5 ? 'down' : 'up', icon: 'Scale' })}
         ${ui.kpiCard({ label: 'Latensi ingestion P95', value: '4,2 dtk', sub: 'target < 10 detik [Rekomendasi AI] · contoh simulasi', icon: 'Timer' })}
         ${ui.kpiCard({ label: 'Kepatuhan APD', value: X.pct(ppeOk / ppeValid * 100), sub: X.num(ppeValid) + ' observasi valid', icon: 'HardHat', methodology: X.METH.ppe })}
@@ -91,13 +76,13 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
       </div>
       ${alerts.length ? ui.sectionCard({ title: 'Alert & berhenti terencana', sub: 'Alert terbit < 1 menit sejak perubahan state. Berhenti terencana tidak memicu alert.', body: h`
         <div style="display:grid;gap:8px">${alerts.map(function (a) { return ui.inlineNotice({ tone: a.tone, body: a.text }); })}</div>` }) : ''}
-      ${ui.sectionCard({ title: 'Status lini — shift ' + SHIFTS[selShift], sub: 'State per Service Point dari PLC/MES, output terhadap target shift, bottleneck, dan sinyal staf per lini.', style: 'margin-top:14px', body: h`
+      ${ui.sectionCard({ title: 'Status lini — shift ' + X.MFG_SHIFTS[selShift], sub: 'State per Service Point dari PLC/MES, output terhadap target shift, bottleneck, dan sinyal staf per lini.', style: 'margin-top:14px', body: h`
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">
           ${lines.map(function (r) {
             var l = r.l;
             var pair = STATE[stateOf(l, r.i)], lab = pair[0], col = pair[1];
             var mes = mesOut(l, r.i), tgt = Math.round(l.target * SHIFT_FACTOR[selShift]);
-            var p = tgt ? mes / tgt * 100 : 0, bn = bottleneck(l, r.i), sig = staffSignal(l), ps = plannedStop(l, r.i);
+            var p = tgt ? mes / tgt * 100 : 0, bn = X.mfgBottleneck(r.i, selShift), sig = staffSignal(l), ps = plannedStop(l, r.i);
             return h`<div class="card" style="padding:12px 14px;border-top:3px solid ${col}" data-mfg-line-card="${l.line}">
               <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12.5px;font-weight:600">${l.line}</span><span style="font-size:10px;font-weight:700;color:${col};text-transform:uppercase">${lab}</span></div>
               <div style="font-family:var(--font-mono);font-size:20px;font-weight:700;margin-top:8px">${X.num(mes)}<span style="font-size:12px;color:var(--text-300)"> / ${X.num(tgt)} unit MES</span></div>
@@ -109,7 +94,7 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
             </div>`;
           })}
         </div>` })}
-      ${ui.sectionCard({ title: 'Rekonsiliasi output ERP vs counter MES — shift ' + SHIFTS[selShift], sub: 'Target kesesuaian ≥ 99,5% per shift (selisih ≤ 0,5%). Sumber ERP; angka contoh simulasi.', style: 'margin-top:14px', body: h`
+      ${ui.sectionCard({ title: 'Rekonsiliasi output ERP vs counter MES — shift ' + X.MFG_SHIFTS[selShift], sub: 'Target kesesuaian ≥ 99,5% per shift (selisih ≤ 0,5%). Sumber ERP; angka contoh simulasi.', style: 'margin-top:14px', body: h`
         <div style="display:grid;gap:8px">
           ${lines.map(function (r) {
             var mes = mesOut(r.l, r.i), erp = erpOut(r.l, r.i), diff = erp - mes;
@@ -141,12 +126,9 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
             </div>`;
           })}
         </div>` })}`;
-    var actions = h`<label style="font-size:12px">Lini <select aria-label="Pilih lini" class="select" style="width:auto;min-width:180px" data-mfg-line>
-        <option value="">Semua lini</option>
-        ${X.MFG_LINES.map(function (l) { return h`<option${selLine === l.line ? ' selected' : ''}>${l.line}</option>`; })}
-      </select></label>
+    var actions = h`${shared.lineSelect(X.MFG_LINES, selLine)}
       <label style="font-size:12px">Shift <select aria-label="Pilih shift" class="select" style="width:auto;min-width:130px" data-mfg-shift>
-        ${SHIFTS.map(function (s, i) { return h`<option value="${i}"${selShift === i ? ' selected' : ''}>${s}</option>`; })}
+        ${X.MFG_SHIFTS.map(function (s, i) { return h`<option value="${i}"${selShift === i ? ' selected' : ''}>${s}</option>`; })}
       </select></label>${shared.studioButton('tpl-mfg-mutu')}`;
     el.innerHTML = String(ui.esthinkPage({ title: 'Status Lini & K3 Live', domain: 'Manufacturing', subtitle: 'State mesin, rekonsiliasi ERP vs MES, bottleneck, APD per zona, intrusi, dan sinyal staf per lini · Pabrik Cikarang', actions: actions, body: body })) + '<div data-gap-n-box style="margin-top:14px"></div>';
     if (window.MfgGap) window.MfgGap.mount(el.querySelector('[data-gap-n-box]'), ctx);
@@ -156,12 +138,8 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
     if (e.target.closest('[data-mfg-line]')) { selLine = e.target.value; render(); }
     if (e.target.closest('[data-mfg-shift]')) { selShift = parseInt(e.target.value, 10) || 0; render(); }
   }
-  function onClick(e) {
-    var tpl = shared.studioTpl(e);
-    if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
-  }
   el.addEventListener('change', onChange);
-  el.addEventListener('click', onClick);
+  el.addEventListener('click', shared.openStudio);
   render();
-  return function () { disposed = true; el.removeEventListener('change', onChange); el.removeEventListener('click', onClick); };
+  return function () { disposed = true; el.removeEventListener('change', onChange); el.removeEventListener('click', shared.openStudio); };
 });

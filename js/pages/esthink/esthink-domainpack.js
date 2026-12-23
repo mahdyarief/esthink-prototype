@@ -1,9 +1,8 @@
 // Domain Pack Builder — replaces HEAD:src/screens/esthink/DomainPackBuilder.jsx
-// Libs: lib/esthinkData.js (DOMAIN_PACK). Helper: expansion-ui.js (useMockLoad port).
+// Libs: lib/esthinkData.js (DOMAIN_PACK). Helper: mock-load.js.
 App.page('esthink-domainpack', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/expansion-ui.js');
-  var shared = window.ExpansionShared;
+  await App.load('js/pages/esthink/shared/mock-load.js');
   var D;
   try { D = await App.lib('lib/esthinkData.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
@@ -39,7 +38,6 @@ App.page('esthink-domainpack', async function (el, ctx) {
     if (!m) return v;
     return 'v' + m[1] + '.' + (Number(m[2]) + 1) + '.0';
   }
-  function copyRows(rows) { return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k]; }); return o; }); }
 
   var FORMAT_RULES = {
     retail_store: { metric: 'Conversion Rate', threshold: 'Target ≥ 15% · antrean > 8 orang selama 5 mnt' },
@@ -116,14 +114,14 @@ App.page('esthink-domainpack', async function (el, ctx) {
 
   var st = {
     tab: (ctx.params && ctx.params._tab) || 'term',
-    terminology: copyRows(TERMINOLOGY_SEED),
-    metrics: copyRows(METRICS_SEED),
-    rules: copyRows(RULES_SEED),
+    terminology: App.clone(TERMINOLOGY_SEED),
+    metrics: App.clone(METRICS_SEED),
+    rules: App.clone(RULES_SEED),
     version: D.DOMAIN_PACK.version,
-    mock: shared.mockLoad('ok', 650),
+    mock: window.EsthinkMock.mockLoad('ok', 650),
     preview: initialPreview()
   };
-  var disposed = false, poll = null, editing = null, modalHandle = null;
+  var disposed = false, editing = null, modalHandle = null;
 
   function editTitle(kind) { return kind === 'term' ? 'Edit Terminology' : kind === 'metric' ? 'Edit Metric Definition' : 'Edit Rule Template'; }
 
@@ -154,7 +152,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
   function openEdit(kind, index) {
     var row = kind === 'term' ? st.terminology[index] : kind === 'metric' ? st.metrics[index] : st.rules[index];
     if (!row) return;
-    var draft = {}; Object.keys(row).forEach(function (k) { draft[k] = row[k]; });
+    var draft = Object.assign({}, row);
     editing = { kind: kind, index: index, draft: draft, error: null };
     modalHandle = ui.modal.open({
       title: editTitle(kind),
@@ -325,11 +323,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
     if (!t) return;
     st.tab = e.detail.id;
     render();
-    if (e.detail.id === 'preview') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-dp-tab' }));
-  }
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
+    if (e.detail.id === 'preview') App.success('xplat-dp-tab');
   }
   function onPreviewChange(e) {
     var t = e.target;
@@ -338,7 +332,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
       st.preview.moduleId = t.value;
       st.preview.msg = '';
       render();
-      if (st.preview.moduleId === 'healthcare') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-dp-module' }));
+      if (st.preview.moduleId === 'healthcare') App.success('xplat-dp-module');
       var r = el.querySelector('[data-dp-preview-module="' + st.preview.moduleId + '"]');
       if (r) r.focus();
       return;
@@ -355,7 +349,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
       st.preview.addon = t.value === 'yes';
       st.preview.msg = '';
       render();
-      if (t.value === 'yes' && st.preview.moduleId === 'healthcare') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xplat-dp-addon' }));
+      if (t.value === 'yes' && st.preview.moduleId === 'healthcare') App.success('xplat-dp-addon');
       var a = el.querySelector('[data-dp-preview-addon="' + t.value + '"]');
       if (a) a.focus();
       return;
@@ -382,7 +376,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
         pv.siteName = '';
       }
       render();
-      if (pv.moduleId === 'healthcare') window.dispatchEvent(new CustomEvent('et:success', { detail: pv._quotaFull ? 'xplat-dp-quota-full' : 'xplat-dp-addsite-ok' }));
+      if (pv.moduleId === 'healthcare') App.success(pv._quotaFull ? 'xplat-dp-quota-full' : 'xplat-dp-addsite-ok');
       pv._quotaFull = false;
       var b = el.querySelector('[data-dp-preview-addsite]');
       if (b) b.focus();
@@ -408,11 +402,10 @@ App.page('esthink-domainpack', async function (el, ctx) {
   el.addEventListener('click', onClick);
   el.addEventListener('change', onPreviewChange);
   el.addEventListener('va3:tab-change', onTab);
-  render(); restartPoll();
+  render(); st.mock.watch(render);
   return function () {
     disposed = true;
     st.mock.destroy();
-    if (poll) clearInterval(poll);
     if (modalHandle) { try { modalHandle.close(); } catch (e) { /* gone */ } modalHandle = null; }
     el.removeEventListener('click', onClick);
     el.removeEventListener('change', onPreviewChange);

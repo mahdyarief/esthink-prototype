@@ -6,8 +6,8 @@
 App.page('esthink-x-hc-eff', async function (el, ctx) {
   var h = App.h, ui = App.ui;
   await App.load('js/pages/esthink/shared/expansion-ui.js');
-  var shared = window.ExpansionShared, X;
-  try { X = await App.lib('lib/esthinkExpansion.js'); }
+  var shared = window.ExpansionShared, X, idr;
+  try { X = await App.lib('lib/esthinkExpansion.js'); idr = (await App.lib('lib/finance.js')).idr; }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false, charts = [];
 
@@ -40,7 +40,6 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
   ];
 
   function covOf(s) { return COVERAGE[s.unit + '|' + s.shift] || { est: 'Estimasi — cakupan tidak diketahui', conf: 'Confidence rendah' }; }
-  function fmtRp(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
   function marginPct(m) { return m.revenue === 0 ? null : (m.revenue - m.biaya) / m.revenue * 100; }
 
   function render() {
@@ -97,12 +96,12 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
         </div>` : ui.emptyState({ title: 'Tidak ada sel staf yang tampil', hint: 'Semua sel pada filter ini < 5 staf dan disuppress, atau belum ada data.' })}
         ${suppressed.length ? h`<div style="font-size:11.5px;color:var(--text-300);margin-top:10px;line-height:1.6">Disembunyikan (${suppressed.length} sel): ${suppressed.map(function (s) { return s.unit + ' ' + s.shift + ' (' + covOf(s).est + ')'; }).join('; ')}. Nilai tidak ditampilkan karena sel di bawah minimum 5 orang.</div>` : ''}` })}
       ${ui.sectionCard({ title: 'Piutang klaim per penjamin', sub: 'Agregat per penjamin/periode tanpa identitas pasien. Rekonsiliasi dengan modul billing wajib ≥ 99,5%.', style: 'margin-top:14px', body: h`<div data-xhceff-chart style="min-height:220px"></div>
-        <div style="font-size:12px;color:${reconOk ? 'var(--text-200)' : 'var(--down)'};margin-top:10px;line-height:1.6">Rekonsiliasi billing (simulasi): dimuat ${fmtRp(RECON.dimuatRp)} dari ${fmtRp(RECON.billingRp)} di modul billing = ${reconPct.toFixed(1).replace('.', ',')}% ${reconOk ? '— memenuhi ≥ 99,5%.' : '— di bawah 99,5%, perlu tindak lanjut.'}</div>` })}
+        <div style="font-size:12px;color:${reconOk ? 'var(--text-200)' : 'var(--down)'};margin-top:10px;line-height:1.6">Rekonsiliasi billing (simulasi): dimuat ${idr(RECON.dimuatRp)} dari ${idr(RECON.billingRp)} di modul billing = ${reconPct.toFixed(1).replace('.', ',')}% ${reconOk ? '— memenuhi ≥ 99,5%.' : '— di bawah 99,5%, perlu tindak lanjut.'}</div>` })}
       ${ui.sectionCard({ title: 'Usia klaim per penjamin (simulasi, Rp juta)', sub: 'Bucket usia piutang klaim pending + dispute. Agregat tanpa identitas pasien.', style: 'margin-top:14px', body: h`
         ${ui.table({ columns: [{ title: 'Penjamin', key: 'payer' }, { title: '0–30 hari', key: 'b0_30', align: 'right' }, { title: '31–60 hari', key: 'b31_60', align: 'right' }, { title: '61–90 hari', key: 'b61_90', align: 'right' }, { title: '> 90 hari', key: 'b90', align: 'right' }], rows: CLAIM_AGE })}` })}
       ${ui.sectionCard({ title: 'Margin agregat per unit (simulasi)', sub: 'Metode alokasi disetujui finance RS — label metode: alokasi biaya bersama proporsional pendapatan unit. Bukan indikator mutu klinis.', style: 'margin-top:14px', body: h`
-        ${ui.table({ columns: [{ title: 'Unit', key: 'unit' }, { title: 'Pendapatan agregat', render: function (m) { return fmtRp(m.revenue); }, align: 'right' }, { title: 'Biaya teralokasi', render: function (m) { return fmtRp(m.biaya); }, align: 'right' }, { title: 'Margin', render: function (m) { var v = marginPct(m); return v == null ? 'N/A' : String(Math.round(v * 10) / 10).replace('.', ',') + '% (' + fmtRp(m.revenue - m.biaya) + ')'; }, align: 'right' }], rows: MARGIN })}
-        <div style="font-size:11.5px;color:var(--text-300);margin-top:8px;line-height:1.6">Total margin agregat semua unit: ${fmtRp(totalMargin)} dari pendapatan ${fmtRp(totalMarginRev)}. Formula: (pendapatan unit − biaya teralokasi unit) ÷ pendapatan unit × 100%. Metode alokasi harus disetujui finance RS sebelum dipakai di luar prototipe.</div>` })}
+        ${ui.table({ columns: [{ title: 'Unit', key: 'unit' }, { title: 'Pendapatan agregat', render: function (m) { return idr(m.revenue); }, align: 'right' }, { title: 'Biaya teralokasi', render: function (m) { return idr(m.biaya); }, align: 'right' }, { title: 'Margin', render: function (m) { var v = marginPct(m); return v == null ? 'N/A' : String(Math.round(v * 10) / 10).replace('.', ',') + '% (' + idr(m.revenue - m.biaya) + ')'; }, align: 'right' }], rows: MARGIN })}
+        <div style="font-size:11.5px;color:var(--text-300);margin-top:8px;line-height:1.6">Total margin agregat semua unit: ${idr(totalMargin)} dari pendapatan ${idr(totalMarginRev)}. Formula: (pendapatan unit − biaya teralokasi unit) ÷ pendapatan unit × 100%. Metode alokasi harus disetujui finance RS sebelum dipakai di luar prototipe.</div>` })}
       ${ui.sectionCard({ title: 'Simulasi piutang dan margin', sub: 'Fase 2 · Data contoh lokal. Agregat per penjamin/periode tanpa identitas pasien; metode alokasi berlabel, proposal DP-25/DP-27 tetap terbuka.', style: 'margin-top:14px;gap:0', body: h`
         <div class="hc-task"><div class="hc-purpose"><strong>Piutang</strong><span>Periksa nilai klaim menurut penjamin.</span></div>
           <label style="font-size:11px;color:var(--text-300)">Penjamin
@@ -139,7 +138,7 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
   function onChange(e) {
     var t = e.target;
     if (!t.getAttribute) return;
-    if (t.hasAttribute('data-xhceff-unit')) { unitSel = t.value; render(); if (unitSel === 'IGD|Malam' && bedsOverride === 120 && touchedBeds) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xhc-tt-restore' })); if (unitSel === 'IGD|Pagi') window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-staff-pagi' })); else if (unitSel === 'IGD|Malam') window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-staff-malang' })); }
+    if (t.hasAttribute('data-xhceff-unit')) { unitSel = t.value; render(); if (unitSel === 'IGD|Malam' && bedsOverride === 120 && touchedBeds) App.success('xhc-tt-restore'); if (unitSel === 'IGD|Pagi') App.success('gap-m-staff-pagi'); else if (unitSel === 'IGD|Malam') App.success('gap-m-staff-malang'); }
 
   }
   function onInput(e) {
@@ -149,7 +148,7 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
       bedsOverride = isNaN(v) ? null : Math.max(0, Math.round(v));
       touchedBeds = true;
       render();
-      if (bedsOverride === 0) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xhc-tt-zero' }));
+      if (bedsOverride === 0) App.success('xhc-tt-zero');
     }
   }
   function onClick(e) {
@@ -165,11 +164,11 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
       if (!row) { if (out) out.textContent = 'Penjamin tidak ditemukan pada data contoh.'; return; }
       var pend = row.pending + row.dispute;
       var dso = row.diajukan ? Math.round(pend / row.diajukan * 90) : 0;
-      if (out) out.textContent = 'Piutang ' + row.payer + ' (simulasi, agregat tanpa identitas pasien): diajukan ' + fmtRp(row.diajukan) + ', pending+dispute ' + fmtRp(pend) + ', dibayar ' + fmtRp(row.dibayar) + '. DSO RS contoh ≈ ' + dso + ' hari (pending+dispute ÷ diajukan × 90 hari). Status dan aging per periode tampil pada tabel usia klaim di atas.';
+      if (out) out.textContent = 'Piutang ' + row.payer + ' (simulasi, agregat tanpa identitas pasien): diajukan ' + idr(row.diajukan) + ', pending+dispute ' + idr(pend) + ', dibayar ' + idr(row.dibayar) + '. DSO RS contoh ≈ ' + dso + ' hari (pending+dispute ÷ diajukan × 90 hari). Status dan aging per periode tampil pada tabel usia klaim di atas.';
       var W2 = X.HC_WARD;
       var reconPct2 = RECON.billingRp ? RECON.dimuatRp / RECON.billingRp * 100 : 0;
       if (rout) rout.textContent = 'Rekonsiliasi billing (simulasi): ' + reconPct2.toFixed(1).replace('.', ',') + '% ' + (reconPct2 >= 99.5 ? 'memenuhi ≥ 99,5%.' : 'di bawah 99,5%.');
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-ar-payer' }));
+      App.success('gap-m-ar-payer');
       return;
     }
     if (has('[data-gapm-margin-show]')) {
@@ -181,12 +180,11 @@ App.page('esthink-x-hc-eff', async function (el, ctx) {
       MARGIN.forEach(function (m) { if (m.unit === mv) mrow = m; });
       if (!mrow) { if (mout) mout.textContent = 'Unit tidak ditemukan pada data contoh.'; return; }
       var pct = marginPct(mrow);
-      if (mout) mout.textContent = 'Margin ' + mrow.unit + ' (simulasi): pendapatan ' + fmtRp(mrow.revenue) + ' − biaya teralokasi ' + fmtRp(mrow.biaya) + ' = ' + (pct == null ? 'N/A' : String(Math.round(pct * 10) / 10).replace('.', ',') + '%') + '. Metode alokasi: biaya bersama proporsional pendapatan unit — berlabel, menunggu persetujuan finance RS (DP-25 terbuka). Bukan indikator mutu klinis.';
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-margin-unit' }));
+      if (mout) mout.textContent = 'Margin ' + mrow.unit + ' (simulasi): pendapatan ' + idr(mrow.revenue) + ' − biaya teralokasi ' + idr(mrow.biaya) + ' = ' + (pct == null ? 'N/A' : String(Math.round(pct * 10) / 10).replace('.', ',') + '%') + '. Metode alokasi: biaya bersama proporsional pendapatan unit — berlabel, menunggu persetujuan finance RS (DP-25 terbuka). Bukan indikator mutu klinis.';
+      App.success('gap-m-margin-unit');
       return;
     }
-    var tpl = shared.studioTpl(e);
-    if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
+    shared.openStudio(e);
   }
   el.addEventListener('change', onChange);
   el.addEventListener('input', onInput);

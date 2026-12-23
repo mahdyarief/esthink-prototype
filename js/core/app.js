@@ -117,6 +117,9 @@
     if (window.__v2Navigate) return window.__v2Navigate(navId, params);
     location.hash = "#/" + navId;
   };
+  // success(detail): langkah Auto Play selesai; js/demo/runtime.js mendengarkan 'et:success'.
+  App.success = function (detail) { window.dispatchEvent(new CustomEvent("et:success", { detail: detail })); };
+  App.clone = function (x) { return JSON.parse(JSON.stringify(x)); };
   App._escape = escapeHtml;
   App._Trusted = Trusted;
 })();

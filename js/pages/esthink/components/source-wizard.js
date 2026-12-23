@@ -3,7 +3,6 @@
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
-  var icon = window.__biStudio.icon;
   var B0 = App.libSync('lib/biStudio.js'), W0 = App.libSync('lib/biWarehouse.js');
 
   var DEFAULT_PORT = W0.DEFAULT_PORT;
@@ -138,9 +137,9 @@
   }
 
   function testResultHtml(wiz) {
-    if (wiz.test === 'run') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--text-200);display:flex;align-items:center;gap:6px">${icon('Loader2', 12)} Menguji koneksi…</div>`;
-    if (wiz.test === 'ok') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--up);display:flex;align-items:center;gap:6px">${icon('CheckCircle2', 12)} ${wiz.testMsg || 'Terhubung'}</div>`;
-    if (wiz.test === 'fail') return h`<div role="alert" data-wiz-test-out style="font-size:12px;color:var(--down);display:flex;align-items:flex-start;gap:6px;line-height:1.45">${icon('AlertTriangle', 12)} <span>${wiz.testMsg || 'Gagal terhubung.'}</span></div>`;
+    if (wiz.test === 'run') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--text-200);display:flex;align-items:center;gap:6px">${App.icon('Loader2', 12)} Menguji koneksi…</div>`;
+    if (wiz.test === 'ok') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--up);display:flex;align-items:center;gap:6px">${App.icon('CheckCircle2', 12)} ${wiz.testMsg || 'Terhubung'}</div>`;
+    if (wiz.test === 'fail') return h`<div role="alert" data-wiz-test-out style="font-size:12px;color:var(--down);display:flex;align-items:flex-start;gap:6px;line-height:1.45">${App.icon('AlertTriangle', 12)} <span>${wiz.testMsg || 'Gagal terhubung.'}</span></div>`;
     return h`<div role="status" aria-live="polite" data-wiz-test-out></div>`;
   }
 
@@ -175,7 +174,7 @@
         <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:8px">
           ${ui.field({ label: 'Simulasikan hasil tes', span: 1, control: h`<select data-source-field="wiz-sim" class="select">${(target ? TEST_SIM.concat([['nowrite', 'Tidak punya izin tulis']]) : TEST_SIM).map(function (x) { return h`<option value="${x[0]}"${f.sim === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-act="wiz-test"${wiz.test === 'run' ? ' disabled' : ''}>${wiz.test === 'run' ? h`${icon('Loader2', 12)} Menguji…` : h`${icon('Lock', 12)} Tes koneksi`}</button>
+            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-act="wiz-test"${wiz.test === 'run' ? ' disabled' : ''}>${wiz.test === 'run' ? h`${App.icon('Loader2', 12)} Menguji…` : h`${App.icon('Lock', 12)} Tes koneksi`}</button>
             ${testResultHtml(wiz)}
           </div>
         </div>` : '';
@@ -187,7 +186,7 @@
         ${isFile ? ui.field({ label: 'Berkas', required: true, span: 1, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom.', control: h`<input data-source-field="wiz-file" value="${f.file || ''}" placeholder="mis. Target_Penjualan_2027.xlsx" class="input">` }) : ''}
         ${isDb ? h`
           ${ui.field({ label: 'Host', required: true, span: 1, control: h`<input data-source-field="wiz-host" value="${f.host || ''}" placeholder="db.perusahaan.co.id" class="input" autocomplete="off">` })}
-          ${ui.field({ label: 'Port', required: true, span: 1, control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || '5432'}" class="input" inputmode="numeric">` })}
+          ${ui.field({ label: 'Port', required: true, span: 1, control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || DEFAULT_PORT.postgres}" class="input" inputmode="numeric">` })}
           ${ui.field({ label: 'Nama database', required: true, span: 1, control: h`<input data-source-field="wiz-db" value="${f.db || ''}" placeholder="nama_db" class="input" autocomplete="off">` })}
           ${ui.field({ label: target ? 'Pengguna (izin tulis)' : 'Pengguna (read-only)', required: true, span: 1, control: h`<input data-source-field="wiz-user" value="${f.user || ''}" placeholder="${target ? 'svc_writer' : 'svc_readonly'}" class="input" autocomplete="off">` })}
           ${ui.field({ label: 'Kata sandi', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak pernah ditampilkan lagi.', control: h`<input type="password" data-source-field="wiz-pass" value="${f.pass || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
@@ -301,8 +300,8 @@
     var connector = opts.connector === 'database' || targetOnly && !isDbType(opts.connector) ? 'postgres' : opts.connector || null;
     var initiallyDb = isDbConnector(connector);
     var form = {
-      name: '', host: '', port: DEFAULT_PORT[connector] || '5432', db: '', user: '', pass: '',
-      role: targetOnly ? 'target' : 'source', schemas: ['raw', 'ods', 'mart'], file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
+      name: '', host: '', port: DEFAULT_PORT[connector] || DEFAULT_PORT.postgres, db: '', user: '', pass: '',
+      role: targetOnly ? 'target' : 'source', schemas: W0.LAYERS.slice(), file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
       ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sim: 'ok'
     };
     var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };

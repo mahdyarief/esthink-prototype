@@ -8,9 +8,9 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
   var _who = (ctx.state && ctx.state.auth && ctx.state.auth.email) || 'anon';
   var _tid = ctx.tenantId || 'anon';
   var CFG_KEY = 'atlasone_gapm_flow_' + _tid + '_' + _who;
-  function cfgLoad() { try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; } }
-  function cfgSave(v) { try { localStorage.setItem(CFG_KEY, JSON.stringify(v)); } catch (e) {} }
   await App.load('js/pages/esthink/shared/expansion-ui.js');
+  await App.load('js/pages/esthink/shared/local-config.js');
+  var store = window.LocalConfig.open(CFG_KEY);
   var shared = window.ExpansionShared, X;
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
@@ -25,7 +25,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
     { id: 'bulan', label: 'Bulan ini', f: 1.06 }
   ];
   var intervalId = '15mnt', site = '', cohort = 'semua';
-  var _savedCfg = cfgLoad();
+  var _savedCfg = store.load() || {};
   var stageCfg = _savedCfg.stageCfg && typeof _savedCfg.stageCfg === 'object' ? _savedCfg.stageCfg : {}; // indeks tahap -> {thr} ambang lokal; audit di bawah
   var audit = [];
   // Kohor sekelas (simulasi): semua encounter kali faktor; denominator ditampilkan.
@@ -38,9 +38,8 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
   // Tahap tanpa timestamp: ditandai eksplisit per tahap (simulasi), tidak diisi estimasi.
   var MISSING = { 1: 12, 3: 4 }; // % encounter tanpa timestamp pada tahap ini (indeks HC_FLOW)
 
-  function iv() { return INTERVALS.filter(function (i) { return i.id === intervalId; })[0] || INTERVALS[0]; }
   function co() { return COHORTS.filter(function (c) { return c.id === cohort; })[0] || COHORTS[0]; }
-  function adj(v) { return Math.round(v * iv().f * co().f * 10) / 10; }
+  function adj(v) { return Math.round(v * X.intervalOf(INTERVALS, intervalId).f * co().f * 10) / 10; }
   function thrOf(s, i) { return stageCfg[i] ? stageCfg[i].thr : s.target; }
   function fmt(n) { return String(Math.round(n * 10) / 10).replace('.', ','); }
   // ── Panel gerbang M (simulasi lokal): encounter key FR-M03, tahap FR-M15,
@@ -88,9 +87,9 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
         <span style="font-size:11px;color:var(--text-300);flex-basis:100%">Kohor ${co().label}: denominator n=${co().n} encounter (simulasi). Formula tahap: timestamp tahap berikutnya − timestamp tahap ini, dihitung dari encounter key.</span>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:14px 0">
-        ${ui.kpiCard({ label: 'Length of visit (median)', value: fmt(lovMedian) + ' mnt', sub: 'P90 ' + fmt(lovP90) + ' mnt · kohor: ' + co().label, icon: 'Clock', methodology: { formula: 'Keluar − registrasi per encounter key', coverage: 'Encounter dengan timestamp lengkap (n=' + co().n + ')', freshness: 'Interval ' + iv().label.toLowerCase(), caveat: 'Tahap tanpa timestamp ditandai incomplete; tidak diestimasi diam-diam.' } })}
+        ${ui.kpiCard({ label: 'Length of visit (median)', value: fmt(lovMedian) + ' mnt', sub: 'P90 ' + fmt(lovP90) + ' mnt · kohor: ' + co().label, icon: 'Clock', methodology: { formula: 'Keluar − registrasi per encounter key', coverage: 'Encounter dengan timestamp lengkap (n=' + co().n + ')', freshness: 'Interval ' + X.intervalOf(INTERVALS, intervalId).label.toLowerCase(), caveat: 'Tahap tanpa timestamp ditandai incomplete; tidak diestimasi diam-diam.' } })}
         ${ui.kpiCard({ label: 'Tahap terlambat', value: String(late.length), sub: 'median tahap di atas ambang yang berlaku', tone: late.length ? 'warn' : 'up' })}
-        ${ui.kpiCard({ label: 'Encounter incomplete', value: co().incomplete + '%', sub: 'tahap tanpa timestamp pada kohor ini', tone: 'warn', quality: 'partial', methodology: { formula: 'Encounter tanpa timestamp lengkap ÷ semua encounter kohor × 100%', coverage: 'Seluruh encounter kohor', freshness: 'Interval ' + iv().label.toLowerCase(), caveat: 'Tahap tanpa timestamp ditandai, bukan diisi estimasi.' } })}
+        ${ui.kpiCard({ label: 'Encounter incomplete', value: co().incomplete + '%', sub: 'tahap tanpa timestamp pada kohor ini', tone: 'warn', quality: 'partial', methodology: { formula: 'Encounter tanpa timestamp lengkap ÷ semua encounter kohor × 100%', coverage: 'Seluruh encounter kohor', freshness: 'Interval ' + X.intervalOf(INTERVALS, intervalId).label.toLowerCase(), caveat: 'Tahap tanpa timestamp ditandai, bukan diisi estimasi.' } })}
         ${ui.kpiCard({ label: 'Boarding IGD (median)', value: '2,8 jam', sub: 'keputusan rawat inap → keluar IGD · detail di Antrean & Okupansi', tone: 'warn', icon: 'BedDouble', methodology: { formula: 'Waktu keluar IGD − waktu keputusan rawat inap', coverage: 'Pasien IGD dengan keputusan rawat inap', freshness: 'Agregat 15 menit', caveat: 'Simulasi. Agregat per triase, tanpa identitas pasien.' } })}
       </div>
       ${missingStages.length ? ui.inlineNotice({ tone: 'warn', body: 'Tahap tanpa timestamp (ditandai, bukan diestimasi): ' + missingStages.join('; ') + '. Encounter pada tahap ini dikeluarkan dari median tahap terkait tetapi tetap dihitung pada denominator kualitas.' }) : ''}
@@ -161,7 +160,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
     if (!t.getAttribute) return;
     if (t.hasAttribute('data-xhc-flow-site')) { site = t.value; render(); }
     else if (t.hasAttribute('data-xhc-flow-interval')) { intervalId = t.value; render(); }
-    else if (t.hasAttribute('data-xhc-flow-cohort')) { cohort = t.value; render(); if (cohort === 'bpjs') window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-cohort-bpjs' })); }
+    else if (t.hasAttribute('data-xhc-flow-cohort')) { cohort = t.value; render(); if (cohort === 'bpjs') App.success('gap-m-cohort-bpjs'); }
     else if (t.hasAttribute('data-xhc-flow-stage')) { stageCfg.__sel = t.value; render(); }
   }
   function onInput(e) {
@@ -180,7 +179,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
       var key = simpleHash(salt + '|' + idv);
       gapKeyOut = 'Encounter key SIMULASI (kunci lokal contoh, bukan kriptografi produksi dan bukan jaminan tidak-dapat-dibalik untuk data nyata): ' + key + ' — gunakan hanya input sintetis/contoh di panel ini; jangan masukkan ID kunjungan atau salt sesungguhnya. Pada desain FR-M03 yang sesungguhnya salt tetap di Site/Edge Box dan tidak dikirim keluar. ID asal tidak ditampilkan pada hasil simulasi ini.';
       render();
-      window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-encounter-key' }));
+      App.success('gap-m-encounter-key');
       return;
     }
     if (has('[data-gapm-board-check]')) {
@@ -192,8 +191,8 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
       var over = dMed > bthr || bMed > bthr;
       gapBoardOut = 'Discharge-to-bed-ready median ' + String(dMed).replace('.', ',') + ' jam dan boarding IGD median ' + String(bMed).replace('.', ',') + ' jam (simulasi, dari event discharge & admisi SIMRS). Threshold ' + String(bthr).replace('.', ',') + ' jam: ' + (over ? 'ALERT — ada ukuran melewati threshold.' : 'tidak ada alert.');
       render();
-      if (over) window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-boarding-alert' }));
-      _savedCfg.boardThr = bthr; cfgSave(_savedCfg);
+      if (over) App.success('gap-m-boarding-alert');
+      _savedCfg.boardThr = bthr; store.save(_savedCfg);
       return;
     }
     if (has('[data-gapm-guard-check]')) {
@@ -204,7 +203,7 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
       if (CLIN_RE.test(q)) {
         gapGuardOut = 'Ditolak (batas non-klinis FR-M14): AI Chat menolak pertanyaan klinis — tidak ada rekomendasi diagnosa/terapi. Output ESTHINK tetap non-klinis.';
         render();
-        window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-nonclinical' }));
+        App.success('gap-m-nonclinical');
       } else {
         gapGuardOut = 'Boleh (non-klinis): pertanyaan ini bukan klinis; tidak ada rekomendasi diagnosa/terapi yang dihasilkan.';
         render();
@@ -223,15 +222,14 @@ App.page('esthink-x-hc-flow', async function (el, ctx) {
       if (row && oldThr !== thr) {
         stageCfg[idx] = { thr: thr };
         stageCfg.__sel = idx;
-        _savedCfg.stageCfg = stageCfg; cfgSave(_savedCfg);
+        _savedCfg.stageCfg = stageCfg; store.save(_savedCfg);
         audit.unshift({ when: new Date().toLocaleString('id-ID'), stage: row.stage, oldThr: oldThr, newThr: thr, reason: reasonEl ? reasonEl.value.trim() : '' });
-        if (((reasonEl && reasonEl.value.trim() === 'Uji tahap lokal') || thr === 5) ) window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-m-stage-thr' }));
+        if (((reasonEl && reasonEl.value.trim() === 'Uji tahap lokal') || thr === 5) ) App.success('gap-m-stage-thr');
       }
       render();
       return;
     }
-    var tpl = shared.studioTpl(e);
-    if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); }
+    shared.openStudio(e);
   }
   el.addEventListener('change', onChange);
   el.addEventListener('click', onClick);

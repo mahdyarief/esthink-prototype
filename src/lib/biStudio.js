@@ -8,8 +8,12 @@ exports.dashDomain = exports.NO_AXIS_NEEDED = exports.BI_VISUALS = exports.BI_TO
 exports.dimLabel = dimLabel;
 // Pilihan jadwal dan cache sumber, dipakai wizard sumber dan Model Data.
 exports.SYNC_OPTIONS = ['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'];
+exports.FREQ_OPTIONS = ['Harian', 'Mingguan', 'Bulanan']; // jadwal kirim laporan dan dashboard
 exports.CACHE_OPTIONS = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
 exports.dimSort = void 0;
+exports.normOutletKey = normOutletKey;
+exports.studioScopeKey = studioScopeKey;
+exports.clonePlain = clonePlain;
 exports.distinctValues = distinctValues;
 exports.fieldsOf = fieldsOf;
 exports.fmtDate = void 0;
@@ -25,6 +29,7 @@ exports.seedStudio = seedStudio;
 exports.tablesOfMeasure = tablesOfMeasure;
 exports.uid = void 0;
 var _biDomainData = require("./biDomainData.js");
+exports.DEFAULT_RANGE = _biDomainData.DEFAULT_RANGE;
 // ============================================================================
 // ESTHINK Analytics Studio (Wave 2) — data contoh, model data, dan mesin query.
 // Alur end-to-end (MoM weekly 24 Nov 2026):
@@ -1949,7 +1954,7 @@ function fmtValue(v, fmt) {
   return nf.format(Math.round(v));
 }
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const BULAN = exports.BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const monthLabel = m => `${BULAN[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 const fmtDate = d => `${+d.slice(8, 10)} ${BULAN[+d.slice(5, 7) - 1]}`;
 exports.fmtDate = fmtDate;
@@ -3354,10 +3359,7 @@ function seedStudio() {
       name: 'Kinerja Outlet',
       domain: 'Retail & F&B',
       siteDim: 'outlet',
-      range: {
-        from: '2026-11-01',
-        to: '2026-11-25'
-      },
+      range: Object.assign({}, _biDomainData.DEFAULT_RANGE),
       version: 3,
       status: 'Terbit',
       updated: '24 Nov 2026',
@@ -3496,8 +3498,7 @@ function scheduleHistoryFor(sched, recipients) {
   const time = String((sched && sched.time) || '07:00');
   const freq = String((sched && sched.freq) || 'Mingguan').toLowerCase();
   const stepDays = freq === 'harian' ? 1 : freq === 'bulanan' ? 30 : 7;
-  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const fmtAt = d => String(d.getDate()).padStart(2, '0') + ' ' + mon[d.getMonth()] + ' ' + d.getFullYear() + ' ' + time;
+  const fmtAt = d => String(d.getDate()).padStart(2, '0') + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear() + ' ' + time;
   const out = [];
   for (let i = 1; i <= 2; i++) {
     const d = new Date(base.getTime() - i * stepDays * 86400000);

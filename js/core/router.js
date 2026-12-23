@@ -146,14 +146,12 @@
   // Landing + deep-link guard (L3 points 1-2). Returns the navId to
   // render, or "__denied__" when the requested known navId is not
   // openable in this shell. Unknown navIds fall back to the landing
-  // page (never a denial). SUB_TO_HUB aliases resolve first.
+  // page (never a denial).
   function resolveLanding(requested) {
     var st = App.state;
     var landing = landingNavId(st);
     if (requested == null || requested === "") return landing || "__denied__";
     var target = requested;
-    var hub = window.SUB_TO_HUB && window.SUB_TO_HUB[target];
-    if (hub) target = hub[0];
     var ROUTES = window.ROUTES || {};
     if (!ROUTES[target]) return landing || "__denied__";
     if (!mayOpenNav(st, target)) return "__denied__";
@@ -545,27 +543,21 @@
   }
 
   function navigateTo(navId, params) {
-    // L3: SUB_TO_HUB resolves first (hub alias is not a denial); a known
-    // navId the user may not open renders the denied page in the outlet;
-    // unknown navIds and empty targets fall back to the landing page.
+    // L3: a known navId the user may not open renders the denied page in
+    // the outlet; unknown navIds and empty targets fall back to the landing page.
     var st = App.state; if (!st) return;
-    var hubTab = null;
-    var hub = window.SUB_TO_HUB && window.SUB_TO_HUB[navId];
-    var target = navId;
-    if (hub) { target = hub[0]; hubTab = hub[1]; }
-    var resolved = resolveLanding(target);
-    var merged = hubTab ? Object.assign({}, params || {}, { _tab: hubTab }) : (params || null);
+    var resolved = resolveLanding(navId);
     var qs = "";
-    if (merged && typeof merged === "object") {
+    if (params && typeof params === "object") {
       var sp = new URLSearchParams();
-      Object.keys(merged).forEach(function (k) { if (merged[k] != null) sp.set(k, String(merged[k])); });
+      Object.keys(params).forEach(function (k) { if (params[k] != null) sp.set(k, String(params[k])); });
       var s = sp.toString(); if (s) qs = "?" + s;
     }
     if (resolved !== "__denied__") {
       var newHash = "#/" + resolved + qs;
       if (location.hash !== newHash) history.pushState(null, "", newHash);
     }
-    renderRoute(target, merged, parseHashQuery(qs));
+    renderRoute(navId, params || null, parseHashQuery(qs));
   }
   function parseHashQuery(qs) {
     var q = {}; if (!qs) return q;
@@ -577,7 +569,7 @@
     var token = ++renderSeq;
     var st = App.state; if (!st || !rootEl) return;
     var ROUTES = window.ROUTES || {};
-    // L3: resolve landing / denied / hub before anything renders.
+    // L3: resolve landing / denied before anything renders.
     // Admin shell keeps its admin/ handling (landing = first allowed).
     var resolved = resolveLanding(navId);
     var denied = resolved === "__denied__";
@@ -600,11 +592,6 @@
       return;
     } else {
       navId = resolved;
-      var hub = window.SUB_TO_HUB && window.SUB_TO_HUB[navId];
-      if (hub) {
-        params = Object.assign({}, params || {}, { _tab: hub[1] });
-        navId = hub[0];
-      }
     }
     var route = ROUTES[navId];
     if (!route) { navId = homeForShell(st.shell); route = ROUTES[navId]; }
@@ -808,7 +795,7 @@
     var initial = storedReturnTo();
     if (initial) {
       clearReturnTo();
-      if (!mayOpenNav(st, (window.SUB_TO_HUB && window.SUB_TO_HUB[initial] || [])[0] || initial)) initial = null;
+      if (!mayOpenNav(st, initial)) initial = null;
     }
     if (demoCh) initial = demoCh.startRoute;
     else if (!initial) initial = h2.navId || landingNavId(st) || homeForShell(st.shell);

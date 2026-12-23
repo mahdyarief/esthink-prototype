@@ -4,8 +4,8 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
   var h = App.h, ui = App.ui;
   await App.load('js/pages/esthink/shared/expansion-ui.js');
   await App.load('js/pages/esthink/components/manufacturing-operations.js');
-  var shared = window.ExpansionShared, X;
-  try { X = await App.lib('lib/esthinkExpansion.js'); }
+  var shared = window.ExpansionShared, X, idr;
+  try { X = await App.lib('lib/esthinkExpansion.js'); idr = (await App.lib('lib/finance.js')).idr; }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false, charts = [];
   // Semua nilai contoh simulasi lokal; direset saat halaman ditutup.
@@ -35,8 +35,6 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
   ];
   var draftMsg = '';
 
-  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function rpNum(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
   function scrapPct(l) { return l.total ? (l.total - l.good) / l.total * 100 : 0; }
   function fpyPct(l) { return l.total ? l.good / l.total * 100 : 0; }
 
@@ -108,12 +106,12 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
             <label>Durasi (menit)<input type="number" min="1" step="1" class="input" style="width:110px;display:block;margin-top:4px" placeholder="12" value="" data-mfg-reason-min aria-label="Durasi menit"></label>
             <button type="button" class="btn-sm" data-mfg-reason-add>Catat alasan</button>
           </div>
-          ${draftMsg ? h`<div role="status" style="color:var(--text-200)">${esc(draftMsg)}</div>` : ''}
+          ${draftMsg ? h`<div role="status" style="color:var(--text-200)">${draftMsg}</div>` : ''}
           <div aria-live="polite">Cakupan kode alasan saat ini: <strong>${X.pct(coverage)}</strong> (${codedMin} dari ${loggedTotal} menit berkode). Target contoh ≥ 80%.</div>
           <div style="display:grid;gap:6px">
             ${reasonLog.map(function (r, i) {
               return h`<div style="display:grid;grid-template-columns:110px 1fr 90px 150px;gap:10px;align-items:center;font-size:12px" data-mfg-reason-row>
-                <span style="font-family:var(--font-mono)">${esc(r.code || '—')}</span><span>${esc(r.label)}</span>
+                <span style="font-family:var(--font-mono)">${r.code || '—'}</span><span>${r.label}</span>
                 <span style="font-family:var(--font-mono)">${r.min} mnt</span>
                 ${r.code ? h`<span class="badge badge-up">Berkode</span>` : h`<span class="badge badge-warn">Belum berkode</span>`}
               </div>`;
@@ -126,9 +124,9 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
             var c = unitCost[l.line], v = c.actual - c.standard, fav = v <= 0;
             return h`<div style="display:grid;grid-template-columns:170px 160px 160px 170px 1fr;gap:10px;align-items:center;font-size:12px" data-mfg-unitcost="${l.line}">
               <span>${l.line}</span>
-              <span>Standar <strong style="font-family:var(--font-mono)">${rpNum(c.standard)}</strong></span>
-              <span>Aktual <strong style="font-family:var(--font-mono)">${rpNum(c.actual)}</strong></span>
-              <span style="color:${fav ? 'var(--up)' : 'var(--down)'}">${fav ? '−' : '+'}${rpNum(Math.abs(v))} (${X.pct(Math.abs(v) / c.standard * 100)})</span>
+              <span>Standar <strong style="font-family:var(--font-mono)">${idr(c.standard)}</strong></span>
+              <span>Aktual <strong style="font-family:var(--font-mono)">${idr(c.actual)}</strong></span>
+              <span style="color:${fav ? 'var(--up)' : 'var(--down)'}">${fav ? '−' : '+'}${idr(Math.abs(v))} (${X.pct(Math.abs(v) / c.standard * 100)})</span>
               <span class="badge ${fav ? 'badge-up' : 'badge-warn'}">${fav ? 'Favorable' : 'Unfavorable'}</span>
             </div>`;
           })}
@@ -142,8 +140,8 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
           <div style="display:grid;gap:8px">
             ${inventory.map(function (v) {
               var over = v.days > stockThresh;
-              return h`<div style="display:grid;grid-template-columns:1fr 130px 130px 160px;gap:10px;align-items:center;font-size:12px" data-mfg-stock-row="${esc(v.item)}">
-                <span>${esc(v.item)}</span>
+              return h`<div style="display:grid;grid-template-columns:1fr 130px 130px 160px;gap:10px;align-items:center;font-size:12px" data-mfg-stock-row="${v.item}">
+                <span>${v.item}</span>
                 <span>Stok <strong style="font-family:var(--font-mono)">${v.days} hari</strong></span>
                 <span>DIO <strong style="font-family:var(--font-mono)">${v.dio} hari</strong></span>
                 ${over ? h`<span class="badge badge-warn">Di atas ambang ${stockThresh} hari</span>` : h`<span class="badge badge-up">Dalam ambang</span>`}
@@ -165,10 +163,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
             </div>`;
           })}
         </div>` })}`;
-    var actions = h`<label style="font-size:12px">Lini <select aria-label="Pilih lini" class="select" style="width:auto;min-width:180px" data-mfg-line>
-        <option value="">Semua lini</option>
-        ${X.MFG_LINES.map(function (l) { return h`<option${selLine === l.line ? ' selected' : ''}>${l.line}</option>`; })}
-      </select></label>${shared.studioButton('tpl-mfg-oee')}`;
+    var actions = h`${shared.lineSelect(X.MFG_LINES, selLine)}${shared.studioButton('tpl-mfg-oee')}`;
     el.innerHTML = String(ui.esthinkPage({ title: 'OEE & Biaya Downtime', domain: 'Manufacturing', subtitle: 'OEE per komponen (ISO 22400-2), alert FPY/scrap, pareto & kode alasan, varians biaya unit, DIO/aging persediaan, MTBF/MTTR — contoh simulasi', actions: actions, body: body }));
     var gapBox = document.createElement('div');
     gapBox.setAttribute('data-gap-n-box','');
@@ -216,11 +211,10 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
     else if (e.target.closest('[data-mfg-stock-thresh]')) { stockThresh = Math.max(1, Math.round(numVal('[data-mfg-stock-thresh]', stockThresh))); render(); }
   }
   function onClick(e) {
-    var tpl = shared.studioTpl(e);
-    if (tpl) { if (ctx.navigate) ctx.navigate('esthink-bi-dash', { open: tpl }); else App.navigate('esthink-bi-dash', { open: tpl }); return; }
+    if (shared.openStudio(e)) return;
     if (e.target.closest && e.target.closest('[data-mfg-planned-toggle]')) {
       plannedSet = !plannedSet; draftMsg = plannedSet ? 'Simulasi: waktu produksi terencana ditandai terkonfigurasi — OEE kini dihitung dari contoh lokal.' : 'Simulasi: konfigurasi dikosongkan — OEE kembali N/A.'; render();
-      if (plannedSet) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xmfg-planned' }));
+      if (plannedSet) App.success('xmfg-planned');
       return;
     }
     if (e.target.closest && e.target.closest('[data-mfg-reason-add]')) {
@@ -234,7 +228,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
       reasonLog.push({ code: code, label: note, min: min, coded: true });
       draftMsg = 'Tercatat lokal (simulasi): ' + code + ' — ' + note + ' (' + min + ' menit). Cakupan diperbarui; tidak terkirim ke MES/ERP.';
       render();
-      if (code === 'DT-CHG' && note === 'Kontrol lokal' && min === 12) window.dispatchEvent(new CustomEvent('et:success', { detail: 'xmfg-reason' }));
+      if (code === 'DT-CHG' && note === 'Kontrol lokal' && min === 12) App.success('xmfg-reason');
     }
   }
   el.addEventListener('change', onChange);

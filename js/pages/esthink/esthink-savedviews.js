@@ -1,20 +1,18 @@
 // Saved Views — replaces HEAD:src/screens/esthink/SavedViews.jsx
-// Data: local state seeded like MVP localStorage view. Helper: expansion-ui.js.
+// Data: local state seeded like MVP localStorage view. Helper: mock-load.js.
 App.page('esthink-savedviews', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/expansion-ui.js');
-  var shared = window.ExpansionShared;
+  await App.load('js/pages/esthink/shared/mock-load.js');
 
   var SCHEDULES = ['Tidak terjadwal', 'Harian 07:00', 'Senin 08:00'];
-  function cloneViews(vs) { return vs.map(function (v) { var o = {}; Object.keys(v).forEach(function (k) { o[k] = v[k]; }); return o; }); }
   var st = {
     views: [
       { id: 'incident-review', name: 'Incident Review', screen: 'Business Studio', screenId: 'esthink-bi-dash', subscribed: true, schedule: 'Harian 07:00' },
       { id: 'outlet-resume', name: 'Outlet Resume', screen: 'Exec Summary', screenId: 'esthink-flow', subscribed: false, schedule: 'Tidak terjadwal' }
     ],
-    mock: shared.mockLoad('ok', 650)
+    mock: window.EsthinkMock.mockLoad('ok', 650)
   };
-  var disposed = false, poll = null, modalHandle = null;
+  var disposed = false, modalHandle = null;
 
   function head() {
     return h`<div class="page-h-row" style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px">
@@ -86,10 +84,6 @@ App.page('esthink-savedviews', async function (el, ctx) {
     el.innerHTML = String(h`<div style="max-width:1180px;margin:0 auto">${head()}${ui.sectionCard({ pad: false, body: inner })}</div>`);
   }
 
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
-  }
   function onClick(e) {
     if (!e.target.closest) return;
     if (e.target.closest('[data-action="savedviews-create"]')) { openCreate(); return; }
@@ -119,10 +113,9 @@ App.page('esthink-savedviews', async function (el, ctx) {
 
   el.addEventListener('click', onClick);
   el.addEventListener('change', onChange);
-  render(); restartPoll();
+  render(); st.mock.watch(render);
   return function () {
     disposed = true; st.mock.destroy();
-    if (poll) clearInterval(poll);
     if (modalHandle) { try { modalHandle.close(); } catch (e) { /* gone */ } modalHandle = null; }
     el.removeEventListener('click', onClick); el.removeEventListener('change', onChange);
   };

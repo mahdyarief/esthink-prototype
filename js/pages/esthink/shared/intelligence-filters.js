@@ -1,33 +1,13 @@
 // intelligence-filters.js — shared plain-JS ports for E1 pages.
 // Ports: IntelFilterBar.jsx (useIntelFilter, IntelFilterBar, DeltaText),
-// _shared.jsx useMockLoad, and esthinkAlerts store read (findAlert) without
+// and esthinkAlerts store read (findAlert) without
 // calling the React hook useEsthinkAlerts (React stub throws by contract).
 // Used by esthink-overview, esthink-liveops, esthink-flow, esthink-sales.
+import './mock-load.js';
 (function () {
   'use strict';
   var App = window.App;
   var h = App.h, raw = App.raw, ui = App.ui;
-
-  // --- useMockLoad('ok', 650) port: returns state + start fn ---
-  function mockLoad(mode, delay) {
-    var st = { state: 'loading', timer: null };
-    function reload() {
-      st.state = 'loading';
-      if (st.timer) clearTimeout(st.timer);
-      st.timer = setTimeout(function () {
-        st.state = mode === 'error' ? 'error' : mode === 'empty' ? 'empty' : 'ready';
-      }, delay || 650);
-    }
-    reload();
-    return {
-      getState: function () { return st.state; },
-      isLoading: function () { return st.state === 'loading'; },
-      isError: function () { return st.state === 'error'; },
-      isReady: function () { return st.state === 'ready'; },
-      reload: reload,
-      destroy: function () { if (st.timer) clearTimeout(st.timer); }
-    };
-  }
 
   // --- useIntelFilter port (IntelFilterBar.jsx) ---
   // IF = lib/intelFilter.js exports. Returns plain object + mutators.
@@ -109,8 +89,21 @@
     });
   }
 
-  // Norm status port from esthinkAlerts.js (in_progress/reopened->acknowledged, closed->resolved)
-  function normStatus(s) { return s === 'in_progress' || s === 'reopened' ? 'acknowledged' : s === 'closed' ? 'resolved' : s; }
+  // Status antrean. bawaan: status yang dipakai bila status tidak dikenal; tanpa bawaan menjadi N/A.
+  function queueBadge(status, bawaan) {
+    var s = ['critical', 'warn', 'ok'].indexOf(status) >= 0 ? status : bawaan;
+    if (s === 'critical') return h`<span class="badge badge-critical">KRITIS</span>`;
+    if (s === 'warn') return h`<span class="badge badge-warn">PERINGATAN</span>`;
+    if (s === 'ok') return h`<span class="badge badge-up">NORMAL</span>`;
+    return h`<span class="badge badge-unknown" title="Batas antrean belum dikonfigurasi">N/A</span>`;
+  }
+
+  // Legenda grafik: pasangan [label, warna].
+  function legend(pairs) {
+    return h`<div style="display:flex;gap:16px;justify-content:center;margin-top:6px">${pairs.map(function (p) { return h`<div style="display:flex;align-items:center;gap:5px;font-size:10.5px"><div style="width:10px;height:10px;background:${p[1]};border-radius:2px"></div><span style="color:var(--text-300)">${p[0]}</span></div>`; })}</div>`;
+  }
+
+  var VISIT_LEGEND = [['Pengunjung', '#5821B6'], ['Transaksi', '#2DD4BF']];
 
   // Read shared alert store without React hook: findAlert(id) per ALERTS row
   // returns the live (possibly patched) alert; fall back to ALERTS row.
@@ -121,19 +114,15 @@
       var src = live || a;
       var copy = {};
       Object.keys(src).forEach(function (k) { copy[k] = src[k]; });
-      copy.status = normStatus(src.status);
+      copy.status = alertsLib.normStatus(src.status);
       return copy;
     });
     return rows;
   }
 
-  function onActivateKey(fn) {
-    return function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
-  }
-
   window.EsthinkIntel = {
-    mockLoad: mockLoad, createIntelFilter: createIntelFilter,
+    createIntelFilter: createIntelFilter,
     deltaText: deltaText, intelBar: intelBar, wireIntelBar: wireIntelBar,
-    normStatus: normStatus, readAlerts: readAlerts, onActivateKey: onActivateKey
+    readAlerts: readAlerts, queueBadge: queueBadge, legend: legend, VISIT_LEGEND: VISIT_LEGEND
   };
 })();

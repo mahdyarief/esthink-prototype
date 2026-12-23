@@ -524,7 +524,7 @@ const DOMAIN_CALCS = exports.DOMAIN_CALCS = [C('hc_tunggu', 'Rata-rata waktu tun
 
 // ── Model data per domain ─────────────────────────────────────────────────────
 // siteDim = dimensi "lokasi utama" untuk slicer pertama; range = rentang tanggal bawaan.
-const NOV = {
+const NOV = exports.DEFAULT_RANGE = {
     from: '2026-11-01',
     to: '2026-11-25'
   },

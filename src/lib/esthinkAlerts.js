@@ -21,6 +21,7 @@ var _permissions = require("./permissions");
 
 // Alert hanya punya tiga status; status lama di data contoh dipetakan.
 const normStatus = s => s === 'in_progress' || s === 'reopened' ? 'acknowledged' : s === 'closed' ? 'resolved' : s;
+exports.normStatus = normStatus;
 let state = {
   alerts: _esthinkData.ALERTS.map(a => ({
     ...a,

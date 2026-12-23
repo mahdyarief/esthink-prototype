@@ -4,18 +4,8 @@ esp.define("lib/spConfig.js", function (require, module, exports) {
 Object.defineProperty(exports, "__esModule", {
   value: true
 });
-exports.SP_TEMPLATES = exports.SP_CONFIG_FIELDS = exports.SP_AGGREGATION = void 0;
-exports.confirmTemplates = confirmTemplates;
-exports.getTemplate = exports.getSpConfig = exports.fmtSla = void 0;
-exports.initSpConfig = initSpConfig;
-exports.removeSpConfig = removeSpConfig;
-exports.resetSpConfig = resetSpConfig;
-exports.saveSpConfig = saveSpConfig;
-exports.saveTemplate = saveTemplate;
+exports.spStore = exports.fmtSla = exports.SP_CONFIG_FIELDS = exports.SP_AGGREGATION = void 0;
 exports.spConfigStatus = spConfigStatus;
-exports.templateUsage = templateUsage;
-exports.useSpTemplates = exports.useSpConfigs = void 0;
-var _react = require("react");
 var _esthinkData = require("./esthinkData");
 // ============================================================================
 // Konfigurasi Service Point (PRD Service & Queue, temuan A-01).
@@ -124,106 +114,89 @@ const SEED = {
     custom: true
   }
 };
-let templates = {
-  values: {
-    ...STARTER_TEMPLATES
-  },
-  confirmed: false,
-  confirmedAt: null
-};
-const fromTemplate = category => ({
-  ...(templates.values[category] || {}),
-  aggregation: 'max',
-  custom: false,
-  category
-});
-let state = Object.fromEntries(_esthinkData.SERVICE_POINTS.map(sp => [sp.id, SEED[sp.id] ? {
-  ...SEED[sp.id],
-  category: sp.category
-} : fromTemplate(sp.category)]));
-const listeners = new Set();
-const emit = () => listeners.forEach(l => l());
-const subscribe = l => {
-  listeners.add(l);
-  return () => listeners.delete(l);
-};
-const useSpConfigs = () => (0, _react.useSyncExternalStore)(subscribe, () => state);
-exports.useSpConfigs = useSpConfigs;
-const useSpTemplates = () => (0, _react.useSyncExternalStore)(subscribe, () => templates);
-exports.useSpTemplates = useSpTemplates;
-const getSpConfig = id => state[id];
-exports.getSpConfig = getSpConfig;
-const getTemplate = category => templates.values[category];
-exports.getTemplate = getTemplate;
-function saveSpConfig(id, cfg, category) {
-  state = {
-    ...state,
-    [id]: {
-      ...cfg,
-      category: category ?? state[id]?.category,
-      custom: true
-    }
+function createSpStore(servicePoints) {
+  let templates = {
+    values: Object.fromEntries(Object.entries(STARTER_TEMPLATES).map(([k, v]) => [k, { ...v }])),
+    confirmed: false,
+    confirmedAt: null
   };
-  emit();
-}
-function resetSpConfig(id, category) {
-  state = {
-    ...state,
-    [id]: fromTemplate(category)
-  };
-  emit();
-}
-function initSpConfig(id, category) {
-  if (state[id]) return;
-  state = {
-    ...state,
-    [id]: fromTemplate(category)
-  };
-  emit();
-}
-function removeSpConfig(id) {
-  const {
-    [id]: _gone,
-    ...rest
-  } = state;
-  state = rest;
-  emit();
-}
-
-// Jumlah SP yang mewarisi / meng-override default sebuah kategori.
-function templateUsage(category) {
-  const list = Object.values(state).filter(c => c.category === category);
+  const fromTemplate = category => ({
+    ...(templates.values[category] || {}),
+    aggregation: 'max',
+    custom: false,
+    category
+  });
+  let state = Object.fromEntries((servicePoints || []).map(sp => [sp.id, SEED[sp.id] ? {
+    ...SEED[sp.id],
+    category: sp.category
+  } : fromTemplate(sp.category)]));
+  const removed = {};
   return {
-    inherit: list.filter(c => !c.custom).length,
-    custom: list.filter(c => c.custom).length
+    getConfig: id => state[id],
+    getTemplates: () => templates,
+    getTemplate: category => templates.values[category],
+    saveSpConfig: (id, cfg, category) => {
+      state[id] = {
+        ...cfg,
+        category: category ?? state[id]?.category,
+        custom: true
+      };
+    },
+    resetSpConfig: (id, category) => {
+      state[id] = fromTemplate(category);
+    },
+    removeSpConfig: id => {
+      removed[id] = state[id];
+      delete state[id];
+    },
+    // Daftar SP di Admin kembali ke daftar asal saat outlet diganti atau tab ditutup;
+    // ambangnya ikut: SP tambahan hilang, SP yang dihapus dan kategorinya pulih, nilai ubahan tetap.
+    syncSpConfigs: servicePoints => {
+      state = Object.fromEntries(servicePoints.map(sp => {
+        const c = state[sp.id] || removed[sp.id];
+        return [sp.id, c.custom ? {
+          ...c,
+          category: sp.category
+        } : fromTemplate(sp.category)];
+      }));
+    },
+    // Jumlah SP yang mewarisi / meng-override default sebuah kategori.
+    templateUsage: category => {
+      const list = Object.values(state).filter(c => c.category === category);
+      return {
+        inherit: list.filter(c => !c.custom).length,
+        custom: list.filter(c => c.custom).length
+      };
+    },
+    // Ubah default kategori: SP yang mewarisi ikut berubah, SP override tidak.
+    saveTemplate: (category, vals) => {
+      templates = {
+        ...templates,
+        values: {
+          ...templates.values,
+          [category]: {
+            ...vals
+          }
+        }
+      };
+      state = Object.fromEntries(Object.entries(state).map(([id, c]) => !c.custom && c.category === category ? [id, {
+        ...c,
+        ...vals
+      }] : [id, c]));
+    },
+    confirmTemplates: () => {
+      templates = {
+        ...templates,
+        confirmed: true,
+        confirmedAt: new Date().toISOString()
+      };
+    }
   };
 }
 
-// Ubah default kategori: SP yang mewarisi ikut berubah, SP override tidak.
-function saveTemplate(category, vals) {
-  templates = {
-    ...templates,
-    values: {
-      ...templates.values,
-      [category]: {
-        ...vals
-      }
-    }
-  };
-  state = Object.fromEntries(Object.entries(state).map(([id, c]) => !c.custom && c.category === category ? [id, {
-    ...c,
-    ...vals
-  }] : [id, c]));
-  emit();
-}
-function confirmTemplates() {
-  templates = {
-    ...templates,
-    confirmed: true,
-    confirmedAt: new Date().toISOString()
-  };
-  emit();
-}
+// Satu simpanan untuk seluruh aplikasi: diubah di Admin > Zona & Service Point,
+// dibaca Service & Queue. Hidup di memori, kembali ke nilai awal saat halaman dimuat ulang.
+exports.spStore = createSpStore(_esthinkData.SERVICE_POINTS);
 
 // Lengkap = semua field wajib terisi angka > 0. Tanpa batas antrean, status,
 // spike, dan kepatuhan batas antrean service point ini tidak bisa dihitung.
@@ -240,9 +213,5 @@ const fmtSla = sec => {
   return s ? `≤ ${m}m ${String(s).padStart(2, '0')}s` : `≤ ${m} menit`;
 };
 
-// Kompatibilitas: komponen lama membaca SP_TEMPLATES sebagai objek.
 exports.fmtSla = fmtSla;
-const SP_TEMPLATES = exports.SP_TEMPLATES = new Proxy({}, {
-  get: (_, k) => templates.values[k]
-});
 });

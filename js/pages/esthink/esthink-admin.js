@@ -30,13 +30,12 @@
     partial: { label: 'Sebagian', badge: 'badge-warn', icon: 'AlertTriangle' },
     rejected: { label: 'Ditolak', badge: 'badge-critical', icon: 'XCircle' }
   };
-  function today() { return new Date().toISOString().slice(0, 10); }
   function buatToken() { return 'COL-' + Math.random().toString(36).slice(2, 8).toUpperCase() + '-' + Math.random().toString(36).slice(2, 8).toUpperCase(); }
   function domainOf(s) { return (s && s.domain) || 'retail'; }
   function errMsg(e) { return (e && e.message) || String(e); }
 
   App.page('esthink-admin', async function (el, ctx) {
-    var D, H, S, B, W, SH;
+    var D, H, S, B, W, SH, FM;
     try {
       D = await App.lib('lib/esthinkData.js');
       H = await App.lib('lib/esthinkHealth.js');
@@ -45,6 +44,7 @@
       await App.load('js/pages/esthink/shared/bi-studio.js');
       SH = window.__biStudio; SH.setB(B);
       W = await App.lib('lib/biWarehouse.js');
+      FM = await App.lib('lib/format.js');
     } catch (e) {
       el.innerHTML = String(ui.errorState({ message: errMsg(e) }));
       return function () {};
@@ -54,25 +54,14 @@
     var allowed = ctx.state ? ctx.state.allowed : null;
     var isImportAdmin = role === 'super_admin' || role === 'company_user';
     var canSourceEdit = SH.can('source.edit');
-    var toast = ui.toast, navigateTo = ctx.navigate, fmtId = SH.num;
+    var toast = ui.toast;
 
-    var ALL_TAB_DEFS = [
-      { id: 'devices', label: 'Perangkat & Collector' },
-      { id: 'import', label: 'Import POS & KDS' },
-      { id: 'mapping', label: 'Pemetaan Kamera' },
-      { id: 'outlets', label: 'Site & Domain Pack' },
-      { id: 'zones', label: 'Zona & Service Point' },
-      { id: 'license', label: 'Lisensi & Kuota' },
-      { id: 'studio', label: 'Batas Studio' },
-      { id: 'audit', label: 'Audit Log', menu: 'audit' }
-    ];
-    var tabDefs = ALL_TAB_DEFS.filter(function (d) {
+    var tabDefs = ctx.route.tabs.filter(function (d) {
       if (d.id === 'devices' && !canSourceEdit) return false;
       if (d.id === 'studio' && !SH.can('studio.limits')) return false;
       return (!d.menu || !allowed || (typeof allowed.has === 'function' ? allowed.has(d.menu) : true));
     });
     function normTab(id) {
-      if (id === 'camera') return 'mapping';
       if (id === 'devices' || id === 'studio') return id; // tanpa hak, tabnya menampilkan "Tidak ada akses"
       return tabDefs.some(function (d) { return d.id === id; }) ? id : (tabDefs[0] ? tabDefs[0].id : 'import');
     }
@@ -94,8 +83,8 @@
     function freshSourcesState() {
       return {
         mock: 'loading',
-        sources: SH.clone(D.DATA_SOURCES || []).concat(SH.clone(S.DOMAIN_SOURCES_SEED || [])),
-        collectors: SH.clone(D.COLLECTORS || []).concat(SH.clone(S.DOMAIN_COLLECTORS || [])),
+        sources: App.clone(D.DATA_SOURCES || []).concat(App.clone(S.DOMAIN_SOURCES_SEED || [])),
+        collectors: App.clone(D.COLLECTORS || []).concat(App.clone(S.DOMAIN_COLLECTORS || [])),
         domainFilter: 'all', typeFilter: 'all', detailId: null, testing: null,
         form: null, errors: {}, colForm: { name: '', catatan: '' }, colErrors: {}, enrolled: null,
         csvResult: null
@@ -104,8 +93,8 @@
     function freshForm() {
       return { domain: 'retail', site: '', type: 'vision', name: '', vendor: (D.SOURCE_VENDORS || [])[0] || '', auth: 'api', apiKey: '', basicUser: '', basicPass: '', username: '', password: '', endpoint: '', owner: '', collectorId: ((D.COLLECTORS || [])[0] || {}).id || null };
     }
-    function freshImportState() { return { mock: 'loading', batches: SH.clone(SEED_BATCHES), filterSource: 'all', expanded: null, form: { outlet: '', period: '', file: '' }, result: null, modal: null }; }
-    function freshMappingState() { return { mock: 'loading', mappings: SH.clone(D.CHANNEL_MAPPINGS || []), mapTab: 'all', targetId: null, form: { outletId: '', zoneId: '', spId: '', effective: today() }, errors: {} }; }
+    function freshImportState() { return { mock: 'loading', batches: App.clone(SEED_BATCHES), filterSource: 'all', expanded: null, form: { outlet: '', period: '', file: '' }, result: null, modal: null }; }
+    function freshMappingState() { return { mock: 'loading', mappings: App.clone(D.CHANNEL_MAPPINGS || []), mapTab: 'all', targetId: null, form: { outletId: '', zoneId: '', spId: '', effective: FM.todayUTC() }, errors: {} }; }
     var srcSt = freshSourcesState();
     var impSt = freshImportState();
     var mapSt = freshMappingState();
@@ -361,7 +350,7 @@
       if (Object.keys(errs).length) { handle.setBody(collectorFormBody()); return; }
       var baru = { id: 'COL-' + String(srcSt.collectors.length + 1).padStart(2, '0'), name: String(srcSt.colForm.name).trim(), catatan: String(srcSt.colForm.catatan || '').trim(), host: '—', version: '—', status: 'pending', heartbeatSec: null, lastHeartbeat: 'belum pernah melapor' };
       srcSt.collectors.push(baru);
-      srcSt.enrolled = SH.clone(baru); srcSt.enrolled.token = buatToken();
+      srcSt.enrolled = App.clone(baru); srcSt.enrolled.token = buatToken();
       handle.el.setAttribute('aria-label', 'Collector Terdaftar');
       var titleEl = handle.el.querySelector('[data-va3-title]') || handle.el.querySelector('h2, [id^="va3-title"]');
       if (titleEl) titleEl.textContent = 'Collector Terdaftar';
@@ -372,7 +361,7 @@
     function openTokenModal(col) {
       if (!SH.requireSourceEdit()) return;
       var cst = collectorStateOf(col);
-      srcSt.enrolled = SH.clone(col); srcSt.enrolled.token = buatToken(); srcSt.enrolled.terbitUlang = cst !== 'pending';
+      srcSt.enrolled = App.clone(col); srcSt.enrolled.token = buatToken(); srcSt.enrolled.terbitUlang = cst !== 'pending';
       modalHandle = track(ui.modal.open({
         title: srcSt.enrolled.terbitUlang ? 'Terbitkan Ulang Token' : 'Token Pendaftaran', sub: srcSt.enrolled.name,
         body: tokenPanel(srcSt.enrolled, false),
@@ -474,7 +463,7 @@
         var b = e.target.closest ? e.target.closest('[data-admin-action]') : null;
         if (!b) return;
         var act = b.getAttribute('data-admin-action');
-        if (act === 'buka-mapping' || act === 'petakan-sekarang') { closeHandle(detailHandle); detailHandle = null; navigateTo('esthink-mapping'); }
+        if (act === 'buka-mapping' || act === 'petakan-sekarang') { closeHandle(detailHandle); detailHandle = null; App.navigate('esthink-admin', { _tab: 'mapping' }); }
         else if (act === 'test-detail') testConn(src.id);
       });
     }
@@ -655,7 +644,7 @@
         var dis = (!impSt.form.outlet || !impSt.form.period || !impSt.form.file);
         return h`<button type="button" class="btn-sm-outline" data-admin-action="modal-close">Batal</button><button type="button" class="btn-sm" data-admin-action="validate-import"${dis ? ' disabled' : ''}>Validasi Berkas</button>`;
       }
-      return h`<button type="button" class="btn-sm-outline" data-admin-action="modal-close">Batal</button><button type="button" class="btn-sm" data-admin-action="apply-import"${impSt.result.accepted === 0 ? ' disabled' : ''}>${App.icon('CheckCircle2', 13)} Terapkan ${fmtId(impSt.result.accepted)} baris</button>`;
+      return h`<button type="button" class="btn-sm-outline" data-admin-action="modal-close">Batal</button><button type="button" class="btn-sm" data-admin-action="apply-import"${impSt.result.accepted === 0 ? ' disabled' : ''}>${App.icon('CheckCircle2', 13)} Terapkan ${FM.num(impSt.result.accepted)} baris</button>`;
     }
     function importModalBody() {
       var f = impSt.form, spec = SOURCES_SPEC[impSt.modal], r = impSt.result;
@@ -672,9 +661,9 @@
         head = h`${head}<div style="margin-top:4px">
           ${r.replaces ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: h`Periode ini sudah pernah diunggah pada batch <b>${r.replaces}</b>. Melanjutkan akan<b> menggantikan</b> batch tersebut, bukan menambah data baru.` })}</div>` : ''}
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
-            ${metaCell('Baris terbaca', fmtId(r.total), true)}
-            ${metaCell('Valid', fmtId(r.accepted), true, 'var(--chart-2)')}
-            ${metaCell('Ditolak', r.rejected ? fmtId(r.rejected) : '—', true, r.rejected ? 'var(--down)' : undefined)}
+            ${metaCell('Baris terbaca', FM.num(r.total), true)}
+            ${metaCell('Valid', FM.num(r.accepted), true, 'var(--chart-2)')}
+            ${metaCell('Ditolak', r.rejected ? FM.num(r.rejected) : '—', true, r.rejected ? 'var(--down)' : undefined)}
           </div>
           ${r.rejected > 0 ? h`<div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: h`${r.rejected} baris tidak lolos validasi. <b data-admin-action="unduh-ditolak" style="cursor:pointer;text-decoration:underline">Unduh baris tertolak</b> — perbaiki lalu unggah ulang periode yang sama.` })}</div>` : ''}
           ${r.accepted === 0 ? h`<div style="margin-top:10px">${ui.inlineNotice({ tone: 'down', body: 'Tidak ada baris valid — berkas tidak dapat diterapkan.' })}</div>` : ''}
@@ -737,7 +726,7 @@
             <td><span class="tag" style="font-size:9.5px">${String(b.source).toUpperCase()}</span></td>
             <td style="font-size:12px;color:var(--text-100)">${outletNameOf(b.outlet)}</td>
             <td style="font-family:var(--font-mono);font-size:11px">${b.period}</td>
-            <td style="font-family:var(--font-mono);font-size:11.5px">${fmtId(b.rows)}${b.rejected > 0 ? h`<span style="color:var(--down)"> · ${fmtId(b.rejected)} ditolak</span>` : ''}</td>
+            <td style="font-family:var(--font-mono);font-size:11.5px">${FM.num(b.rows)}${b.rejected > 0 ? h`<span style="color:var(--down)"> · ${FM.num(b.rejected)} ditolak</span>` : ''}</td>
             <td><span class="badge ${meta.badge}">${App.icon(meta.icon, 10)} ${meta.label}</span></td>
             <td style="font-size:11px;color:var(--text-300)"><div style="font-family:var(--font-mono)">${b.at}</div><div>${b.by}</div></td>
             <td><div style="display:flex;gap:5px">
@@ -749,11 +738,11 @@
             bodyRows.push(h`<tr><td colspan="9" style="background:var(--bg-overlay);padding:12px 16px">
               <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;font-size:11.5px">
                 ${metaCell('Kunci idempotensi', b.source + '·' + b.outlet + '·' + b.period, true)}
-                ${metaCell('Baris diterima', fmtId(b.rows), true)}
-                ${metaCell('Baris ditolak', b.rejected ? fmtId(b.rejected) : '—', true)}
+                ${metaCell('Baris diterima', FM.num(b.rows), true)}
+                ${metaCell('Baris ditolak', b.rejected ? FM.num(b.rejected) : '—', true)}
                 ${metaCell('Diunggah oleh', b.by, false)}
               </div>
-              ${b.rejected > 0 ? h`<div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: h`${fmtId(b.rejected)} baris ditolak — penyebab tersering: <b>order_mode</b> atau <b>status</b> di luar daftar nilai, timestamp tanpa zona waktu, <b>net_amount</b> tidak sama dengan gross − discount, atau kode outlet/service point tidak terdaftar. Unduh berkas penolakan, perbaiki, lalu unggah ulang periode yang sama.` })}</div>` : ''}
+              ${b.rejected > 0 ? h`<div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: h`${FM.num(b.rejected)} baris ditolak — penyebab tersering: <b>order_mode</b> atau <b>status</b> di luar daftar nilai, timestamp tanpa zona waktu, <b>net_amount</b> tidak sama dengan gross − discount, atau kode outlet/service point tidak terdaftar. Unduh berkas penolakan, perbaiki, lalu unggah ulang periode yang sama.` })}</div>` : ''}
               ${b.status === 'rejected' ? h`<div style="margin-top:10px">${ui.inlineNotice({ tone: 'down', body: h`Seluruh baris ditolak — tidak ada data periode ini di ESTHINK. KPI outlet terkait ditandai <b>PARTIAL</b> sampai batch valid diunggah.` })}</div>` : ''}
             </td></tr>`);
           }
@@ -767,7 +756,7 @@
           ${ui.kpiCard({ label: 'Batch diterapkan', value: kpi.applied, tone: 'up', icon: 'CheckCircle2' })}
           ${ui.kpiCard({ label: 'Sebagian ditolak', value: kpi.partial, tone: 'warn', icon: 'AlertTriangle' })}
           ${ui.kpiCard({ label: 'Batch ditolak', value: kpi.rejected, tone: 'down', icon: 'XCircle' })}
-          ${ui.kpiCard({ label: 'Total baris masuk', value: fmtId(kpi.rowsTotal), tone: 'cyan', icon: 'FileSpreadsheet' })}
+          ${ui.kpiCard({ label: 'Total baris masuk', value: FM.num(kpi.rowsTotal), tone: 'cyan', icon: 'FileSpreadsheet' })}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">${specCards}</div>
         ${ui.sectionCard({ title: 'Riwayat Import', sub: 'Setiap batch dapat ditarik kembali (rollback) bila datanya keliru', pad: false, body: historyBody, actions: h`<select aria-label="Filter sumber" class="select" data-admin-field="import-filter" style="width:190px;padding:5px 10px;cursor:pointer"><option value="all"${impSt.filterSource === 'all' ? ' selected' : ''}>Semua sumber</option><option value="pos"${impSt.filterSource === 'pos' ? ' selected' : ''}>POS</option><option value="kds"${impSt.filterSource === 'kds' ? ' selected' : ''}>KDS</option></select>` })}
@@ -797,7 +786,7 @@
     function openMapModal(ch) {
       mapSt.errors = {};
       mapSt.targetId = ch.id;
-      mapSt.form = { outletId: ch.outletId || '', zoneId: ch.zoneId || '', spId: ch.spId || '', effective: today() };
+      mapSt.form = { outletId: ch.outletId || '', zoneId: ch.zoneId || '', spId: ch.spId || '', effective: FM.todayUTC() };
       modalHandle = track(ui.modal.open({
         title: 'Petakan Channel — ' + ch.raw, sub: ch.reason || 'Pilih outlet, zona, dan service point tujuan', width: 520,
         body: mappingFormBody(),
@@ -846,7 +835,7 @@
       if (Object.keys(errs).length) { modalHandle.setBody(mappingFormBody()); return; }
       mapSt.mappings = mapSt.mappings.map(function (m) {
         if (m.id !== mapSt.targetId) return m;
-        var o = SH.clone(m);
+        var o = App.clone(m);
         o.outletId = mapSt.form.outletId; o.zoneId = mapSt.form.zoneId; o.spId = mapSt.form.spId || null;
         o.status = 'mapped'; o.effective = mapSt.form.effective; delete o.reason;
         return o;
@@ -904,9 +893,12 @@
       license: { file: 'js/pages/esthink/components/admin-license.js', global: 'AdminLicenseTab' },
       audit: { file: 'js/pages/esthink/components/admin-audit.js', global: 'AdminAuditTab' }
     };
-    var helperDispose = null, helperTab = null, helperMountSeq = 0;
+    var helperDispose = null, helperTab = null, helperMountSeq = 0, helperTimers = [];
+    // Pewaktu milik tab: berhenti saat tabnya ditutup.
+    function helperLater(fn, ms) { helperTimers.push(later(fn, ms)); }
     function disposeHelper() {
       helperMountSeq++;
+      helperTimers.forEach(clearTimeout); helperTimers = [];
       if (helperDispose) { try { helperDispose(); } catch (e) {} helperDispose = null; }
       helperTab = null;
     }
@@ -914,7 +906,7 @@
       return {
         libs: { D: D, S: S, B: B, W: W, SH: SH }, tenantName: ctx.tenantName || null, role: role,
         isDisposed: function () { return disposed; },
-        pageShell: pageShell, toast: toast, track: track, closeHandle: closeHandle, navigateTo: navigateTo
+        pageShell: pageShell, toast: toast, track: track, closeHandle: closeHandle, later: helperLater
       };
     }
     async function mountHelper(tab) {

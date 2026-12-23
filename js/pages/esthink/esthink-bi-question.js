@@ -6,9 +6,6 @@ App.page('esthink-bi-question', async function (el, ctx) {
   await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var SH = window.__biStudio;
-  var icon = SH.icon;
-  var clone = SH.clone;
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
   var studio = SH.createStudio(B, function () { if (!suppress && !disposed) render(); });
   var suppress = false;
@@ -27,7 +24,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
   }
   function dateLabel(d) {
     var parts = String(d || B.BI_TODAY || '2026-11-25').split('-');
-    return (+parts[2]) + ' ' + (MONTHS[+parts[1] - 1] || parts[1]) + ' ' + parts[0];
+    return (+parts[2]) + ' ' + (B.BULAN[+parts[1] - 1] || parts[1]) + ' ' + parts[0];
   }
   function ownerLabel() {
     var st = (App.state && App.state.auth) || {};
@@ -45,7 +42,6 @@ App.page('esthink-bi-question', async function (el, ctx) {
     try { ok = studio.update(fn) !== false; } finally { suppress = false; }
     return ok;
   }
-  var navigateTo = ctx.navigate;
   function syncOpenHash(id) {
     if (!id) return;
     try {
@@ -175,7 +171,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var allowed = typeof B.distinctValues === 'function' ? (B.distinctValues(dimId) || []) : [];
         var allowedKeys = allowed.map(optNormKey);
         out = out.filter(function (v) {
-          var key = SH.normalizeOutletKey(v);
+          var key = B.normOutletKey(v);
           return key && allowedKeys.indexOf(key) >= 0;
         });
       }
@@ -226,9 +222,9 @@ App.page('esthink-bi-question', async function (el, ctx) {
   function messageHtml(msg, tone) {
     if (!msg) return '';
     if (tone === 'down') {
-      return h`<div role="alert" style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(220,38,38,.3);background:var(--down-dim,rgba(220,38,38,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${icon('AlertTriangle', 14, { style: 'color:var(--down);flex-shrink:0;margin-top:1px' })}<div>${msg}</div></div>`;
+      return h`<div role="alert" style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(220,38,38,.3);background:var(--down-dim,rgba(220,38,38,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${App.icon('AlertTriangle', 14)}<div>${msg}</div></div>`;
     }
-    return h`<div role="status" style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(20,184,166,.3);background:var(--up-dim,rgba(20,184,166,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${icon('CheckCircle2', 14, { style: 'color:var(--up);flex-shrink:0;margin-top:1px' })}<div>${msg}</div></div>`;
+    return h`<div role="status" style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(20,184,166,.3);background:var(--up-dim,rgba(20,184,166,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${App.icon('CheckCircle2', 14)}<div>${msg}</div></div>`;
   }
 
   // ── preview ───────────────────────────────────────────────────────────────
@@ -295,7 +291,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (s === 'idle') {
       parts.push(h`<div role="status" style="font-size:12.5px;color:var(--text-300)">Belum dijalankan. Susun definisi lalu tekan Jalankan pratinjau.</div>`);
     } else if (s === 'loading') {
-      parts.push(h`<div role="status" style="font-size:12.5px;color:var(--text-200);display:flex;align-items:center;gap:8px">${icon('Loader2', 14, { style: 'animation:spin 1s linear infinite' })} Menjalankan pratinjau…</div>`);
+      parts.push(h`<div role="status" style="font-size:12.5px;color:var(--text-200);display:flex;align-items:center;gap:8px">${App.icon('Loader2', 14)} Menjalankan pratinjau…</div>`);
     } else if (s === 'error' || s === 'tunnel' || s === 'timeout') {
       var src = (st.sources || []).find(function (x) { return x.id === (draft && draft.sourceId); }) || null;
       var srcName = src && src.name ? src.name : 'data';
@@ -308,7 +304,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       if (s === 'timeout') {
         parts.push(h`<div style="font-size:11.5px;color:var(--text-300);line-height:1.55;margin-top:6px">Saran: persempit rentang waktu atau tambahkan filter, lalu coba lagi.</div>`);
       }
-      parts.push(h`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-retry>${icon('RefreshCw', 12)} Coba lagi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-open-source>${icon('Database', 12)} Buka Sumber Data</button></div>`);
+      parts.push(h`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-retry>${App.icon('RefreshCw', 12)} Coba lagi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-open-source>${App.icon('Database', 12)} Buka Sumber Data</button></div>`);
     } else {
       if (s === 'stale') {
         parts.push(h`<div role="alert" style="font-size:12px;color:var(--warn);margin-bottom:8px">${preview.freshnessText || 'Data lama.'}</div>`);
@@ -348,7 +344,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       id: draft.id, name: draft.name, desc: draft.desc, kind: draft.kind,
       sourceId: draft.sourceId, table: draft.table, base: draft.base,
       dims: (draft.dims || []).slice(), measures: (draft.measures || []).slice(),
-      filters: clone(draft.filters || {}), sql: draft.sql || ''
+      filters: App.clone(draft.filters || {}), sql: draft.sql || ''
     };
   }
   function runPreview() {
@@ -401,7 +397,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         replacePreview();
         return;
       }
-      var res = B.runQuestion(draftSnapshot(), st, { from: '2026-11-01', to: B.BI_TODAY });
+      var res = B.runQuestion(draftSnapshot(), st, { from: B.DEFAULT_RANGE.from, to: B.BI_TODAY });
       if (res.error) {
         preview = Object.assign(emptyPreview(), { state: 'error', error: res.error, sourceSim: sim });
         replacePreview();
@@ -445,7 +441,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         <td data-label="Jenis">${SH.pill(q.kind === 'sql' ? 'SQL' : 'Builder', q.kind === 'sql' ? 'info' : 'neutral')}</td>
         <td data-label="Dipakai Model" style="font-size:11.5px">${modelNames}</td>
         <td data-label="Diperbarui" style="font-size:11.5px;color:var(--text-300)">${q.updated || '—'}</td>
-        <td data-label="Aksi" style="white-space:nowrap"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-open="${q.id}">${icon('Pencil', 12)} Buka</button> <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-q-del="${q.id}" title="${blockedTitle}" style="color:${models.length ? 'var(--text-300)' : 'var(--down)'}">${icon('Trash2', 12)} Hapus</button></td>
+        <td data-label="Aksi" style="white-space:nowrap"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-open="${q.id}">${App.icon('Pencil', 12)} Buka</button> <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-q-del="${q.id}" title="${blockedTitle}" style="color:${models.length ? 'var(--text-300)' : 'var(--down)'}">${App.icon('Trash2', 12)} Hapus</button></td>
       </tr>`;
     });
     var body = h`<div>
@@ -454,13 +450,13 @@ App.page('esthink-bi-question', async function (el, ctx) {
       ${messageHtml(listMsg, listMsgTone)}
       ${questions.length
         ? ui.sectionCard({ title: 'Daftar Question', sub: questions.length + ' Question tersimpan', pad: false, body: h`<div class="bi-q-list-scroll" style="overflow-x:auto"><table class="table dtable bi-q-table"><thead><tr><th>Nama</th><th>Sumber · tabel</th><th>Jenis</th><th>Dipakai Model</th><th>Diperbarui</th><th>Aksi</th></tr></thead><tbody>${rows}</tbody></table></div>` })
-        : ui.emptyState({ icon: 'FileSearch', title: 'Belum ada Question', hint: 'Buat pertanyaan dari sumber data dengan query builder atau SQL, lalu simpan sebagai Model.', action: h`<button type="button" class="btn-sm" data-q-new>${icon('Plus', 13)} Question baru</button>` })}
+        : ui.emptyState({ icon: 'FileSearch', title: 'Belum ada Question', hint: 'Buat pertanyaan dari sumber data dengan query builder atau SQL, lalu simpan sebagai Model.', action: h`<button type="button" class="btn-sm" data-q-new>${App.icon('Plus', 13)} Question baru</button>` })}
     </div>`;
     el.innerHTML = String(ui.esthinkPage({
       title: 'Question',
       domain: 'Analytics Studio · Langkah 2',
       subtitle: 'Susun pertanyaan dari sumber data memakai query builder atau SQL read-only, lalu simpan sebagai Model.',
-      actions: h`<button type="button" class="btn-sm" data-q-new>${icon('Plus', 13)} Question baru</button>`,
+      actions: h`<button type="button" class="btn-sm" data-q-new>${App.icon('Plus', 13)} Question baru</button>`,
       body: body
     }));
   }
@@ -502,16 +498,16 @@ App.page('esthink-bi-question', async function (el, ctx) {
         <div style="font-weight:700;font-size:12px;margin-bottom:6px">Filter (satu atau beberapa dimensi)</div>
         ${filterControls.length ? h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;max-height:260px;overflow:auto;padding-right:2px">${filterControls}</div>` : h`<div style="font-size:12px;color:var(--text-300)">Tidak ada nilai filter untuk tabel ini.</div>`}
       </div>
-      <div style="margin-top:14px"><button type="button" class="btn-sm" data-q-run>${icon('Play', 13)} Jalankan pratinjau</button></div>
+      <div style="margin-top:14px"><button type="button" class="btn-sm" data-q-run>${App.icon('Play', 13)} Jalankan pratinjau</button></div>
     </div>`;
   }
   function sqlHtml() {
     var blocked = !canSql();
     return h`<div data-q-panel="sql">
-      ${blocked ? h`<div role="alert" data-q-sql-denied style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(220,38,38,.3);background:var(--down-dim,rgba(220,38,38,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${icon('Lock', 14, { style: 'color:var(--down);flex-shrink:0;margin-top:1px' })}<div>SQL editor hanya tersedia untuk peran Data Analyst dengan akses seluruh outlet. Akun aktif tidak dapat menjalankan atau menyimpan definisi SQL.</div></div>` : ''}
+      ${blocked ? h`<div role="alert" data-q-sql-denied style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(220,38,38,.3);background:var(--down-dim,rgba(220,38,38,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${App.icon('Lock', 14)}<div>SQL editor hanya tersedia untuk peran Data Analyst dengan akses seluruh outlet. Akun aktif tidak dapat menjalankan atau menyimpan definisi SQL.</div></div>` : ''}
       ${ui.field({ label: 'Query SQL', id: 'q-sql', hint: 'Satu pernyataan SELECT read-only. Kata tulis di dalam string literal tidak ditolak.', span: 1, control: h`<textarea id="q-sql" data-q-sql rows="7" aria-label="Query SQL"${blocked ? h` readonly aria-readonly="true"` : ''} class="textarea" style="width:100%;font-family:var(--font-mono);font-size:12px;line-height:1.55">${draft.sql || ''}</textarea>` })}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
-        <button type="button" class="btn-sm" data-q-run${blocked ? h` disabled` : ''}>${icon('Play', 13)} Jalankan pratinjau</button>
+        <button type="button" class="btn-sm" data-q-run${blocked ? h` disabled` : ''}>${App.icon('Play', 13)} Jalankan pratinjau</button>
         <span style="font-size:11px;color:var(--text-300)">Contoh query terisi otomatis dari tabel terpilih.</span>
       </div>
     </div>`;
@@ -523,7 +519,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var models = usedModelsForId(st, draft.id);
     if (!models.length) return '';
     var names = models.map(function (m) { return m.name; }).join(', ');
-    return h`<div role="status" data-q-used-notice style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid var(--border-base);background:var(--bg-overlay);border-radius:var(--radius);font-size:12px;color:var(--text-200);line-height:1.55">${icon('Info', 14, { style: 'color:var(--cyan);flex-shrink:0;margin-top:1px' })}<div>Question ini dipakai oleh Model: <b>${names}</b>. Nama dan deskripsi masih dapat diubah, tetapi definisi (sumber, tabel, jenis, dimensi, ukuran, filter, SQL) tidak dapat diubah selama dipakai Model. Gunakan <b>Simpan sebagai Question baru</b> untuk menyimpan definisi baru sebagai salinan.</div></div>`;
+    return h`<div role="status" data-q-used-notice style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid var(--border-base);background:var(--bg-overlay);border-radius:var(--radius);font-size:12px;color:var(--text-200);line-height:1.55">${App.icon('Info', 14)}<div>Question ini dipakai oleh Model: <b>${names}</b>. Nama dan deskripsi masih dapat diubah, tetapi definisi (sumber, tabel, jenis, dimensi, ukuran, filter, SQL) tidak dapat diubah selama dipakai Model. Gunakan <b>Simpan sebagai Question baru</b> untuk menyimpan definisi baru sebagai salinan.</div></div>`;
   }
   function renderEditor(st) {
     var sources = sourceEntries(st);
@@ -557,7 +553,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       var isSel = baseId === t.base && (draft.table === t.table || draft.table === t.entry);
       return h`<option value="${t.entry}"${isSel ? h` selected` : ''}>${t.label} · ${t.table}</option>`;
     }) : [];
-    var actions = h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-back>${icon('ArrowLeft', 13)} Daftar</button>${draft.id ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-save-copy>${icon('Copy', 13)} Simpan sebagai Question baru</button>` : ''}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-save>${icon('Save', 13)} Simpan Question</button><button type="button" class="btn-sm" data-q-to-model>${icon('Layers', 13)} Simpan sebagai Model</button>`;
+    var actions = h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-back>${App.icon('ArrowLeft', 13)} Daftar</button>${draft.id ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-save-copy>${App.icon('Copy', 13)} Simpan sebagai Question baru</button>` : ''}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-save>${App.icon('Save', 13)} Simpan Question</button><button type="button" class="btn-sm" data-q-to-model>${App.icon('Layers', 13)} Simpan sebagai Model</button>`;
     var tableHint = baseT ? (baseT.label + ' · ' + baseT.name + ' · ' + (baseT.rows || []).length.toLocaleString('id-ID') + ' baris') : '';
     var body = h`<div>
       ${SH.stepBar(2)}
@@ -619,10 +615,10 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var q = (st.questions || []).find(function (x) { return x.id === id; });
     if (!q) return;
     cancelPreviewTimer();
-    var d = clone(q);
+    var d = App.clone(q);
     d.dims = Array.isArray(d.dims) ? d.dims.slice() : [];
     d.measures = Array.isArray(d.measures) ? d.measures.slice() : [];
-    d.filters = d.filters && typeof d.filters === 'object' ? clone(d.filters) : {};
+    d.filters = d.filters && typeof d.filters === 'object' ? App.clone(d.filters) : {};
     d.sql = d.sql || '';
     d.kind = d.kind === 'sql' ? 'sql' : 'builder';
     var se = findSourceState(st, d.sourceId);
@@ -685,7 +681,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var kind = draft.kind === 'sql' ? 'sql' : 'builder';
     var dims = (draft.dims || []).slice();
     var measures = (draft.measures || []).slice();
-    var filters = clone(draft.filters || {});
+    var filters = App.clone(draft.filters || {});
     var sql = draft.sql || '';
     if (kind === 'sql') {
       var parsed = B.parseSelect(sql, draft.table);
@@ -823,7 +819,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       sub: 'Question: ' + String(draft.name || ''),
       width: 520,
       body: modalBody(),
-      footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-model-cancel>Batal</button><button type="button" class="btn-sm" data-q-model-save>${icon('Save', 13)} Simpan Model</button>`,
+      footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-model-cancel>Batal</button><button type="button" class="btn-sm" data-q-model-save>${App.icon('Save', 13)} Simpan Model</button>`,
       onClose: function () { if (modelModal === handle) modelModal = null; }
     });
     modelModal = handle;
@@ -897,8 +893,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var modelId = model.dataset.id;
         handle.close();
         ui.toast('success', 'Model "' + model.dataset.name + '" dibuat dari Question');
-        if (ctx.navigate) ctx.navigate('esthink-bi-model', { open: modelId });
-        else App.navigate('esthink-bi-model', { open: modelId });
+        App.navigate('esthink-bi-model', { open: modelId });
       }
     });
   }
@@ -950,13 +945,13 @@ App.page('esthink-bi-question', async function (el, ctx) {
   // ── events ────────────────────────────────────────────────────────────────
   function onClick(e) {
     var t = e.target;
-    if (t.closest && t.closest('[data-q-new]')) { navigateTo('esthink-bi-question', { new: 1 }); return; }
+    if (t.closest && t.closest('[data-q-new]')) { App.navigate('esthink-bi-question', { new: 1 }); return; }
     var open = t.closest && t.closest('[data-q-open]');
-    if (open) { navigateTo('esthink-bi-question', { open: open.getAttribute('data-q-open') }); return; }
+    if (open) { App.navigate('esthink-bi-question', { open: open.getAttribute('data-q-open') }); return; }
     var del = t.closest && t.closest('[data-q-del]');
     if (del) { tryDelete(del.getAttribute('data-q-del')); return; }
     var back = t.closest && t.closest('[data-q-back]');
-    if (back) { navigateTo('esthink-bi-question'); return; }
+    if (back) { App.navigate('esthink-bi-question'); return; }
     var tab = t.closest && t.closest('[data-q-tab]');
     if (tab) {
       var k = tab.getAttribute('data-q-tab') === 'sql' ? 'sql' : 'builder';
@@ -976,13 +971,13 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var runBtn = t.closest && t.closest('[data-q-run]');
     if (runBtn) { if (!runBtn.disabled) runPreview(); return; }
     if (t.closest && t.closest('[data-q-retry]')) { runPreview(); return; }
-    if (t.closest && t.closest('[data-q-open-source]')) { navigateTo('esthink-sources'); return; }
+    if (t.closest && t.closest('[data-q-open-source]')) { App.navigate('esthink-sources'); return; }
     if (t.closest && t.closest('[data-q-save-copy]')) { saveQuestionCopy(); render(); return; }
     if (t.closest && t.closest('[data-q-save]')) { saveQuestion(); render(); return; }
     if (t.closest && t.closest('[data-q-to-model]')) { openModelModal(); return; }
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
-      if (ctx.navigate) ctx.navigate(stepBtn.getAttribute('data-bi-step'));
+      App.navigate(stepBtn.getAttribute('data-bi-step'));
       return;
     }
   }
@@ -1007,7 +1002,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (fsel) {
       var dim = fsel.getAttribute('data-q-filter');
       var vals = Array.prototype.slice.call(fsel.options).filter(function (o) { return o.selected; }).map(function (o) { return o.value; });
-      var nf = clone(draft.filters || {});
+      var nf = App.clone(draft.filters || {});
       if (vals.length) nf[dim] = vals; else delete nf[dim];
       draft.filters = nf;
       markDefinitionChanged();

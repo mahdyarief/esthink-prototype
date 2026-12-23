@@ -3,6 +3,9 @@
 // Simulasi UI lokal saja: aksi di halaman ini tidak membuktikan kriptografi atau egress nyata.
 App.page('esthink-x-edge-admin', async function (el, ctx) {
   var h = App.h, ui = App.ui, X;
+  await App.load('js/pages/esthink/shared/expansion-ui.js');
+  var shared = window.ExpansionShared;
+  await App.load('js/pages/esthink/shared/local-config.js');
   try { X = await App.lib('lib/esthinkExpansion.js'); }
   catch (e) { el.innerHTML = String(ui.errorState({ message: e.message })); return function () {}; }
   var disposed = false, applied = false;
@@ -19,8 +22,6 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
   function auditPush(text) { var prev = auditLog.length ? auditLog[auditLog.length - 1].hash : 'GENESIS'; var e = { text: text, prev: prev }; e.hash = gpHash(prev + '|' + text); auditLog.push(e); return e; }
   ['Akses data contoh oleh store@kri.test', 'Konfigurasi mode deployment Edge (simulasi)', 'Query AI Chat contoh (simulasi)', 'Lisensi valid dimuat (simulasi)', 'Update bundle 3.0.2 terverifikasi (simulasi)'].forEach(auditPush);
   function auditVerify() { for (var i = 0; i < auditLog.length; i++) { var prev = i ? auditLog[i - 1].hash : 'GENESIS'; if (auditLog[i].prev !== prev || auditLog[i].hash !== gpHash(prev + '|' + auditLog[i].text)) return false; } return auditLog.length > 0; }
-  function gpDownload(name, text) { var b = new Blob([text], { type: 'text/csv;charset=utf-8' }); var u = URL.createObjectURL(b); var a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(u); }, 300); }
-  function gpFire(detail) { window.dispatchEvent(new CustomEvent('et:success', { detail: detail })); }
   // Shared local metric fixture (simulasi): chat answer is derived from this,
   // never hard-coded per question. Unit = authorized sample unit only.
   var GP_METRICS = {
@@ -51,39 +52,18 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
   // Key scoped like biStudio: esthink_gap_p_v1:<tenant>:<email>:<role>:<outlets>
   // Fails closed in scenario mode (ETDemo.active) or without scope -> in-memory.
   // Only config fields persist; ephemeral results/answers/audit log do not.
-  function gpScopeKey() {
-    try {
-      if (window.ETDemo && window.ETDemo.active) return null;
-      var st = window.App && window.App.state; if (!st) return null;
-      var auth = st.auth || {};
-      var email = String(auth.email || '').trim().toLowerCase();
-      var role = String(auth.esthinkRole || auth.role || st.role || '').trim().toLowerCase();
-      var support = st.support || null, tenant = st.tenant || null;
-      var tenantPart = String((support && (support.tenantId != null ? support.tenantId : support.tenantName)) || (tenant && (tenant.id != null ? tenant.id : tenant.name)) || st.tenantName || auth.tenant || '').trim();
-      var outlets = Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v).trim(); }).filter(Boolean).sort() : [];
-      if (!email || !role || !tenantPart) return null;
-      var enc = function (v) { return encodeURIComponent(String(v)).replace(/%/g, '-'); };
-      return 'esthink_gap_p_v1:' + enc(tenantPart) + ':' + enc(email) + ':' + enc(role) + ':' + enc(outlets.join(','));
-    } catch (e) { return null; }
-  }
+  function gpStore() { return window.LocalConfig.open(window.LocalConfig.accountKey('esthink_gap_p_v1')); }
   var GP_CFG_KEYS = ['org', 'mode', 'parity', 'parityNote', 'egressSeg', 'weak', 'auditRole', 'rpo', 'rto', 'healthThr', 'retDomain', 'retDays', 'chatScope', 'chatTopic', 'narrRole', 'diagReviewed'];
-  function gpSaveCfg() {
-    var k = gpScopeKey(); if (!k) return false;
-    try { var clean = {}; GP_CFG_KEYS.forEach(function (f) { clean[f] = gp[f]; }); clean._v = 1; localStorage.setItem(k, JSON.stringify(clean)); return true; } catch (e) { return false; }
-  }
+  function gpSaveCfg() { var clean = {}; GP_CFG_KEYS.forEach(function (f) { clean[f] = gp[f]; }); clean._v = 1; return gpStore().save(clean); }
   function gpLoadCfg() {
-    var k = gpScopeKey(); if (!k) return false;
-    try { var s = JSON.parse(localStorage.getItem(k) || 'null'); if (!s || s._v !== 1) return false; GP_CFG_KEYS.forEach(function (f) { if (Object.prototype.hasOwnProperty.call(s, f)) gp[f] = s[f]; }); return true; } catch (e) { return false; }
+    var s = gpStore().load(); if (!s || s._v !== 1) return false;
+    GP_CFG_KEYS.forEach(function (f) { if (Object.prototype.hasOwnProperty.call(s, f)) gp[f] = s[f]; });
+    return true;
   }
   var gpRestored = gpLoadCfg();
   if (gpRestored) { gp.modeResult = 'Mode terpulihkan dari simpanan lokal (Free Use): ' + gp.org + ' = ' + gp.mode + '.'; gp.parityResult = 'Catatan paritas terpulihkan dari simpanan lokal.'; gp.rpoResult = (gp.rpo && gp.rto) ? 'RPO/RTO terpulihkan: RPO=' + gp.rpo + ' jam, RTO=' + gp.rto + ' jam (simulasi).' : ''; }
   var history = [{ at: 'Seed contoh', text: 'Backup terakhir terverifikasi (data contoh dari pustaka halaman).', ok: true }];
-  function badge(ok, children) { return h`<span class="badge ${ok ? 'badge-up' : 'badge-warn'}" style="font-size:9px">${children}</span>`; }
-  function nowLabel() {
-    try { return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' · simulasi lokal'; }
-    catch (e) { return 'Simulasi lokal'; }
-  }
-  function log(text, ok) { history.unshift({ at: nowLabel(), text: text, ok: ok !== false }); }
+  function log(text, ok) { history.unshift({ at: shared.nowLabel(), text: text, ok: ok !== false }); }
   function licenseLabel() {
     if (licenseState === 'mismatch') return 'Ditolak: fingerprint perangkat tidak cocok (simulasi)';
     if (licenseState === 'expired') return 'Ditolak: lisensi kedaluwarsa (simulasi)';
@@ -208,7 +188,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
           <div style="font-size:16px;font-weight:700">${E.mode}</div>
           <div style="font-size:11.5px;color:var(--text-300);margin-top:4px">Computer vision tetap di VMS eksternal; Edge Box hanya menerima metadata. Fitur yang tidak tersedia di Edge disembunyikan dalam simulasi ini.</div>${hiddenList}` })}
         ${ui.sectionCard({ title: 'Lisensi (signed license file)', body: h`
-          ${row('Status', badge(licenseState === 'valid', licenseLabel()))}
+          ${row('Status', shared.simBadge(licenseState === 'valid', licenseLabel()))}
           ${row('Ditandatangani', E.license.signedBy)}
           ${row('Modul', E.license.modules)}
           ${row('Kuota site', String(E.license.sites))}
@@ -233,7 +213,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
             ${updateState === 'applied' ? h`<button type="button" class="btn-sm-outline" data-action="edge-rollback">Rollback ke versi sebelumnya</button>` : ''}
           </div>` })}
         ${ui.sectionCard({ title: 'Backup & retensi', body: h`
-          ${row('Terakhir', E.backup.last)}${row('Tujuan', E.backup.target)}${row('Status', badge(true, E.backup.status))}
+          ${row('Terakhir', E.backup.last)}${row('Tujuan', E.backup.target)}${row('Status', shared.simBadge(true, E.backup.status))}
           ${backupState === 'restored' ? h`<div style="font-size:11.5px;color:var(--text-200);margin:4px 0">Pemulihan selesai dalam simulasi lokal. Uji restore, RPO, dan RTO nyata belum dilakukan.</div>` : ''}
           ${retentionRun ? h`<div style="font-size:11.5px;color:var(--text-200);margin:4px 0">Penghapusan retensi terakhir (simulasi): ${retentionRun} · tercatat.</div>` : ''}
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
@@ -262,7 +242,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
           ${history.map(function (it) {
             return h`<div class="card" style="padding:10px 14px;display:flex;flex-direction:row;gap:14px;align-items:center;flex-wrap:wrap;border-left:3px solid ${it.ok ? 'var(--up)' : 'var(--warn)'}">
               <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-300)">${it.at}</span>
-              <span style="font-size:12px;flex:1">${it.text}</span>${badge(it.ok, it.ok ? 'Tercatat' : 'Ditolak')}
+              <span style="font-size:12px;flex:1">${it.text}</span>${shared.simBadge(it.ok, it.ok ? 'Tercatat' : 'Ditolak')}
             </div>`;
           })}
         </div>` })}`;
@@ -304,7 +284,7 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
     else if (a === 'gp-audit-export') {
       gp.auditRole = gpVal('[data-gp-audit-role]') || gp.auditRole; gp.auditError = '';
       if (gp.auditRole !== 'Auditor' && gp.auditRole !== 'DPO') { gp.auditError = 'Ekspor hanya untuk Auditor/DPO. Peran terpilih: ' + gp.auditRole + '.'; gp.auditResult = ''; }
-      else { gpSaveCfg(); var csv = 'hash,prev,teks\n' + auditLog.map(function (e) { return e.hash + ',' + e.prev + ',"' + String(e.text).replace(/"/g, '') + '"'; }).join('\n'); gpDownload('audit-gapp-simulasi.csv', csv); gp.auditResult = 'Audit diekspor (simulasi) oleh ' + gp.auditRole + ': ' + auditLog.length + ' entri hash-chained.'; auditPush('Ekspor audit oleh ' + gp.auditRole + ' (simulasi)'); fire = 'gap-p-audit-exported'; }
+      else { gpSaveCfg(); var csv = 'hash,prev,teks\n' + auditLog.map(function (e) { return e.hash + ',' + e.prev + ',"' + String(e.text).replace(/"/g, '') + '"'; }).join('\n'); ui.download('audit-gapp-simulasi.csv', csv); gp.auditResult = 'Audit diekspor (simulasi) oleh ' + gp.auditRole + ': ' + auditLog.length + ' entri hash-chained.'; auditPush('Ekspor audit oleh ' + gp.auditRole + ' (simulasi)'); fire = 'gap-p-audit-exported'; }
     }
     else if (a === 'gp-rpo-save') {
       gp.rpo = gpVal('[data-gp-rpo]'); gp.rto = gpVal('[data-gp-rto]'); gp.rpoError = '';
@@ -353,10 +333,10 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
     else if (a === 'gp-diag-export') {
       var rv = el.querySelector('[data-gp-diag-review]'); gp.diagReviewed = !!(rv && rv.checked); gp.diagError = '';
       if (!gp.diagReviewed) { gp.diagError = 'Customer Admin harus meninjau isi bundle sebelum ekspor. Centang tinjauan terlebih dahulu.'; gp.diagResult = ''; }
-      else { gpSaveCfg(); gpDownload('diagnostic-bundle-simulasi.txt', 'ESTHINK diagnostic bundle (SIMULASI)\nversi=3.0.2\nmode=' + gp.mode + '\nstatus=sehat (contoh)\nDATA OPERASIONAL: TIDAK ADA (di-scrub)\n'); gp.diagResult = 'Bundle ter-scrub diekspor (simulasi, tanpa data operasional) sesudah ditinjau Customer Admin.'; auditPush('Diagnostic bundle scrubbed diekspor sesudah review Customer Admin (simulasi)'); fire = 'gap-p-diag-exported'; }
+      else { gpSaveCfg(); ui.download('diagnostic-bundle-simulasi.txt', 'ESTHINK diagnostic bundle (SIMULASI)\nversi=3.0.2\nmode=' + gp.mode + '\nstatus=sehat (contoh)\nDATA OPERASIONAL: TIDAK ADA (di-scrub)\n'); gp.diagResult = 'Bundle ter-scrub diekspor (simulasi, tanpa data operasional) sesudah ditinjau Customer Admin.'; auditPush('Diagnostic bundle scrubbed diekspor sesudah review Customer Admin (simulasi)'); fire = 'gap-p-diag-exported'; }
     }
     render();
-    if (fire) gpFire(fire);
+    if (fire) App.success(fire);
   }
   function onClick(e) {
     var t = e.target.closest && e.target.closest('[data-action]'); if (!t) return;
@@ -369,15 +349,15 @@ App.page('esthink-x-edge-admin', async function (el, ctx) {
     else if (a === 'edge-lic-invalid') { licenseState = 'invalid'; log('Lisensi ditolak dalam simulasi: signature tidak valid. Modul contoh tidak aktif.', false); }
     else if (a === 'edge-lic-valid') { licenseState = 'valid'; log('Lisensi valid dimuat lagi dalam simulasi. Modul contoh aktif kembali.'); }
     else if (a === 'edge-backup-restore') { backupState = 'restored'; log('Pemulihan backup selesai dalam simulasi lokal. Uji restore nyata belum dilakukan.'); if (gp.rpo && gp.rto) { auditPush('Uji pemulihan backup simulasi lulus dengan RPO/RTO terpasang'); window.__gpBackupFire = true; } }
-    else if (a === 'edge-retention') { retentionRun = nowLabel(); log('Penghapusan retensi (simulasi) terverifikasi dan tercatat.'); }
+    else if (a === 'edge-retention') { retentionRun = shared.nowLabel(); log('Penghapusan retensi (simulasi) terverifikasi dan tercatat.'); }
     else if (a === 'edge-health-sim') { healthSim = !healthSim; log(healthSim ? 'Peringatan kesehatan disimulasikan: Disk 92% dan suhu 87°C. Notifikasi in-app simulasi ke Customer Admin.' : 'Simulasi peringatan kesehatan dihentikan.', healthSim ? false : true); }
     else if (a.indexOf('gp-') === 0) { gpOnClick(a); render(); return; }
     else return;
     render();
-    if (a === 'edge-update-invalid') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xedge-bad-bundle' }));
-    else if (a === 'edge-lic-mismatch') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xedge-lic-reject' }));
-    else if (a === 'edge-lic-valid') window.dispatchEvent(new CustomEvent('et:success', { detail: 'xedge-lic-valid' }));
-    if (window.__gpBackupFire) { window.__gpBackupFire = false; window.dispatchEvent(new CustomEvent('et:success', { detail: 'gap-p-backup-restored' })); }
+    if (a === 'edge-update-invalid') App.success('xedge-bad-bundle');
+    else if (a === 'edge-lic-mismatch') App.success('xedge-lic-reject');
+    else if (a === 'edge-lic-valid') App.success('xedge-lic-valid');
+    if (window.__gpBackupFire) { window.__gpBackupFire = false; App.success('gap-p-backup-restored'); }
   }
   el.addEventListener('click', onClick); render();
   return function () { disposed = true; el.removeEventListener('click', onClick); };

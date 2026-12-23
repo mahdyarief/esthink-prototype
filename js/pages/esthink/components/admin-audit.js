@@ -37,10 +37,8 @@
     var mock = 'loading';
     var searching = false;
 
-    var timers = [];
     var drawerHandle = null;
-    function later(fn, ms) { var t = setTimeout(function () { if (!env.isDisposed()) fn(); }, ms); timers.push(t); return t; }
-    later(function () { mock = 'ready'; render(); }, 650);
+    env.later(function () { mock = 'ready'; render(); }, 650);
 
     function filtered() {
       var qq = String(q || '').trim().toLowerCase();
@@ -181,7 +179,6 @@
     render();
 
     return function dispose() {
-      timers.forEach(clearTimeout);
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('va3:search', onSearch);

@@ -24,7 +24,6 @@
   };
   var SITE_STATUS_META = STATUS_META;
   var nf = new Intl.NumberFormat('id-ID');
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function numOrNull(v) { return (v === '' || v == null) ? null : Number(v); }
   function inputStyle() {
     return App.css({ width: '100%', background: 'var(--bg-overlay)', border: '1px solid var(--border-base)', borderRadius: 'var(--radius)', padding: '8px 11px', fontSize: 12.5, color: 'var(--text-100)', outline: 'none' });
@@ -34,10 +33,11 @@
 
   async function mount(el, env) {
     var D = env.libs.D, S = env.libs.S;
-    var LM, BL;
+    var LM, BL, todayUTC;
     try {
       LM = await App.lib('lib/licenseMaster.js');
       BL = await App.lib('lib/esthinkBaseline.js');
+      todayUTC = (await App.lib('lib/format.js')).todayUTC;
     } catch (e) {
       if (!env.isDisposed()) el.innerHTML = String(ui.errorState({ message: (e && e.message) || String(e) }));
       return function () {};
@@ -45,7 +45,7 @@
     if (env.isDisposed()) return function () {};
 
     // ---- state (React useState equivalents) ----
-    var outlets = clone(D.OUTLETS || []);
+    var outlets = App.clone(D.OUTLETS || []);
     var pack = 'retail';
     var q = '';
     var modal = null; // {mode:'create'|'edit', id?}
@@ -64,9 +64,7 @@
     function blankSite(p) { return { name: '', code: '', type: p.types[0], city: '', tz: 'WIB', hours: '', capacity: '' }; }
 
     var mock = 'loading';
-    var timers = [];
-    function later(fn, ms) { var t = setTimeout(function () { if (!env.isDisposed()) fn(); }, ms); timers.push(t); return t; }
-    later(function () { mock = 'ready'; render(); }, 650);
+    env.later(function () { mock = 'ready'; render(); }, 650);
 
     var modalHandle = null, blHandle = null, confirmHandle = null;
 
@@ -158,7 +156,7 @@
           id: id, code: String(form.code).toUpperCase(), capacity: Number(form.capacity) || 0,
           targetPrimary: numOrNull(form.targetPrimary), targetSecondary: numOrNull(form.targetSecondary),
           status: 'setup', quotaSource: 'addon', zones: 0, sources: 0, quality: 'insufficient',
-          openedAt: new Date().toISOString().slice(0, 10)
+          openedAt: todayUTC()
         });
         outlets = [created].concat(outlets);
         env.toast('success', 'Outlet baru dibuat (status: Setup)');
@@ -204,7 +202,7 @@
         var act = b.getAttribute('data-admin-action');
         if (act === 'modal-close') { var hd = modalHandle; modalHandle = null; env.closeHandle(hd); }
         else if (act === 'save-outlet') saveOutlet();
-        else if (act === 'goto-license') { modal = null; var h2 = modalHandle; modalHandle = null; env.closeHandle(h2); env.navigateTo('esthink-license'); }
+        else if (act === 'goto-license') { modal = null; var h2 = modalHandle; modalHandle = null; env.closeHandle(h2); App.navigate('esthink-admin', { _tab: 'license' }); }
         else if (act === 'open-baseline-one') { var o = outlets.filter(function (x) { return x.id === b.getAttribute('data-outlet-id'); })[0]; if (o) openBaseline([o]); }
       });
       handle.el.addEventListener('input', function (e) {
@@ -235,7 +233,7 @@
         var b = e.target.closest ? e.target.closest('[data-admin-action]') : null;
         if (!b) return;
         var act = b.getAttribute('data-admin-action');
-        if (act === 'goto-license') { closeConfirm(); env.navigateTo('esthink-license'); return; }
+        if (act === 'goto-license') { closeConfirm(); App.navigate('esthink-admin', { _tab: 'license' }); return; }
         if (act === 'confirm-cancel') closeConfirm();
         else if (act === 'confirm-ok') { var cb = opts.onConfirm; closeConfirm(); cb(); }
       });
@@ -444,7 +442,7 @@
         var act = b.getAttribute('data-admin-action');
         if (act === 'modal-close') { var hd = modalHandle; modalHandle = null; env.closeHandle(hd); }
         else if (act === 'save-site') dsSave();
-        else if (act === 'goto-license') { if (ds) ds.modal = null; var h2 = modalHandle; modalHandle = null; env.closeHandle(h2); env.navigateTo('esthink-license'); }
+        else if (act === 'goto-license') { if (ds) ds.modal = null; var h2 = modalHandle; modalHandle = null; env.closeHandle(h2); App.navigate('esthink-admin', { _tab: 'license' }); }
       });
       modalHandle.el.addEventListener('input', function (e) {
         var t = e.target.closest ? e.target.closest('[data-admin-field]') : null;
@@ -634,7 +632,7 @@
         pack = b.getAttribute('data-pack');
         ds = pack !== 'retail' ? freshDs(S.packOf(pack)) : null;
         render();
-      } else if (act === 'manage-license') env.navigateTo('esthink-license');
+      } else if (act === 'manage-license') App.navigate('esthink-admin', { _tab: 'license' });
       else if (act === 'outlet-add') openOutletModal('create');
       else if (act === 'outlet-edit') { var o1 = findOutlet(oid); if (o1) openOutletModal('edit', o1); }
       else if (act === 'outlet-duplicate') { var o2 = findOutlet(oid); if (o2) confirmOutlet('duplicate', o2); }
@@ -674,7 +672,6 @@
     render();
 
     return function dispose() {
-      timers.forEach(clearTimeout);
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('va3:search', onSearch);

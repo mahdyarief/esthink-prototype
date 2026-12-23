@@ -2,8 +2,7 @@
 // Libs: none (local sources config). Helper: expansion-ui.js (useMockLoad port).
 App.page('esthink-configurator', async function (el, ctx) {
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/expansion-ui.js');
-  var shared = window.ExpansionShared;
+  await App.load('js/pages/esthink/shared/mock-load.js');
 
   var SOURCES = [
     { id: 'vision', label: 'Vision / CCTV', dep: 'Memerlukan kredensial VMS & channel mapping per outlet.' },
@@ -16,8 +15,8 @@ App.page('esthink-configurator', async function (el, ctx) {
   var FREE_OUTLETS = 3;
   function scaleLabel(n) { return n <= FREE_OUTLETS ? 'Starter (dalam kuota gratis)' : n <= 10 ? 'Growth' : 'Enterprise'; }
 
-  var st = { outlets: 5, sources: ['vision', 'pos'], retention: '12', support: 'Standard', mock: shared.mockLoad('ok', 650) };
-  var disposed = false, poll = null;
+  var st = { outlets: 5, sources: ['vision', 'pos'], retention: '12', support: 'Standard', mock: window.EsthinkMock.mockLoad('ok', 650) };
+  var disposed = false;
 
   function summaryHtml() {
     var addon = Math.max(0, st.outlets - FREE_OUTLETS);
@@ -86,10 +85,6 @@ App.page('esthink-configurator', async function (el, ctx) {
     }));
   }
 
-  function restartPoll() {
-    if (poll) clearInterval(poll);
-    poll = setInterval(function () { if (st.mock.isReady() || st.mock.isError()) { render(); clearInterval(poll); poll = null; } }, 100);
-  }
   function onInput(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
@@ -118,11 +113,10 @@ App.page('esthink-configurator', async function (el, ctx) {
   el.addEventListener('click', onClick);
   el.addEventListener('input', onInput);
   el.addEventListener('change', onChange);
-  render(); restartPoll();
+  render(); st.mock.watch(render);
   return function () {
     disposed = true;
     st.mock.destroy();
-    if (poll) clearInterval(poll);
     el.removeEventListener('click', onClick);
     el.removeEventListener('input', onInput);
     el.removeEventListener('change', onChange);
