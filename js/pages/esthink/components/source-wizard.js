@@ -32,6 +32,37 @@
   // Rahasia tidak pernah masuk objek sumber dan dikosongkan saat wizard ditutup atau disimpan.
   var SECRET_KEYS = ['pass', 'sshSecret', 'sshPassphrase', 'sshKnownHosts', 'sslRootCert', 'sslClientCert', 'sslKey', 'sslKeyPassword', 'sslCert', 'adClientSecret', 'adClientCert', 'adClientCertPassword', 'adClientKey', 'adClientKeyPassword'];
 
+  // Data contoh prototipe: formulir langsung terisi supaya alur demo tidak perlu mengetik.
+  var SAMPLE_MOCK = 'sandi-contoh';
+  var SAMPLE_COMMON = {
+    sshHost: 'bastion.perusahaan.co.id', sshPort: '22', sshUser: 'svc_tunnel', sshSecret: SAMPLE_MOCK,
+    sshPassphrase: 'passphrase-contoh', sshKnownHosts: 'bastion.perusahaan.co.id ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIContohKunciBastion',
+    sslMode: 'require', sslRootCert: '-----BEGIN CERTIFICATE-----\nMIIContohSertifikatRootPerusahaan\n-----END CERTIFICATE-----',
+    sslClientCert: '-----BEGIN CERTIFICATE-----\nMIIContohSertifikatKlien\n-----END CERTIFICATE-----',
+    sslKey: '-----BEGIN PRIVATE KEY-----\nMIIEcontahKunciKlien\n-----END PRIVATE KEY-----', sslKeyPassword: SAMPLE_MOCK,
+    sslCert: '-----BEGIN CERTIFICATE-----\nMIIContohSertifikatServerMySQL\n-----END CERTIFICATE-----',
+    azureClientId: '11111111-2222-3333-4444-555555555555', oauthTokenUrl: 'https://auth.perusahaan.co.id/token',
+    oauthTokenHeaders: '{"Authorization":"Bearer contoh-token"}',
+    adClientId: '11111111-2222-3333-4444-555555555555', adClientSecret: SAMPLE_MOCK,
+    adClientCert: '-----BEGIN CERTIFICATE-----\nMIIContohSertifikatEntra\n-----END CERTIFICATE-----', adClientCertPassword: SAMPLE_MOCK,
+    adClientKey: '-----BEGIN PRIVATE KEY-----\nMIIEcontohKunciEntra\n-----END PRIVATE KEY-----', adClientKeyPassword: SAMPLE_MOCK,
+    adManagedIdentityClientId: '11111111-2222-3333-4444-555555555555'
+  };
+  var SAMPLES = {
+    postgres: { name: 'ERP Penjualan', host: 'db-pos.perusahaan.co.id', port: '5432', db: 'erp_penjualan', user: 'svc_readonly', pass: SAMPLE_MOCK, schemaFilter: 'public, penjualan', additionalOptions: 'prepareThreshold=0' },
+    mysql: { name: 'ERP Toko', host: 'db-erp.perusahaan.co.id', port: '3306', db: 'erp', user: 'svc_readonly', pass: SAMPLE_MOCK, dbRole: 'reader', additionalOptions: 'tinyInt1isBit=false' },
+    mssql: { name: 'Gudang Data', host: 'sql-dw.perusahaan.co.id', port: '1433', db: 'dw_analitik', user: 'svc_readonly', pass: SAMPLE_MOCK, instance: 'SQLEXPRESS', schemaFilter: 'dbo', additionalOptions: 'trustServerCertificate=false' },
+    file: { name: 'Target Penjualan 2027', file: 'Target_Penjualan_2027.xlsx' },
+    esopt: { name: 'Modul ESOPT' }
+  };
+  function sampleFields(connector) {
+    return Object.assign({}, SAMPLE_COMMON, SAMPLES[connector] || {});
+  }
+  function applySample(form, connector) {
+    var s = sampleFields(connector);
+    Object.keys(s).forEach(function (k) { form[k] = s[k]; });
+  }
+
   function clearSecrets(f) { SECRET_KEYS.forEach(function (k) { f[k] = ''; }); }
   function authProviderOptions(connector) {
     var allowed = W0.DRIVER_AUTH_PROVIDERS[connector] || [];
@@ -449,11 +480,12 @@
       role: targetOnly ? 'target' : 'source', schemas: W0.LAYERS.slice(), file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
       ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sshPassphrase: '', sshKnownHosts: '', sim: 'ok',
       dbRole: '', schemaFilter: '', instance: '',
-      ssl: false, sslMode: 'require', sslRootCert: '', sslUseClientAuth: false, sslClientCert: '', sslKey: '', sslKeyPassword: '', sslCert: '',
+      ssl: true, sslMode: 'require', sslRootCert: '', sslUseClientAuth: false, sslClientCert: '', sslKey: '', sslKeyPassword: '', sslCert: '',
       useAuthProvider: false, authProvider: 'azure-managed-identity', azureClientId: '', oauthTokenUrl: '', oauthTokenHeaders: '',
       authMode: 'sql', adClientId: '', adClientSecret: '', adClientCert: '', adClientCertPassword: '', adClientKey: '', adClientKeyPassword: '', adManagedIdentityClientId: '',
       additionalOptions: '', jsonUnfolding: true, autoRunQueries: true, controlScheduling: false, metadataSyncSchedule: 'Setiap 1 jam', cacheFieldValuesSchedule: 'Setiap hari 02:00', refingerprint: false, advOpen: false
     };
+    applySample(form, connector);
     if (isDbType(connector) && connector !== 'mssql') ensureAuthProvider(form, connector);
     var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };
     var handle = null, timer = null, closed = false;
@@ -477,8 +509,11 @@
     function setConnector(key) {
       if (isDbType(key)) {
         dbType = key;
-        if (!portTouched) form.port = DEFAULT_PORT[key];
+        portTouched = false;
+        applySample(form, key);
         if (key !== 'mssql') ensureAuthProvider(form, key);
+      } else {
+        applySample(form, key);
       }
       wiz.connector = key;
       wiz.saveError = '';
