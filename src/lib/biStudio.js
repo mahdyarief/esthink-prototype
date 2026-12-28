@@ -782,10 +782,12 @@ function sharedScopeKey() {
   if (!info) return null;
   return KEY + ':shared:' + encScope(info.tenantPart);
 }
+/** Yang boleh dilihat penerima: draf dan versi lama tetap milik pembuatnya. */
 function stripDashboardDraft(dash) {
   if (!dash || typeof dash !== 'object') return dash;
   const out = Object.assign({}, dash);
   delete out.draft;
+  delete out.versions;
   return out;
 }
 function dashboardIsPublished(dash) {
@@ -1142,6 +1144,12 @@ function modelAccess(state, dsId) {
   return 'missing';
 }
 exports.modelAccess = modelAccess;
+// Riwayat versi disimpan per akun, bukan per peran atau outlet, supaya tidak terpecah saat perannya berubah.
+// Tidak di simpanan bersama: penerima tidak boleh melihat versi lama.
+const versionStoreKey = info => KEY + ':versi:' + encScope(info.tenantPart) + ':' + encScope(info.email);
+function readVersions(info) {
+  try { return JSON.parse(localStorage.getItem(versionStoreKey(info))) || {}; } catch { return {}; }
+}
 function loadStudio() {
   const info = currentAccountInfo();
   const k = studioScopeKey();
@@ -1203,6 +1211,18 @@ function loadStudio() {
     seen.add(pd.id);
   });
   sharedVisible.forEach(sd => { if (!seen.has(sd.id)) out.push(stripDashboardDraft(sd)); });
+  let versions = readVersions(info);
+  if (renames) {
+    versions = Object.fromEntries(Object.entries(versions).map(([id, list]) => {
+      const isi = applyDefRenames({ datasets: personal.datasets, dashboards: list.map(v => v.isi) }, renames).dashboards;
+      return [id, list.map((v, i) => ({ ...v, isi: isi[i] }))];
+    }));
+    try { localStorage.setItem(versionStoreKey(info), JSON.stringify(versions)); } catch (e) {}
+  }
+  out.forEach(d => {
+    const owner = String(d.ownerEmail || '').trim().toLowerCase();
+    if (versions[d.id] && (!owner || owner === mine)) d.versions = versions[d.id];
+  });
   base.dashboards = out.filter(d => dashboardVisibleTo(d, info));
   const visibleRefs = collectSharedDefinitionRefs(sharedVisible, sharedDefMaps);
   // BR-GL-01: hak objek (salinan/terbit akun lain) tidak boleh melampaui hak data.
@@ -1282,6 +1302,7 @@ function saveStudio(state) {
   const sharedIdsBefore = new Set(sharedMap.keys());
   const personalDashes = [];
   const ownPublishedIds = new Set();
+  const versions = readVersions(info);
   const stateDashes = Array.isArray(srcState.dashboards) ? srcState.dashboards : [];
   stateDashes.forEach(d => {
     if (!d || !d.id) return;
@@ -1299,6 +1320,8 @@ function saveStudio(state) {
       rec.ownerEmail = mine;
       sharedMap.set(copy.id, rec);
     }
+    if (copy.versions) versions[copy.id] = copy.versions;
+    delete copy.versions;
     personalDashes.push(copy);
   });
   for (const [id, rec] of Array.from(sharedMap.entries())) {
@@ -1404,7 +1427,12 @@ function saveStudio(state) {
   let ok = true;
   let prevPersonal = null;
   let didWritePersonal = false;
+  const vk = versionStoreKey(info);
+  let prevVersions = null;
   try {
+    prevVersions = localStorage.getItem(vk);
+    const jv = JSON.stringify(versions);
+    if (jv !== (prevVersions || '{}')) localStorage.setItem(vk, jv);
     prevPersonal = localStorage.getItem(k);
     const jp = JSON.stringify(cleanPersonal);
     if (prevPersonal !== jp) { localStorage.setItem(k, jp); didWritePersonal = true; }
@@ -1418,6 +1446,12 @@ function saveStudio(state) {
         if (writeSharedStoreData(nextStore) === false) ok = false;
       }
     } catch (e) { ok = false; }
+  }
+  if (!ok) {
+    try {
+      if (prevVersions == null) localStorage.removeItem(vk);
+      else localStorage.setItem(vk, prevVersions);
+    } catch (e) {}
   }
   if (!ok && didWritePersonal) {
     try {
@@ -1433,6 +1467,7 @@ function dashContent(dash) {
   if (!dash || typeof dash !== 'object') return {};
   const out = Object.assign({}, dash);
   delete out.draft;
+  delete out.versions;
   return out;
 }
 function clonePlain(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
@@ -1455,7 +1490,24 @@ function saveDraft(dash, isi) {
   if (dash && dash.id) merged.id = dash.id;
   return merged;
 }
-function publishDraft(dash, isi) {
+// Bukan isi dashboard: tidak ikut diurungkan dan tidak ikut dipulihkan, supaya versi lama tidak mengubah siapa yang boleh melihat.
+const DASH_SETTINGS = ['id', 'kind', 'owner', 'ownerEmail', 'status', 'version', 'versions', 'updated', 'draft', 'share', 'schedule', 'pinned', 'archived'];
+const MAX_VERSIONS = 20;
+/** Isi dashboard saja. Kuncinya diurutkan supaya dua isi yang sama selalu menghasilkan teks yang sama. */
+function dashSnapshot(dash) {
+  return clonePlain(Object.fromEntries(Object.keys(dash).filter(k => !DASH_SETTINGS.includes(k)).sort().map(k => [k, dash[k]])));
+}
+function applySnapshot(dash, isi) {
+  return { ...Object.fromEntries(DASH_SETTINGS.filter(k => k in dash).map(k => [k, dash[k]])), ...clonePlain(isi) };
+}
+/** Versi terbit, lama ke baru: [{ no, at, by, note, isi }]. Dashboard yang terbit sebelum ada riwayat dihitung sebagai versi 1. */
+function versionsOf(dash) {
+  if (dash?.versions?.length) return dash.versions;
+  return dashboardIsPublished(dash) ? [{ no: 1, at: dash.updated, by: dash.owner, note: '', isi: dashSnapshot(dash) }] : [];
+}
+Object.assign(exports, { dashSnapshot, applySnapshot, versionsOf, MAX_VERSIONS, dashboardIsPublished });
+/** info: { at, by, note } untuk riwayat versi. */
+function publishDraft(dash, isi, info) {
   const content = isi && typeof isi === 'object' ? clonePlain(isi) : {};
   const next = Object.assign({}, dashContent(dash), content);
   delete next.draft;
@@ -1463,6 +1515,8 @@ function publishDraft(dash, isi) {
   if (!next.ownerEmail && dash && dash.ownerEmail) next.ownerEmail = dash.ownerEmail;
   next.status = 'Terbit';
   if (content.pinned === undefined && dash && dash.pinned !== undefined) next.pinned = dash.pinned;
+  const lama = versionsOf(dash);
+  next.versions = [...lama, { no: (lama.at(-1)?.no || 0) + 1, ...info, isi: dashSnapshot(next) }].slice(-MAX_VERSIONS);
   return next;
 }
 exports.editable = editable;

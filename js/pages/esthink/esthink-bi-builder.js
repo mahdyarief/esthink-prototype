@@ -76,7 +76,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var pending = selAttr;
     setTimeout(function () { if (pendingTriggerFocus === pending) pendingTriggerFocus = null; }, 0);
   }
-  var draftVersion = draft.version || 1;
   var cloneInfo = null;
   var SHARE_ROLES = ['Organization Admin', 'Outlet Manager', 'Viewer', 'Data Analyst'];
   var shareRolesLocal = (draft.share && draft.share.roles && draft.share.roles.length) ? draft.share.roles.slice() : ['Organization Admin'];
@@ -233,9 +232,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
         <div>
           <div style="font-weight:700;font-size:12px;margin-bottom:6px">Salinan dashboard</div>
-          <div style="font-size:12px;color:var(--text-300);line-height:1.6;margin-bottom:8px">${cloneInfo ? h`<span>Anda sedang mengedit salinan dari “${cloneInfo.from}”. Perubahan pada salinan ini tidak mengubah dashboard asal. Setiap simpan menaikkan nomor versi salinan.</span>` : h`<span>Buat salinan yang dapat diedit. Mengedit salinan tidak mengubah dashboard asal, dan pembaruan paket domain tidak menimpa salinan khusus ini.</span>`}</div>
+          <div style="font-size:12px;color:var(--text-300);line-height:1.6;margin-bottom:8px">${cloneInfo ? h`<span>Anda sedang mengedit salinan dari “${cloneInfo.from}”. Perubahan pada salinan ini tidak mengubah dashboard asal.</span>` : h`<span>Buat salinan yang dapat diedit. Mengedit salinan tidak mengubah dashboard asal, dan pembaruan paket domain tidak menimpa salinan khusus ini.</span>`}</div>
           <button type="button" class="btn-sm-outline" data-bi-clone-dash>${App.icon('Copy', 13)} Duplikat sebagai salinan yang dapat diedit</button>
-          <div style="font-size:12px;margin-top:6px">Versi draf saat ini: <b>${draftVersion}</b></div>
+          <div style="font-size:12px;margin-top:6px">Versi terbit terakhir: <b>${(versions().slice(-1)[0] || { no: 'belum ada' }).no}</b></div>
         </div>
         <div>
           <div style="font-weight:700;font-size:12px;margin-bottom:6px">Bagikan per peran (pratinjau penerima)</div>
@@ -336,10 +335,124 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   function selVOf() { return (draft.visuals || []).find(function (v) { return v.id === sel; }) || null; }
   function typeDef(t) { return (B.BI_VISUALS || []).find(function (x) { return x.id === t; }); }
   function isDim(id) { return (B.BI_DIMS || []).some(function (d) { return d.id === id; }); }
-  function setDraftX(fn) { draft = fn(draft); markDirty(); }
+  function setDraftX(fn, key) { draft = fn(draft); markDirty(key); }
+
+  // ── urungkan dan ulangi ───────────────────────────────────────────────────
+  var MAX_UNDO = 50;
+  var past = [], future = [], nowText = snapText(), sameTask = false, lastKey = null, lastAt = 0;
+  function snapText() { return JSON.stringify(B.dashSnapshot(Object.assign({}, draft, { range: range }))); }
+  function resetUndo() { past = []; future = []; nowText = snapText(); updateUndoButtons(); }
+  /** Satu aksi menjadi satu langkah: perubahan dalam satu kejadian, dan ketikan atau tarikan beruntun dengan key yang sama, digabung. */
+  function recordStep(key) {
+    var next = snapText();
+    if (next === nowText) return;
+    var merge = past.length && (sameTask || (key && key === lastKey && Date.now() - lastAt < 1500));
+    if (!merge) past = past.concat([nowText]).slice(-MAX_UNDO);
+    else if (past[past.length - 1] === next) past = past.slice(0, -1); // diketik lalu dihapus lagi: tidak ada yang berubah
+    future = []; nowText = next; lastKey = key || null; lastAt = Date.now();
+    sameTask = true;
+    setTimeout(function () { sameTask = false; }, 0);
+    updateUndoButtons();
+  }
+  function adopt(isi) {
+    var before = draft.dataset;
+    draft = B.applySnapshot(draft, isi);
+    range = App.clone(draft.range);
+    if (draft.dataset !== before) { site = 'all'; slicerVals = {}; cross = null; }
+    // Nilai slicer yang slicernya ikut hilang tidak boleh diam-diam tetap menyaring.
+    Object.keys(slicerVals).forEach(function (d) { if ((draft.slicers || []).indexOf(d) < 0) delete slicerVals[d]; });
+    if (!selVOf()) sel = null;
+  }
+  function stepBack(isUndo) {
+    SH.settleDates(el);
+    var from = isUndo ? past : future, to = isUndo ? future : past;
+    if (!from.length) return;
+    var at = document.activeElement, keep = ['data-bi-undo', 'data-bi-redo', 'data-bi-name', 'data-bi-from', 'data-bi-to', 'data-bi-panel'].find(function (a) { return at && at.hasAttribute(a); });
+    to.push(nowText); nowText = from.pop(); lastKey = null;
+    adopt(JSON.parse(nowText));
+    touchDraft();
+    if (keep) pendingTriggerFocus = '[' + keep + (keep === 'data-bi-panel' ? '="' + at.getAttribute(keep) + '"' : '') + ']';
+    render();
+  }
+  function undo() { stepBack(true); }
+  function redo() { stepBack(false); }
+  // aria-disabled, bukan disabled, supaya fokus keyboard tidak hilang saat langkahnya habis.
+  function undoButton(attr, icon, label, keys, list) {
+    return h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" ${attr} aria-disabled="${list.length ? 'false' : 'true'}" style="opacity:${list.length ? 1 : 0.5}" title="${label} (${keys})" aria-label="${label}">${App.icon(icon, 13)}</button>`;
+  }
+  function updateUndoButtons() {
+    [['[data-bi-undo]', past], ['[data-bi-redo]', future]].forEach(function (x) {
+      var b = el.querySelector(x[0]);
+      if (b) { b.setAttribute('aria-disabled', x[1].length ? 'false' : 'true'); b.style.opacity = x[1].length ? 1 : 0.5; }
+    });
+  }
+  function onUndoKey(e) {
+    var k = String(e.key).toLowerCase();
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== 'z' && k !== 'y') || document.querySelector('dialog[open]')) return;
+    // Kolom lain (misalnya pencarian field) memakai urungkan bawaan browser.
+    if (e.target.matches && e.target.matches('input:not([data-bi-name],[data-bi-panel],[type=date],[type=checkbox]),textarea:not([data-bi-panel])')) return;
+    e.preventDefault();
+    if (k === 'y' || e.shiftKey) redo(); else undo();
+  }
+
+  // ── riwayat versi ─────────────────────────────────────────────────────────
+  var versionDrawer = null, versionPreview = null;
+  function versions() {
+    return B.versionsOf(studio.get().dashboards.find(function (d) { return d.id === draft.id; }));
+  }
+  function openVersions() {
+    var list = versions().slice().reverse(), st = studio.get();
+    var saved = st.dashboards.find(function (d) { return d.id === draft.id; });
+    var live = B.dashboardIsPublished(saved);
+    versionDrawer = ui.drawer.open({
+      title: 'Riwayat versi', sub: draft.name + ' · ' + B.MAX_VERSIONS + ' versi terbit terakhir disimpan', width: 460,
+      onClose: function () { versionDrawer = null; restoreTriggerFocus('[data-bi-versions]'); },
+      body: !list.length ? ui.emptyState({ icon: 'History', title: 'Belum ada versi terbit', hint: 'Versi dibuat setiap kali dashboard dipublikasikan.' })
+        : h`<div role="alert" data-bi-version-msg style="font-size:12.5px;color:var(--down);margin-bottom:10px"></div><div style="display:flex;flex-direction:column;gap:10px">${list.map(function (v, i) {
+          return h`<div class="card px-[13px] py-[13px]" data-bi-version="${v.no}"><div style="display:flex;gap:8px;align-items:center;font-size:13px"><b>Versi ${v.no}</b>${!i && live ? SH.pill('Sedang terbit', 'ok') : ''}</div>
+            <div style="font-size:11.5px;color:var(--text-300);margin-top:2px">${v.at} · ${v.by} · ${v.isi.visuals.length} widget</div>
+            ${v.note ? h`<div style="font-size:12.5px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere">${v.note}</div>` : ''}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-version-view="${v.no}" aria-label="Pratinjau versi ${v.no}">${App.icon('Eye', 12)} Pratinjau</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-version-restore="${v.no}" aria-label="Pulihkan versi ${v.no} sebagai draf">${App.icon('History', 12)} Pulihkan sebagai draf</button></div></div>`;
+        })}</div>`
+    });
+    versionDrawer.el.addEventListener('click', function (e) {
+      var view = e.target.closest('[data-bi-version-view]'), restore = e.target.closest('[data-bi-version-restore]');
+      var find = function (no) { return list.find(function (v) { return String(v.no) === no; }); };
+      if (view) previewVersion(find(view.getAttribute('data-bi-version-view')));
+      else if (restore) restoreVersion(find(restore.getAttribute('data-bi-version-restore')));
+    });
+  }
+  function previewVersion(v) {
+    var st = studio.get(), isi = v.isi, specs = [], mounts = [], drops = [], closed = false;
+    var span = isi.range || B.DEFAULT_RANGE;
+    var vctx = { measureDefs: st.measures, calcDefs: st.calcs, filters: {}, from: span.from, to: span.to, compare: B.dashCompare(isi) };
+    var body = modelAccessOf(st, isi.dataset) !== 'ok'
+      ? ui.inlineNotice({ tone: 'warn', body: 'Model data versi ini sudah tidak tersedia untuk akun Anda, jadi isinya tidak dapat ditampilkan.' })
+      : h`<div class="bi-canvas-grid" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px">${isi.visuals.map(function (x) {
+        var card = SH.visualCardHtml(B, x, vctx, { readOnly: true, iconFor: SH.iconFor, actions: '' });
+        if (card.chartSpec) specs.push({ vid: x.id, spec: card.chartSpec });
+        return card.html;
+      })}</div>`;
+    versionPreview = ui.modal.open({
+      title: 'Pratinjau versi ' + v.no, sub: isi.name + ' · ' + v.at + ' · data terkini, ' + SH.rangeText(span), width: 1080, body: body,
+      onClose: function () { closed = true; versionPreview = null; SH.releaseCards(mounts, drops); }
+    });
+    SH.mountCards(versionPreview.el, B, specs, mounts, function () { return closed; }, function (d) { drops.push(d); });
+  }
+  function restoreVersion(v) {
+    // Toast tertutup oleh panel yang sedang terbuka, jadi alasannya ditulis di dalam panel.
+    var say = function (text) { versionDrawer.el.querySelector('[data-bi-version-msg]').textContent = text; };
+    if (modelAccessOf(studio.get(), v.isi.dataset) !== 'ok') { say('Versi ' + v.no + ' tidak bisa dipulihkan karena model datanya sudah tidak tersedia untuk akun Anda.'); return; }
+    if (JSON.stringify(v.isi) === nowText) { say('Isi draf sudah sama dengan versi ' + v.no + '.'); return; }
+    adopt(v.isi);
+    markDirty();
+    versionDrawer.close();
+    render();
+    ui.toast('success', 'Versi ' + v.no + ' dipulihkan sebagai draf. Versi terbit tidak berubah sampai Anda mempublikasikan. Urungkan untuk membatalkan.');
+  }
   function contentForSave(found, opts) {
     opts = opts || {};
-    var isi = Object.assign({}, draft, { range: App.clone(range), updated: '25 Nov 2026', version: draftVersion });
+    var isi = Object.assign({}, draft, { range: App.clone(range), updated: '25 Nov 2026' });
     delete isi.draft;
     delete isi.status;
     if (found) {
@@ -360,7 +473,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var st = studio.get();
     var found = (st.dashboards || []).find(function (d) { return d.id === draft.id; });
     var isi = contentForSave(found, { shareEdited: shareEdited });
-    var foundPublished = !!(found && (found.status === 'Terbit' || found.kind === 'template'));
+    var foundPublished = B.dashboardIsPublished(found);
     var nextDash = B.saveDraft(found || draft, isi);
     var ok = false;
     suppress = true;
@@ -406,7 +519,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   function updateDraftPill() {
     var st = studio.get();
     var curDash = (st.dashboards || []).find(function (d) { return d.id === draft.id; });
-    var isPublished = !!(curDash && (curDash.status === 'Terbit' || curDash.kind === 'template'));
+    var isPublished = B.dashboardIsPublished(curDash);
     var hasDraft = !!(curDash && curDash.draft);
     var pillEl = el.querySelector('[data-bi-draft-pill]');
     if (isPublished && hasDraft && !pillEl) {
@@ -430,7 +543,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (!disposed && dirty) autosave();
     }, 500);
   }
-  function markDirty() {
+  function markDirty(key) {
+    recordStep(key);
+    touchDraft();
+  }
+  function touchDraft() {
     dirty = true;
     setAutosaveStatus('');
     scheduleAutosave();
@@ -467,14 +584,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     } catch (e) {}
     return false;
   }
-  function patchVisual(id, p) {
+  function patchVisual(id, p, key) {
     setDraftX(function (d) {
       return Object.assign({}, d, { visuals: d.visuals.map(function (v) {
         if (v.id !== id) return v;
         var patch = typeof p === 'function' ? p(v) : p;
         return Object.assign({}, v, patch);
       }) });
-    });
+    }, key);
   }
   /** Rincian satu visual: nilai yang sudah dipilih, visual sesudah dirinci, dan tingkat berikutnya. */
   function drillOf(v) {
@@ -493,8 +610,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var st = studio.get();
     var next = st.datasets.find(function (d) { return d.id === id; });
     if (!next) return;
-    setDraftX(function (d) { return Object.assign({}, d, { dataset: next.id, domain: next.domain || d.domain, slicers: [next.siteDim, 'tanggal'], range: next.range }); });
     range = App.clone(next.range || B.DEFAULT_RANGE); site = 'all'; slicerVals = {}; cross = null;
+    setDraftX(function (d) { return Object.assign({}, d, { dataset: next.id, domain: next.domain || d.domain, slicers: [next.siteDim, 'tanggal'], range: next.range }); });
   }
   function addField(vid, field, roleHint) {
     var v = (draft.visuals || []).find(function (x) { return x.id === vid; });
@@ -551,7 +668,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return Object.assign({}, d, { visuals: at < 0 ? rest.concat([moving]) : rest.slice(0, at).concat([moving]).concat(rest.slice(at)) });
     });
   }
-  function save(publish, pin, pinTouched) {
+  function save(publish, pin, pinTouched, note) {
     if (!canCreateDashboard()) {
       ui.toast('error', 'Peran akun aktif tidak dapat membuat atau menerbitkan dashboard.');
       return false;
@@ -559,9 +676,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
     var st = studio.get();
     var found = (st.dashboards || []).find(function (d) { return d.id === draft.id; });
-    var foundPublished = !!(found && (found.status === 'Terbit' || found.kind === 'template'));
+    var foundPublished = B.dashboardIsPublished(found);
     var isi = contentForSave(found, { publish: !!publish, pin: pin, pinTouched: !!pinTouched, shareEdited: shareEdited });
-    var nextDash = publish ? B.publishDraft(found || draft, isi) : B.saveDraft(found || draft, isi);
+    var nextDash = publish ? B.publishDraft(found || draft, isi, { at: SH.nowText(), by: SH.currentAuthName(), note: note }) : B.saveDraft(found || draft, isi);
     var ok = false;
     suppress = true;
     try {
@@ -608,7 +725,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       updateDraftPill();
       syncUrl();
       App.success('studio-dashboard-draft-saved');
-      var wasPublished = !!(found && (found.status === 'Terbit' || found.kind === 'template'));
+      var wasPublished = B.dashboardIsPublished(found);
       ui.toast('success', wasPublished ? 'Draf tersimpan · versi terbit tetap tampil' : 'Draf tersimpan');
       render();
       return true;
@@ -825,11 +942,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
 
     var curDash = (st.dashboards || []).find(function (d) { return d.id === draft.id; });
-    var isPublished = !!(curDash && (curDash.status === 'Terbit' || curDash.kind === 'template'));
+    var isPublished = B.dashboardIsPublished(curDash);
     var hasDraft = !!(curDash && curDash.draft);
     var scope = SH.scopeOf();
     var scopeBadge = !scope.all ? h`<span class="badge badge-warn" data-bi-scope-limited title="Data dibatasi ke outlet akun aktif">${App.icon('Filter', 11)} Data terbatas: ${(scope.names && scope.names.length ? scope.names : (scope.outlets || [])).join(', ') || 'outlet akun'}</span>` : '';
-    var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum dipublikasikan</span>` : ''}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${App.icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${App.icon('Eye', 13)} Publikasikan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
+    var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum dipublikasikan</span>` : ''}${undoButton(h`data-bi-undo`, 'Undo2', 'Urungkan', 'Ctrl+Z', past)}${undoButton(h`data-bi-redo`, 'Redo2', 'Ulangi', 'Ctrl+Shift+Z', future)}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-versions>${App.icon('History', 13)} Riwayat versi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${App.icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${App.icon('Eye', 13)} Publikasikan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
     el.innerHTML = String(ui.esthinkPage({
       title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
       subtitle: 'Seret field ke kanvas atau ke kotak Sumbu, Legenda, dan Nilai. Geser judul visual untuk memindahkannya, tarik sudut kanan bawah untuk mengubah ukurannya.',
@@ -915,9 +1032,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         ${ui.field({ label: 'Severity', span: 2, id: 'bi-alert-sev', control: h`<select id="bi-alert-sev" aria-label="Tingkat keparahan alert" data-bi-alert-sev class="select">${['Critical', 'Warning', 'Info'].map(function (s2) { return h`<option value="${s2}"${a.sev === s2 ? h` selected` : ''}>${s2}</option>`; })}</select>` })}
       </div>${uncBlocked ? h`<div data-bi-alert-uncertified style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Alert tidak dapat disimpan karena metrik belum Certified: ' + uncNames.join(', ') + '. Sertifikasi metrik di Metric Builder terlebih dahulu.' })}</div>` : ''}${alertErr ? h`<div role="alert" data-bi-alert-error style="margin-top:8px;font-size:12px;color:var(--down)">${alertErr}</div>` : ''}${ui.inlineNotice({ tone: 'info', body: 'Alert disimpan ke draf dashboard ini. Aturan baru aktif di Alert Rules setelah dashboard dipublikasikan; evaluasi berkala tetap simulasi.' })}`;
     }
-    function revertAlert(prevAlert, wasDirty) {
+    function revertAlert(prevAlert, wasDirty, steps) {
       draft = Object.assign({}, draft, { visuals: (draft.visuals || []).map(function (x) { return x.id === vid ? Object.assign({}, x, { alert: prevAlert }) : x; }) });
       dirty = wasDirty;
+      past = steps[0]; future = steps[1]; nowText = snapText(); updateUndoButtons();
       if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
       updateDirtyPill();
     }
@@ -942,11 +1060,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         return false;
       }
       var prevAlert = v.alert ? App.clone(v.alert) : null;
-      var wasDirty = dirty;
+      var wasDirty = dirty, steps = [past, future];
       patchVisual(vid, { alert: Object.assign({}, a, { value: val, sev: a.sev || 'Warning' }) });
       var saved = autosave();
       if (!saved) {
-        revertAlert(prevAlert, wasDirty);
+        revertAlert(prevAlert, wasDirty, steps);
         alertErr = 'Alert belum tersimpan — periksa ruang penyimpanan lalu coba lagi.';
         ui.toast('error', alertErr);
         try { handle.setBody(body()); handle.setFooter(footerHtml()); } catch (e) {}
@@ -999,15 +1117,17 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       body: h`<div style="font-size:12.5px;color:var(--text-200);line-height:1.6;margin-bottom:12px">Dashboard yang dipublikasikan selalu tersimpan di <b>Analytics Studio › Dashboard</b>. Pilih apakah dashboard ini juga tampil sebagai menu di Intelligence.</div>
         <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border-base);border-radius:8px;cursor:pointer"><input type="checkbox" data-bi-pub-pin${pub.pin ? h` checked` : ''} class="input" style="width:auto;flex:none;margin-top:3px"><span style="font-size:12.5px"><b>Tampilkan di menu Intelligence › ${B.dashDomain(draft)}</b><div style="font-size:11.5px;color:var(--text-300);margin-top:2px">Domain mengikuti model data yang dipakai (${ds.name}). Bisa dilepas kapan saja dari halaman dashboard di Studio.</div></span></label>
         ${draftWarn ? h`<div style="margin-top:12px" data-bi-pub-draft-warn>${draftWarn}</div>` : ''}
+        <div style="margin-top:12px">${ui.field({ label: 'Catatan perubahan', hint: 'opsional, maks. 200 karakter', id: 'bi-pub-note', control: h`<textarea id="bi-pub-note" rows="2" maxlength="200" class="textarea" style="resize:vertical" data-bi-pub-note>${pub.note || ''}</textarea>` })}</div>
         <div style="margin-top:12px">${ui.inlineNotice({ tone: 'info', body: 'Yang melihatnya tetap mengikuti pengaturan Bagikan (per role) dan akses site tiap user.' })}</div>`,
       footer: h`<button type="button" class="btn-sm-outline" data-bi-pub-cancel>Batal</button><button type="button" class="btn-sm" data-bi-pub-ok>${App.icon('Eye', 13)} Publikasikan</button>` });
+    handle.el.addEventListener('input', function (e) { if (e.target.matches('[data-bi-pub-note]')) pub.note = e.target.value; });
     handle.el.addEventListener('change', function (e) {
       var t = e.target.closest && e.target.closest('[data-bi-pub-pin]');
       if (t) { pub.pin = t.checked; pub.pinTouched = true; }
     });
     handle.el.addEventListener('click', function (e) {
       if (e.target.closest('[data-bi-pub-cancel]')) { pub = null; handle.close(); }
-      else if (e.target.closest('[data-bi-pub-ok]')) { var pin = pub.pin; var pinTouched = !!pub.pinTouched; pub = null; handle.close(); draftVersion += 1; save(true, pin, pinTouched); }
+      else if (e.target.closest('[data-bi-pub-ok]')) { var pin = pub.pin; var pinTouched = !!pub.pinTouched, note = (pub.note || '').trim(); pub = null; handle.close(); save(true, pin, pinTouched, note); }
     });
   }
 
@@ -1037,15 +1157,16 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       cp.kind = 'custom';
       cp.name = srcName + ' (salinan)';
       delete cp.pinned;
+      delete cp.status; // salinan dari dashboard terbit harus mulai sebagai draf
       cloneInfo = { from: srcName };
-      draftVersion = 1;
       draft = cp;
       shareEdited = false;
-      markDirty();
+      touchDraft();
+      resetUndo();
       sel = draft.visuals && draft.visuals[0] ? draft.visuals[0].id : null;
       shareRolesLocal = (cp.share && cp.share.roles && cp.share.roles.length) ? cp.share.roles.slice() : ['Organization Admin'];
       if (shareRolesLocal.indexOf(recipientRole) < 0) recipientRole = shareRolesLocal[0];
-      shareMsg = 'Salinan dibuat dan kini menjadi draf yang sedang diedit. Dashboard asal tetap utuh; simpan salinan ini untuk menaikkan versinya.';
+      shareMsg = 'Salinan dibuat dan kini menjadi draf yang sedang diedit. Dashboard asal tetap utuh; perubahan pada salinan tersimpan sendiri.';
       render();
       App.success('studio-dashboard-cloned');
       var cb = el.querySelector('[data-bi-clone-dash]');
@@ -1064,9 +1185,12 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (sb) sb.focus();
       return;
     }
+    if (t.closest && t.closest('[data-bi-undo]')) { undo(); return; }
+    if (t.closest && t.closest('[data-bi-redo]')) { redo(); return; }
+    if (t.closest && t.closest('[data-bi-versions]')) { openVersions(); return; }
     if (t.closest && t.closest('[data-bi-save-draft]')) {
       if (!canCreateDashboard()) { ui.toast('error', 'Peran akun aktif tidak dapat menyimpan draf dashboard.'); return; }
-      draftVersion += 1; save(false); return;
+      save(false); return;
     }
     if (t.closest && t.closest('[data-bi-publish]')) {
       if (!canCreateDashboard()) { ui.toast('error', 'Peran akun aktif tidak dapat menerbitkan dashboard.'); return; }
@@ -1160,7 +1284,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (err) {} }
       return;
     }
-    if (t.matches && t.matches('[data-bi-name]')) { draft = Object.assign({}, draft, { name: t.value }); markDirty(); return; }
+    if (t.matches && t.matches('[data-bi-name]')) { draft = Object.assign({}, draft, { name: t.value }); markDirty('name'); return; }
     if (t.matches && t.matches('[data-bi-panel]')) {
       var key = t.getAttribute('data-bi-panel');
       var sv = selVOf();
@@ -1169,7 +1293,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (key === 'w' || key === 'h' || key === 'topN') val = +val;
       if (key === 'gaugeMax') val = t.value === '' ? null : +t.value;
       var patch = {}; patch[key] = val;
-      patchVisual(sv.id, patch);
+      patchVisual(sv.id, patch, t.tagName === 'SELECT' ? null : sv.id + ':' + key);
       renderPanelOnly();
       return;
     }
@@ -1305,7 +1429,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       var w = Math.max(2, Math.min(12, Math.round(sw + (m.clientX - sx) / colW)));
       var px = sh + (m.clientY - sy);
       var nh = [1, 2, 3, 4].reduce(function (bk, k) { return Math.abs(SH.H[k] - px) < Math.abs(SH.H[bk] - px) ? k : bk; }, 1);
-      patchVisual(vid, { w: w, h: nh });
+      patchVisual(vid, { w: w, h: nh }, vid + ':size:' + sx + ',' + sy);
       // Lightweight live update: patch grid span directly to avoid full re-render storm.
       cardEl.style.gridColumn = 'span ' + w;
     }
@@ -1329,6 +1453,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   el.addEventListener('dragover', onDragOver);
   el.addEventListener('drop', onDrop);
   el.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('keydown', onUndoKey);
   window.addEventListener('beforeunload', flushAutosave);
   window.addEventListener('pagehide', flushAutosave);
   render();
@@ -1341,6 +1466,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     studio.dispose();
     cloneInfo = null;
     shareMsg = '';
+    if (versionPreview) versionPreview.close();
+    if (versionDrawer) versionDrawer.close();
+    window.removeEventListener('keydown', onUndoKey);
     window.removeEventListener('beforeunload', flushAutosave);
     window.removeEventListener('pagehide', flushAutosave);
     el.removeEventListener('click', onClick);

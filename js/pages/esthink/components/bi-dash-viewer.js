@@ -195,7 +195,7 @@ import './bi-drill-menu.js';
     function dup(d) {
       if (!d || !canDo('dashboard.create')) return null;
       var c = App.clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = SH.currentAuthName(); c.ownerEmail = SH.currentEmail(); c.updated = '25 Nov 2026';
-      c.status = 'Draf'; c.pinned = false; delete c.archived; delete c.draft;
+      c.status = 'Draf'; c.pinned = false; delete c.archived; delete c.draft; delete c.versions;
       var saved = update(function (s) { return Object.assign({}, s, { dashboards: s.dashboards.concat([c]) }); });
       if (!saved) return null;
       ui.toast('success', 'Salinan dibuat · bisa diubah bebas tanpa mengganggu dashboard asal');

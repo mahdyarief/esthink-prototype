@@ -122,7 +122,7 @@
       MOCK + 'Mode layar ruang kontrol dan pengiriman terjadwal adalah bagian requirement yang sama.'],
     'esthink-bi-builder': ['§11.1 · FR-S01, FR-S02, FR-S11, FR-S14',
       'Seorang analis menaruh kartu KPI CSAT dan grafik garis antrean dalam satu kanvas, lalu menambahkan filter lokasi untuk semua widget.',
-      'Tambahkan widget, pilih metrik dan dimensi, lalu ubah ukuran atau posisinya. Pilih pembanding periode supaya kartu KPI menampilkan perubahannya. Kanvas langsung menampilkan perubahan.',
+      'Tambahkan widget, pilih metrik dan dimensi, lalu ubah ukuran atau posisinya. Pilih pembanding periode supaya kartu KPI menampilkan perubahannya. Kanvas langsung menampilkan perubahan, dan setiap langkah bisa diurungkan. Setelah terbit, buka Riwayat versi untuk melihat versi lama atau memulihkannya sebagai draf.',
       MOCK + 'Requirement meminta metrik dan dimensi diambil dari semantic layer.',
       ['FR-S11: hak akses per peran dan pembatasan per site atau unit juga berlaku pada dasbor, metrik, dataset, dan pipeline buatan pengguna. Field sensitif mengikuti FR-M02 dan FR-Q12, dan setiap pembuatan, perubahan, berbagi, dan ekspor tercatat di audit log.',
         'FR-S14: pembuat dasbor, pembuat metrik, dan persiapan data harus berjalan penuh di Edge Box tanpa internet, dengan 0 byte data keluar saat diuji.']],

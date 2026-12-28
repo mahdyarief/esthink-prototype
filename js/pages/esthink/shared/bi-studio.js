@@ -223,17 +223,22 @@ import './intelligence-filters.js';
     dateWaits.set(input.hasAttribute('data-bi-from') ? 'from' : 'to', function () { if (el.isConnected) apply(value); });
     var wait = function () {
       clearTimeout(dateTimer);
-      dateTimer = setTimeout(function () {
-        var list = Array.from(dateWaits.values());
-        dateWaits.clear();
-        var focused = ['[data-bi-from]', '[data-bi-to]'].find(function (x) { return document.activeElement.matches(x); });
-        list.forEach(function (run) { run(); });
-        var again = focused && el.querySelector(focused);
-        if (again) again.focus({ preventScroll: true });
-      }, value < '1000' ? 2500 : 700); // tahun yang belum lengkap atau kosong berarti masih diketik
+      // Tahun yang belum lengkap atau kosong berarti masih diketik.
+      dateTimer = setTimeout(function () { settleDates(el); }, value < '1000' ? 2500 : 700);
     };
     input.onkeydown = wait; // angka yang tidak mengubah nilai tidak memicu change
     wait();
+  }
+  /** Terapkan tanggal yang masih menunggu, tanpa menghilangkan fokus. */
+  function settleDates(el) {
+    clearTimeout(dateTimer);
+    var list = Array.from(dateWaits.values());
+    dateWaits.clear();
+    if (!list.length) return;
+    var focused = ['[data-bi-from]', '[data-bi-to]'].find(function (x) { return document.activeElement.matches(x); });
+    list.forEach(function (run) { run(); });
+    var again = focused && el.querySelector(focused);
+    if (again) again.focus({ preventScroll: true });
   }
   /** Metrik hitung ini dibuat atau dimiliki akun aktif. */
   function isCreator(c) {
@@ -1097,6 +1102,7 @@ import './intelligence-filters.js';
     currentEmail: currentEmail,
     currentAuthName: currentAuthName,
     whenDateSettles: whenDateSettles,
+    settleDates: settleDates,
     isCreator: isCreator,
     blockingUsers: blockingUsers,
     usageMessage: usageMessage,
