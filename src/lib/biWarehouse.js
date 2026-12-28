@@ -13,6 +13,11 @@ const DEFAULT_PORT = { postgres: '5432', mysql: '3306', mssql: '1433' };
 exports.LAYERS = LAYERS;
 exports.LAYER_LABEL = LAYER_LABEL;
 exports.DEFAULT_PORT = DEFAULT_PORT;
+const SSL_MODES = exports.SSL_MODES = [['allow', 'Allow'], ['prefer', 'Prefer'], ['require', 'Require'], ['verify-ca', 'Verify CA'], ['verify-full', 'Verify Full']];
+const AUTH_PROVIDERS = exports.AUTH_PROVIDERS = [['azure-managed-identity', 'Azure Managed Identity'], ['aws-iam', 'AWS IAM'], ['oauth', 'OAuth']];
+const DRIVER_AUTH_PROVIDERS = exports.DRIVER_AUTH_PROVIDERS = { postgres: ['azure-managed-identity', 'aws-iam', 'oauth'], mysql: ['aws-iam'] };
+const MSSQL_AUTH_MODES = exports.MSSQL_AUTH_MODES = [['sql', 'Login SQL Server'], ['ad-service-principal', 'Azure AD · Service principal'], ['ad-service-principal-certificate', 'Azure AD · Service principal (sertifikat)'], ['ad-managed-identity', 'Azure AD · Managed identity']];
+const ADVANCED_PLACEHOLDER = exports.ADVANCED_PLACEHOLDER = { postgres: 'prepareThreshold=0', mysql: 'tinyInt1isBit=false', mssql: 'trustServerCertificate=false' };
 const LIMITS = { pipelines: 50, datasets: 100, runsPerDay: 500, rowsPerDataset: 5000000, queryTimeoutSec: 30, runTimeoutMin: 30 };
 const LIMIT_MAX = Object.assign({}, LIMITS, { runTimeoutMin: 120 });
 const SEED_TARGET = {

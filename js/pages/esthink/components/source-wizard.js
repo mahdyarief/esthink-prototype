@@ -29,7 +29,21 @@
     tunnel: ['fail', 'Tunnel SSH gagal — periksa host bastion, pengguna, dan rahasia SSH.'],
     timeout: ['fail', 'Tes koneksi timeout setelah 30 detik.']
   };
-  var CONN_KEYS = ['host', 'port', 'db', 'user', 'pass', 'file', 'sshHost', 'sshPort', 'sshUser', 'sshSecret'];
+  // Rahasia tidak pernah masuk objek sumber dan dikosongkan saat wizard ditutup atau disimpan.
+  var SECRET_KEYS = ['pass', 'sshSecret', 'sshPassphrase', 'sshKnownHosts', 'sslRootCert', 'sslClientCert', 'sslKey', 'sslKeyPassword', 'sslCert', 'adClientSecret', 'adClientCert', 'adClientCertPassword', 'adClientKey', 'adClientKeyPassword'];
+
+  function clearSecrets(f) { SECRET_KEYS.forEach(function (k) { f[k] = ''; }); }
+  function authProviderOptions(connector) {
+    var allowed = W0.DRIVER_AUTH_PROVIDERS[connector] || [];
+    return W0.AUTH_PROVIDERS.filter(function (x) { return allowed.indexOf(x[0]) >= 0; });
+  }
+  function ensureAuthProvider(f, connector) {
+    var pv = authProviderOptions(connector);
+    if (pv.length && !pv.some(function (x) { return x[0] === f.authProvider; })) f.authProvider = pv[0][0];
+  }
+  function checkRow(key, label, text, checked) {
+    return ui.field({ label: label, span: 1, control: h`<div style="display:flex;align-items:center;gap:8px;min-height:36px"><input type="checkbox" data-source-field="wiz-${key}"${checked ? ' checked' : ''} style="width:16px;height:16px;flex:none"><span style="font-size:12px;color:var(--text-200)">${text}</span></div>` });
+  }
 
   function isTarget(wiz) { return isDbConnector(wiz.connector) && wiz.form.role === 'target'; }
   function stepNames(wiz) { return isTarget(wiz) ? TARGET_WSTEPS : WSTEPS; }
@@ -85,7 +99,7 @@
     return 'public';
   }
 
-  function validateConnection(f, target) {
+  function validateConnection(f, target, connector) {
     var host = String(f.host || '').trim();
     if (!host) return 'Host wajib diisi.';
     var hk = hostKind(host);
@@ -98,11 +112,28 @@
       if (bk === 'always') return 'Host bastion ' + bh + ' tidak diizinkan: alamat loopback/link-local dilarang.';
       if (bk === 'private') return 'Host bastion ' + bh + ' memakai rentang alamat privat, yang ditolak untuk bastion.';
       if (!String(f.sshUser || '').trim()) return 'Pengguna SSH wajib diisi.';
-      if (!String(f.sshPort == null ? '' : f.sshPort).trim()) return 'Port SSH wajib diisi.';
       if (!String(f.sshSecret || '').trim()) return (f.sshAuth === 'password' ? 'Kata sandi SSH' : 'Kunci privat') + ' wajib diisi.';
     }
     if (!String(f.db || '').trim()) return 'Nama database wajib diisi.';
+    if (connector === 'mssql') {
+      if (f.authMode === 'sql') {
+        if (!String(f.user || '').trim()) return 'Pengguna database wajib diisi.';
+        if (!String(f.pass || '')) return 'Kata sandi database wajib diisi.';
+      } else if (f.authMode === 'ad-service-principal') {
+        if (!String(f.adClientId || '').trim()) return 'Client ID wajib diisi.';
+        if (!String(f.adClientSecret || '')) return 'Client secret wajib diisi.';
+      } else if (f.authMode === 'ad-service-principal-certificate') {
+        if (!String(f.adClientId || '').trim()) return 'Client ID wajib diisi.';
+        if (!String(f.adClientCert || '').trim()) return 'Sertifikat klien wajib diisi.';
+      }
+      return '';
+    }
     if (!String(f.user || '').trim()) return 'Pengguna database wajib diisi.';
+    if (f.useAuthProvider) {
+      if (f.authProvider === 'azure-managed-identity' && !String(f.azureClientId || '').trim()) return 'Client ID wajib diisi.';
+      if (f.authProvider === 'oauth' && !String(f.oauthTokenUrl || '').trim()) return 'Auth token URL wajib diisi.';
+      return '';
+    }
     if (!String(f.pass || '')) return 'Kata sandi database wajib diisi.';
     return '';
   }
@@ -158,18 +189,101 @@
     }
 
     if (wiz.step === 2) {
+      var isMssql = wiz.connector === 'mssql';
       var sshBits = '';
       if (isDb) {
         sshBits = h`
-          ${ui.field({ label: 'Hubungkan lewat SSH tunnel', span: 1, control: h`<div style="display:flex;align-items:center;gap:8px;min-height:36px"><input type="checkbox" data-source-field="wiz-ssh"${f.ssh ? ' checked' : ''} style="width:16px;height:16px;flex:none"><span style="font-size:12px;color:var(--text-200)">Pakai bastion / SSH tunnel</span></div>` })}
+          ${checkRow('ssh', 'Hubungkan lewat SSH tunnel', 'Pakai bastion / SSH tunnel', f.ssh)}
           ${f.ssh ? h`
             ${ui.field({ label: 'Host bastion', required: true, span: 1, control: h`<input data-source-field="wiz-sshHost" value="${f.sshHost || ''}" placeholder="bastion.perusahaan.co.id" class="input" autocomplete="off">` })}
-            ${ui.field({ label: 'Port SSH', required: true, span: 1, control: h`<input data-source-field="wiz-sshPort" value="${f.sshPort || '22'}" placeholder="22" class="input" inputmode="numeric">` })}
+            ${ui.field({ label: 'Port SSH', span: 1, hint: 'Opsional. Bawaan 22 bila dikosongkan.', control: h`<input data-source-field="wiz-sshPort" value="${f.sshPort || ''}" placeholder="22" class="input" inputmode="numeric">` })}
             ${ui.field({ label: 'Pengguna SSH', required: true, span: 1, control: h`<input data-source-field="wiz-sshUser" value="${f.sshUser || ''}" placeholder="svc_tunnel" class="input" autocomplete="off">` })}
             ${ui.field({ label: 'Metode SSH', span: 1, control: h`<select data-source-field="wiz-sshAuth" class="select"><option value="key"${f.sshAuth === 'key' ? ' selected' : ''}>Kunci privat</option><option value="password"${f.sshAuth === 'password' ? ' selected' : ''}>Kata sandi</option></select>` })}
             ${ui.field({ label: f.sshAuth === 'password' ? 'Kata sandi SSH' : 'Kunci privat', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak masuk objek ' + (target ? 'tujuan' : 'sumber') + '.', control: h`<input type="password" data-source-field="wiz-sshSecret" value="${f.sshSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+            ${f.sshAuth === 'key' ? ui.field({ label: 'Passphrase kunci privat SSH', span: 1, hint: 'Opsional. Dikosongkan saat wizard ditutup atau disimpan.', control: h`<input type="password" data-source-field="wiz-sshPassphrase" value="${f.sshPassphrase || ''}" placeholder="••••••••" class="input" autocomplete="off">` }) : ''}
+            ${ui.field({ label: 'SSH known hosts', span: 1, hint: 'Opsional. Tempel isi berkas known_hosts.', control: h`<textarea rows="2" data-source-field="wiz-sshKnownHosts" class="textarea" style="resize:vertical" placeholder="host.example.com ssh-ed25519 AAAA…">${f.sshKnownHosts || ''}</textarea>` })}
           ` : ''}`;
       }
+      var roleBits = isDb && wiz.connector !== 'postgres' ? ui.field({ label: isMssql ? 'Pengguna impersonation default' : 'Peran (opsional, diperlukan untuk impersonation koneksi)', span: 1, hint: isMssql ? 'Pengguna untuk menjalankan kueri sistem bila pengguna koneksi tidak dapat di-impersonate.' : 'Menimpa peran bawaan pengguna database.', control: h`<input data-source-field="wiz-dbRole" value="${f.dbRole || ''}" placeholder="user" class="input" autocomplete="off">` }) : '';
+      var schemaFilterBits = isDb && !target && (wiz.connector === 'postgres' || isMssql) ? ui.field({ label: 'Skema (filter skema)', span: 1, hint: 'Opsional. Pisahkan dengan koma; kosongkan untuk semua skema.', control: h`<input data-source-field="wiz-schemaFilter" value="${f.schemaFilter || ''}" placeholder="${isMssql ? 'dbo' : 'public'}" class="input" autocomplete="off">` }) : '';
+
+      var authBits = '';
+      if (isDb) {
+        if (isMssql) {
+          var showSql = f.authMode === 'sql', showSp = f.authMode === 'ad-service-principal', showCert = f.authMode === 'ad-service-principal-certificate', showMi = f.authMode === 'ad-managed-identity';
+          authBits = h`
+            ${ui.field({ label: 'Nama instance database', span: 1, hint: 'Opsional. Kosongkan untuk instance bawaan.', control: h`<input data-source-field="wiz-instance" value="${f.instance || ''}" placeholder="N/A" class="input" autocomplete="off">` })}
+            ${ui.field({ label: 'Metode autentikasi', required: true, span: 1, control: h`<select data-source-field="wiz-authMode" class="select">${W0.MSSQL_AUTH_MODES.map(function (x) { return h`<option value="${x[0]}"${f.authMode === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+            ${showSql ? h`
+              ${ui.field({ label: target ? 'Pengguna (izin tulis)' : 'Pengguna (read-only)', required: true, span: 1, control: h`<input data-source-field="wiz-user" value="${f.user || ''}" placeholder="${target ? 'svc_writer' : 'svc_readonly'}" class="input" autocomplete="off">` })}
+              ${ui.field({ label: 'Kata sandi', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak pernah ditampilkan lagi.', control: h`<input type="password" data-source-field="wiz-pass" value="${f.pass || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+            ` : ''}
+            ${showSp || showCert ? ui.field({ label: 'Client ID', required: true, span: 1, hint: 'ID aplikasi (client) Entra service principal.', control: h`<input data-source-field="wiz-adClientId" value="${f.adClientId || ''}" placeholder="00000000-0000-0000-0000-000000000000" class="input" autocomplete="off">` }) : ''}
+            ${showSp ? ui.field({ label: 'Client secret', required: true, span: 1, control: h`<input type="password" data-source-field="wiz-adClientSecret" value="${f.adClientSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` }) : ''}
+            ${showCert ? h`
+              ${ui.field({ label: 'Sertifikat klien', required: true, span: 1, hint: 'Sertifikat service principal Microsoft Entra.', control: h`<textarea rows="2" data-source-field="wiz-adClientCert" class="textarea" style="resize:vertical">${f.adClientCert || ''}</textarea>` })}
+              ${ui.field({ label: 'Kata sandi sertifikat', span: 1, control: h`<input type="password" data-source-field="wiz-adClientCertPassword" value="${f.adClientCertPassword || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+              ${ui.field({ label: 'Kunci klien', span: 1, hint: 'Hanya diperlukan jika kunci privat berada di berkas terpisah dari sertifikat.', control: h`<textarea rows="2" data-source-field="wiz-adClientKey" class="textarea" style="resize:vertical">${f.adClientKey || ''}</textarea>` })}
+              ${ui.field({ label: 'Kata sandi kunci klien', span: 1, control: h`<input type="password" data-source-field="wiz-adClientKeyPassword" value="${f.adClientKeyPassword || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+            ` : ''}
+            ${showMi ? ui.field({ label: 'Managed identity client ID', span: 1, hint: 'Opsional. Isi untuk managed identity milik pengguna; kosongkan untuk identity bawaan host.', control: h`<input data-source-field="wiz-adManagedIdentityClientId" value="${f.adManagedIdentityClientId || ''}" placeholder="00000000-0000-0000-0000-000000000000" class="input" autocomplete="off">` }) : ''}
+          `;
+        } else {
+          var providers = authProviderOptions(wiz.connector);
+          authBits = h`
+            ${ui.field({ label: target ? 'Pengguna (izin tulis)' : 'Pengguna (read-only)', required: true, span: 1, control: h`<input data-source-field="wiz-user" value="${f.user || ''}" placeholder="${target ? 'svc_writer' : 'svc_readonly'}" class="input" autocomplete="off">` })}
+            ${checkRow('useAuthProvider', 'Penyedia autentikasi', 'Pakai penyedia autentikasi (tanpa kata sandi database)', f.useAuthProvider)}
+            ${f.useAuthProvider ? h`
+              ${ui.field({ label: 'Penyedia autentikasi', required: true, span: 1, control: h`<select data-source-field="wiz-authProvider" class="select">${providers.map(function (x) { return h`<option value="${x[0]}"${f.authProvider === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+              ${f.authProvider === 'azure-managed-identity' ? ui.field({ label: 'Client ID', required: true, span: 1, control: h`<input data-source-field="wiz-azureClientId" value="${f.azureClientId || ''}" placeholder="00000000-0000-0000-0000-000000000000" class="input" autocomplete="off">` }) : ''}
+              ${f.authProvider === 'oauth' ? h`
+                ${ui.field({ label: 'Auth token URL', required: true, span: 1, control: h`<input data-source-field="wiz-oauthTokenUrl" value="${f.oauthTokenUrl || ''}" placeholder="https://auth.perusahaan.co.id/token" class="input" autocomplete="off">` })}
+                ${ui.field({ label: 'Header permintaan token (JSON map)', span: 1, control: h`<input data-source-field="wiz-oauthTokenHeaders" value="${f.oauthTokenHeaders || ''}" placeholder='{"Authorization":"Bearer …"}' class="input" autocomplete="off">` })}
+              ` : ''}
+            ` : ui.field({ label: 'Kata sandi', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak pernah ditampilkan lagi.', control: h`<input type="password" data-source-field="wiz-pass" value="${f.pass || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+          `;
+        }
+      }
+
+      var sslBits = '';
+      if (isDb) {
+        sslBits = h`
+          ${checkRow('ssl', 'Gunakan koneksi aman (SSL)', 'Aktifkan SSL/TLS untuk koneksi database', f.ssl)}
+          ${f.ssl ? h`
+            ${wiz.connector === 'postgres' ? h`
+              ${ui.field({ label: 'Mode SSL', span: 1, control: h`<select data-source-field="wiz-sslMode" class="select">${W0.SSL_MODES.map(function (x) { return h`<option value="${x[0]}"${f.sslMode === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+              ${(f.sslMode === 'verify-ca' || f.sslMode === 'verify-full') ? ui.field({ label: 'Sertifikat root SSL (PEM)', span: 1, control: h`<textarea rows="2" data-source-field="wiz-sslRootCert" class="textarea" style="resize:vertical">${f.sslRootCert || ''}</textarea>` }) : ''}
+              ${checkRow('sslUseClientAuth', 'Autentikasi sertifikat klien', 'Gunakan sertifikat klien untuk autentikasi', f.sslUseClientAuth)}
+              ${f.sslUseClientAuth ? h`
+                ${ui.field({ label: 'Sertifikat klien SSL (PEM)', span: 1, control: h`<textarea rows="2" data-source-field="wiz-sslClientCert" class="textarea" style="resize:vertical">${f.sslClientCert || ''}</textarea>` })}
+                ${ui.field({ label: 'Kunci klien SSL (PKCS-8/DER)', span: 1, control: h`<textarea rows="2" data-source-field="wiz-sslKey" class="textarea" style="resize:vertical">${f.sslKey || ''}</textarea>` })}
+                ${ui.field({ label: 'Kata sandi kunci klien SSL', span: 1, control: h`<input type="password" data-source-field="wiz-sslKeyPassword" value="${f.sslKeyPassword || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+              ` : ''}
+            ` : ''}
+            ${wiz.connector === 'mysql' ? ui.field({ label: 'Rantai sertifikat SSL server (PEM)', span: 1, control: h`<textarea rows="2" data-source-field="wiz-sslCert" class="textarea" style="resize:vertical">${f.sslCert || ''}</textarea>` }) : ''}
+            ${isMssql ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'SQL Server selalu memakai enkripsi saat SSL aktif. Tambahkan trustServerCertificate=false di opsi JDBC tambahan untuk memverifikasi sertifikat.' })}</div>` : ''}
+          ` : ''}`;
+      }
+
+      var advBits = '';
+      if (isDb) {
+        var advPlaceholder = W0.ADVANCED_PLACEHOLDER[wiz.connector] || '';
+        advBits = h`<details data-wiz-adv${f.advOpen ? ' open' : ''} style="grid-column:1/-1;margin:2px 0 10px">
+          <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--cyan);padding:8px 0;min-height:36px">Opsi lanjutan</summary>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+            ${ui.field({ label: 'Opsi sambungan JDBC tambahan', span: 1, hint: 'Contoh: ' + advPlaceholder, control: h`<input data-source-field="wiz-additionalOptions" value="${f.additionalOptions || ''}" placeholder="${advPlaceholder}" class="input" autocomplete="off">` })}
+            ${!isMssql ? checkRow('jsonUnfolding', 'Uraikan kolom JSON', 'Izinkan pembukaan kolom JSON menjadi field', f.jsonUnfolding) : ''}
+            ${checkRow('autoRunQueries', 'Jalankan ulang kueri', 'Jalankan ulang kueri untuk eksplorasi sederhana', f.autoRunQueries)}
+            ${checkRow('controlScheduling', 'Atur jadwal sinkron', 'Atur sendiri kapan sinkron dan pemindaian berjalan', f.controlScheduling)}
+            ${f.controlScheduling ? h`
+              ${ui.field({ label: 'Sinkronisasi database', span: 1, control: h`<select data-source-field="wiz-metadataSyncSchedule" class="select">${B0.SYNC_OPTIONS.map(function (x) { return h`<option value="${x}"${f.metadataSyncSchedule === x ? ' selected' : ''}>${x}</option>`; })}</select>` })}
+              ${ui.field({ label: 'Pemindaian nilai filter', span: 1, control: h`<select data-source-field="wiz-cacheFieldValuesSchedule" class="select">${B0.SYNC_OPTIONS.map(function (x) { return h`<option value="${x}"${f.cacheFieldValuesSchedule === x ? ' selected' : ''}>${x}</option>`; })}</select>` })}
+            ` : ''}
+            ${checkRow('refingerprint', 'Refingerprint tabel berkala', 'Pindai nilai field tambahan saat sinkron agar binning lebih akurat', f.refingerprint)}
+          </div>
+        </details>`;
+      }
+
       var testBits = isDb ? h`
         <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:8px">
           ${ui.field({ label: 'Simulasikan hasil tes', span: 1, control: h`<select data-source-field="wiz-sim" class="select">${(target ? TEST_SIM.concat([['nowrite', 'Tidak punya izin tulis']]) : TEST_SIM).map(function (x) { return h`<option value="${x[0]}"${f.sim === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
@@ -186,12 +300,15 @@
         ${isFile ? ui.field({ label: 'Berkas', required: true, span: 1, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom.', control: h`<input data-source-field="wiz-file" value="${f.file || ''}" placeholder="mis. Target_Penjualan_2027.xlsx" class="input">` }) : ''}
         ${isDb ? h`
           ${ui.field({ label: 'Host', required: true, span: 1, control: h`<input data-source-field="wiz-host" value="${f.host || ''}" placeholder="db.perusahaan.co.id" class="input" autocomplete="off">` })}
-          ${ui.field({ label: 'Port', required: true, span: 1, control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || DEFAULT_PORT.postgres}" class="input" inputmode="numeric">` })}
+          ${ui.field({ label: 'Port', required: !isMssql, span: 1, hint: isMssql ? 'Kosongkan untuk dynamic port; port standar 1433.' : '', control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || DEFAULT_PORT.postgres}" class="input" inputmode="numeric">` })}
           ${ui.field({ label: 'Nama database', required: true, span: 1, control: h`<input data-source-field="wiz-db" value="${f.db || ''}" placeholder="nama_db" class="input" autocomplete="off">` })}
-          ${ui.field({ label: target ? 'Pengguna (izin tulis)' : 'Pengguna (read-only)', required: true, span: 1, control: h`<input data-source-field="wiz-user" value="${f.user || ''}" placeholder="${target ? 'svc_writer' : 'svc_readonly'}" class="input" autocomplete="off">` })}
-          ${ui.field({ label: 'Kata sandi', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak pernah ditampilkan lagi.', control: h`<input type="password" data-source-field="wiz-pass" value="${f.pass || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+          ${roleBits}
+          ${schemaFilterBits}
+          ${authBits}
+          ${sslBits}
           ${sshBits}
           ${testBits}
+          ${advBits}
         ` : ''}
       </div>`;
     }
@@ -263,6 +380,33 @@
     }
   }
 
+  function dbOptions(wiz) {
+    var f = wiz.form, c = wiz.connector;
+    var o = {
+      ssl: !!f.ssl,
+      additionalOptions: String(f.additionalOptions || '').trim(),
+      autoRunQueries: !!f.autoRunQueries,
+      controlScheduling: !!f.controlScheduling,
+      metadataSyncSchedule: f.metadataSyncSchedule,
+      cacheFieldValuesSchedule: f.cacheFieldValuesSchedule,
+      refingerprint: !!f.refingerprint
+    };
+    if (c === 'mssql') {
+      o.instance = String(f.instance || '').trim();
+      o.authMode = f.authMode;
+      o.adClientId = String(f.adClientId || '').trim();
+      o.adManagedIdentityClientId = String(f.adManagedIdentityClientId || '').trim();
+    } else {
+      o.useAuthProvider = !!f.useAuthProvider;
+      if (o.useAuthProvider) o.authProvider = f.authProvider;
+      o.jsonUnfolding = !!f.jsonUnfolding;
+    }
+    if (c === 'postgres') { o.sslMode = f.sslMode; o.sslUseClientAuth = !!f.sslUseClientAuth; }
+    if (c !== 'postgres') o.role = String(f.dbRole || '').trim();
+    if (c === 'postgres' || c === 'mssql') o.schemaFilter = String(f.schemaFilter || '').trim();
+    return o;
+  }
+
   function buildSource(wiz, B) {
     var f = wiz.form;
     var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isDb = isDbConnector(wiz.connector);
@@ -287,6 +431,7 @@
       } : null,
       sim: 'ok'
     };
+    if (isDb) src.options = dbOptions(wiz);
     if (f.mode === 'Live') src.cacheSec = Number(f.cacheSec) || 60;
     return src;
   }
@@ -302,8 +447,14 @@
     var form = {
       name: '', host: '', port: DEFAULT_PORT[connector] || DEFAULT_PORT.postgres, db: '', user: '', pass: '',
       role: targetOnly ? 'target' : 'source', schemas: W0.LAYERS.slice(), file: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
-      ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sim: 'ok'
+      ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sshPassphrase: '', sshKnownHosts: '', sim: 'ok',
+      dbRole: '', schemaFilter: '', instance: '',
+      ssl: false, sslMode: 'require', sslRootCert: '', sslUseClientAuth: false, sslClientCert: '', sslKey: '', sslKeyPassword: '', sslCert: '',
+      useAuthProvider: false, authProvider: 'azure-managed-identity', azureClientId: '', oauthTokenUrl: '', oauthTokenHeaders: '',
+      authMode: 'sql', adClientId: '', adClientSecret: '', adClientCert: '', adClientCertPassword: '', adClientKey: '', adClientKeyPassword: '', adManagedIdentityClientId: '',
+      additionalOptions: '', jsonUnfolding: true, autoRunQueries: true, controlScheduling: false, metadataSyncSchedule: 'Setiap 1 jam', cacheFieldValuesSchedule: 'Setiap hari 02:00', refingerprint: false, advOpen: false
     };
+    if (isDbType(connector) && connector !== 'mssql') ensureAuthProvider(form, connector);
     var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };
     var handle = null, timer = null, closed = false;
     var dbType = isDbType(connector) ? connector : 'postgres', portTouched = false;
@@ -327,6 +478,7 @@
       if (isDbType(key)) {
         dbType = key;
         if (!portTouched) form.port = DEFAULT_PORT[key];
+        if (key !== 'mssql') ensureAuthProvider(form, key);
       }
       wiz.connector = key;
       wiz.saveError = '';
@@ -340,7 +492,7 @@
       timer = setTimeout(function () {
         timer = null;
         if (closed || !handle) return;
-        var err = validateConnection(form, isTarget(wiz));
+        var err = validateConnection(form, isTarget(wiz), wiz.connector);
         if (err) { wiz.test = 'fail'; wiz.testMsg = err; }
         else if (isTarget(wiz)) { var tw = W.testWrite({ schemas: form.schemas }, form.sim); wiz.test = tw.ok ? 'ok' : 'fail'; wiz.testMsg = tw.text; }
         else { var r = TEST_RESULT[form.sim] || TEST_RESULT.ok; wiz.test = r[0]; wiz.testMsg = r[1]; }
@@ -353,7 +505,7 @@
       var name = String(form.name || '').trim();
       var res = W.requestTarget(B.loadStudio(), { connector: wiz.connector, name: name, detail: connDetail(form), schemas: form.schemas.slice(), sim: 'ok' });
       if (!res.ok) { wiz.saveError = res.reason; renderBody(); renderFooter(); return; }
-      form.pass = ''; form.sshSecret = '';
+      clearSecrets(form);
       toast('success', name + ' diajukan · menunggu persetujuan admin');
       if (handle) handle.close();
     }
@@ -390,7 +542,7 @@
         renderBody(); renderFooter();
         return;
       }
-      form.pass = ''; form.sshSecret = '';
+      clearSecrets(form);
       toast('success', src.name + ' terhubung · lanjutkan ke Question untuk membuat pertanyaan');
       if (handle) handle.close();
     }
@@ -404,7 +556,7 @@
       onClose: function () {
         closed = true;
         clearTimer();
-        form.pass = ''; form.sshSecret = '';
+        clearSecrets(form);
         handle = null;
         if (typeof opts.onClose === 'function') opts.onClose();
       }
@@ -433,13 +585,19 @@
       if (!t || closed) return;
       var k = t.getAttribute('data-source-field');
       if (k.indexOf('wiz-') !== 0) return;
+      // Select dan checkbox diurus di event change; di sini hanya isian teks.
+      if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type === 'checkbox')) return;
       var key = k.slice(4);
-      if (key === 'ssh' || key === 'sshAuth' || key === 'sim' || key === 'mode' || key === 'cache' || key === 'freq' || key === 'role' || key === 'dbType') return;
       form[key] = t.value;
       if (key === 'port') portTouched = !!t.value.trim();
-      if (CONN_KEYS.indexOf(key) >= 0) cancelTest();
+      if (key !== 'name' && key !== 'file') cancelTest();
       renderFooter();
     });
+
+    handle.el.addEventListener('toggle', function (e) {
+      var d = e.target;
+      if (d && d.hasAttribute && d.hasAttribute('data-wiz-adv')) form.advOpen = !!d.open;
+    }, true);
 
     handle.el.addEventListener('change', function (e) {
       var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
@@ -466,6 +624,18 @@
           else if (key === 'cache') { form.cacheSec = Number(t.value) || 60; }
           else if (key === 'freq') { form.freq = t.value; }
           else if (key === 'sim') { form.sim = t.value; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'useAuthProvider') { form.useAuthProvider = !!t.checked; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'authProvider') { form.authProvider = t.value; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'authMode') { form.authMode = t.value; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'ssl') { form.ssl = !!t.checked; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'sslMode') { form.sslMode = t.value; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'sslUseClientAuth') { form.sslUseClientAuth = !!t.checked; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'jsonUnfolding') { form.jsonUnfolding = !!t.checked; cancelTest(); }
+          else if (key === 'autoRunQueries') { form.autoRunQueries = !!t.checked; cancelTest(); }
+          else if (key === 'controlScheduling') { form.controlScheduling = !!t.checked; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'refingerprint') { form.refingerprint = !!t.checked; cancelTest(); }
+          else if (key === 'metadataSyncSchedule') { form.metadataSyncSchedule = t.value; }
+          else if (key === 'cacheFieldValuesSchedule') { form.cacheFieldValuesSchedule = t.value; }
           return;
         }
       }
