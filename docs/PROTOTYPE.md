@@ -95,7 +95,7 @@ dan lazy import ditolak browser untuk berkas lokal.
 
 ### Perjalanan dan Putar Otomatis
 
-- Katalog membagi tampilan jadi **Perjalanan** (9 perjalanan, 70 bab,
+- Katalog membagi tampilan jadi **Perjalanan** (9 perjalanan, 71 bab,
   tiap bab tepat sekali, dengan pelaku, prasyarat, hasil, dan catatan
   data contoh) dan **Skenario per bab** (tabel bab lama, tetap ada).
   Tombol `data-et-view="journey"` dan `data-et-view="scenario"`
@@ -126,7 +126,8 @@ dan lazy import ditolak browser untuk berkas lokal.
   teramati di DOM cocok, atau halaman rute terpasang nyata. Pindah bab
   selalu memberitahu fixture/pelaku baru dan menawarkan jeda dulu;
   pelaku tidak diganti diam-diam (bab Finance/Executive membaca
-  `exec@kri.test`, bab site membaca `store@kri.test`, sesuai babnya).
+  `exec@kri.test`, bab SQL membaca `analyst@kri.test`, bab site
+  membaca `store@kri.test`, sesuai babnya).
 - Unduhan selama putar otomatis tidak keluar dari browser. Berkas hanya
   tampil sebagai pratinjau nama dan ukuran di `window.ETDemo.preview`.
   Semua jadwal, ekspor, kuota, lisensi, dan jawaban AI tetap simulasi

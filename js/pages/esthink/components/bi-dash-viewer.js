@@ -1,5 +1,6 @@
 // bi-dash-viewer.js — ported gallery + viewer from BiDashboards.jsx (incl.
 // PinnedDashboard). Loaded by esthink-bi-dash.js and esthink-pinned.js via App.load.
+import './bi-drill-menu.js';
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
@@ -13,12 +14,13 @@
     var suppress = false;
     var openId = ctx.params && ctx.params.open ? ctx.params.open : null;
     var domain = 'Semua';
-    var range = null, site = 'all', slicerVals = {}, cross = null;
+    var range = null, compare = null, site = 'all', slicerVals = {}, cross = null;
+    var viewNote = '', viewUrl = null, viewTrail = null, viewRead = false;
     var tv = false, every = 60, tick = new Date();
     var modal = null, shareRoles = null, sched = null, schedEmail = '';
     var shareDashRoles = null;
     var viewAs = 'self';
-    var drillOnMap = {}, drillPath = {};
+    var drillPath = {};
     var showArchived = false;
     var currentPick = null;
     var seedIdsCache = null;
@@ -68,11 +70,6 @@
         ((seed && seed.dashboards) || []).forEach(function (d) { if (d && d.id) seedIdsCache[d.id] = true; });
       } catch (e) {}
       return seedIdsCache;
-    }
-    function currentAuthName() {
-      var stt = (window.App && window.App.state) || ctx.state || {};
-      var auth = stt.auth || {};
-      return String(auth.name || '').trim() || 'Citra Lestari';
     }
     function isOwner(d) {
       if (!d || d.kind === 'template' || d.owner === 'Estrada (template)') return false;
@@ -150,6 +147,44 @@
       return (st.datasets || []).find(function (x) { return x.id === d.dataset; }) || null;
     }
 
+    /** Tampilan awal: dari alamat bila ada, selain itu bawaan dashboard. */
+    function readView(dash, ds, dims) {
+      var view = B.readViewParams(ctx.params, dims);
+      range = view.range || App.clone(dash.range || (ds && ds.range) || B.DEFAULT_RANGE);
+      compare = view.compare || B.dashCompare(dash);
+      cross = view.cross;
+      slicerVals = view.filters;
+      if (ds && slicerVals[ds.siteDim]) { site = slicerVals[ds.siteDim][0]; delete slicerVals[ds.siteDim]; }
+      var hilang = Array.from(new Set(view.dropped));
+      viewNote = [ds && hilang.length ? 'Filter ' + hilang.join(', ') + ' dari tautan tidak tersedia untuk akun Anda.' : '',
+        view.badRange ? 'Rentang tanggal dari tautan tidak valid, jadi dipakai rentang bawaan.' : ''].filter(Boolean).join(' ');
+      // Rincian kartu ikut entri riwayat browser, bukan alamat, supaya Kembali dari Explore memulihkannya.
+      var trail = (history.state && history.state.dashTrail) || {};
+      Object.keys(trail).forEach(function (vid) { if (trail[vid].every(function (p) { return dims.indexOf(p.to) >= 0; })) drillPath[vid] = trail[vid]; });
+    }
+    /** Alamat mengikuti tampilan. "Lihat sebagai" sengaja tidak ikut karena hanya pratinjau akses. */
+    function syncUrl(ds) {
+      var link = Object.assign({}, slicerVals);
+      if (site !== 'all') link[ds.siteDim] = [site];
+      var next = '#/' + ctx.navId + '?' + new URLSearchParams(Object.assign({ open: openId }, B.viewParams({ range: range, compare: compare, filters: link, cross: cross })));
+      var trail = JSON.stringify(drillPath);
+      if (viewUrl && (next !== viewUrl || trail !== viewTrail)) history.replaceState({ dashTrail: drillPath }, '', next);
+      viewUrl = next; viewTrail = trail;
+    }
+    // Klik dari keyboard tidak punya koordinat, jadi menu ditaruh di bawah elemennya.
+    function menuAt(e) {
+      var box = e.target.getBoundingClientRect();
+      return e.detail ? { x: e.clientX, y: e.clientY } : { x: box.left, y: box.bottom + 4 };
+    }
+    function focusCard(vid) { SH.restoreFocus(el, null, '[data-bi-card="' + CSS.escape(vid) + '"] [data-bi-card-action="explore-menu"]'); }
+    /** Gambar ulang tanpa memindahkan posisi gulir dan fokus dari kartu yang sedang ditelusuri. */
+    function renderAt(vid) {
+      var main = el.closest('main'), y = main.scrollTop;
+      render();
+      main.scrollTop = y;
+      focusCard(vid);
+    }
+
     function update(fn) {
       suppress = true;
       var ok = false;
@@ -159,7 +194,7 @@
     function dashById(id) { return studio.get().dashboards.find(function (d) { return d.id === id; }); }
     function dup(d) {
       if (!d || !canDo('dashboard.create')) return null;
-      var c = App.clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = currentAuthName(); c.ownerEmail = SH.currentEmail(); c.updated = '25 Nov 2026';
+      var c = App.clone(d); c.id = B.uid('dash'); c.name = d.name + ' (salinan)'; c.kind = 'custom'; c.owner = SH.currentAuthName(); c.ownerEmail = SH.currentEmail(); c.updated = '25 Nov 2026';
       c.status = 'Draf'; c.pinned = false; delete c.archived; delete c.draft;
       var saved = update(function (s) { return Object.assign({}, s, { dashboards: s.dashboards.concat([c]) }); });
       if (!saved) return null;
@@ -233,10 +268,6 @@
       }));
     }
 
-    function q(st, filters, dims, measures) {
-      return B.runQuery({ dims: dims, measures: measures, filters: filters, from: range.from, to: range.to, measureDefs: st.measures, calcDefs: st.calcs });
-    }
-    function flat(v) { return ['kpi', 'gauge'].indexOf(v.type) >= 0; }
     function revokedCardHtml(v) {
       return h`<div class="card px-[12px] py-[12px]" data-bi-card="${v.id}" data-bi-revoked="1" style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
         <div data-bi-card-body role="alert" style="font-size:12px;color:var(--down);display:flex;gap:6px;align-items:flex-start">${App.icon('ShieldOff', 14)} <span><b>Akses ke model dicabut</b><br>Anda tidak memiliki akses ke data widget ini sampai model data dibagikan lagi.</span></div>
@@ -322,7 +353,12 @@
       var access = modelAccessOf(st, dash.dataset);
       var ds = (st.datasets || []).find(function (d) { return d.id === dash.dataset; }) || null;
       var revoked = access !== 'ok' || !ds;
-      if (!range) range = App.clone(dash.range || (ds && ds.range) || B.DEFAULT_RANGE);
+      if (revoked) window.__biDrillMenu.closeAll();
+      var F = revoked ? { dims: [] } : B.fieldsOf(ds, st.measures, st.calcs);
+      var modelDims = F.dims.map(function (d) { return d.id; });
+      if (revoked) { if (!range) range = App.clone(dash.range || B.DEFAULT_RANGE); }
+      else if (!viewRead) { viewRead = true; readView(dash, ds, modelDims); }
+      if (!revoked) syncUrl(ds);
       var dom = B.dashDomain(dash);
       var isQ = !!(ds && ds.origin === 'question');
       var fresh = null;
@@ -366,7 +402,6 @@
         }));
         return;
       }
-      var F = (ds && !revoked) ? B.fieldsOf(ds, st.measures, st.calcs) : { dims: [] };
       var filters = revoked ? {} : App.clone(slicerVals);
       if (!revoked) {
         Object.keys(filters).forEach(function (k) { if (!filters[k] || !filters[k].length) delete filters[k]; });
@@ -374,21 +409,25 @@
         if (cross) filters[cross.dim] = [cross.value];
         if (lockSite && ds && ds.siteDim) filters[ds.siteDim] = [lockSite];
       }
-      var vctx = { measureDefs: st.measures, calcDefs: st.calcs, filters: filters, from: range.from, to: range.to };
+      // Rincian yang bertentangan dengan filter dashboard dilepas supaya kartunya tidak kosong.
+      Object.keys(drillPath).forEach(function (vid) {
+        if ([].concat.apply([], drillPath[vid].map(SH.picksOf)).some(function (p) { return filters[p.dim] && String(filters[p.dim][0]) !== String(p.value); })) delete drillPath[vid];
+      });
+      var vctx = { measureDefs: st.measures, calcDefs: st.calcs, filters: filters, from: range.from, to: range.to, compare: compare, lockDim: lockSite ? ds.siteDim : null };
 
       var summary = [];
       if (!failed && !revoked) {
         try {
           summary = (dash.visuals || []).filter(function (v) { return ['table', 'text'].indexOf(v.type) < 0 && v.values && v.values.length; }).slice(0, 4).map(function (v) {
-            var r = q(st, filters, flat(v) ? [] : (v.axis || []).slice(), v.values);
-            return B.insightFor(Object.assign({}, v, { legend: [] }), r.rows, st.measures, st.calcs);
+            var tanpaKolom = Object.assign({}, v, { legend: [], topN: (v.legend || []).length ? 0 : v.topN });
+            return B.insightFor(tanpaKolom, SH.visualData(B, tanpaKolom, vctx).rows, st.measures, st.calcs);
           }).filter(Boolean);
         } catch (e) { summary = []; }
       }
       var breached = [];
       if (!failed && !revoked) {
         (dash.visuals || []).filter(function (v) { return v.alert && v.values && v.values.length; }).forEach(function (v) {
-          var r = q(st, filters, flat(v) ? [] : (v.axis || []).slice(0, 1), [v.values[0]]);
+          var r = SH.visualData(B, Object.assign({}, v, { axis: (v.axis || []).slice(0, 1), legend: [], values: [v.values[0]], topN: 0 }), vctx);
           var hit = r.rows.filter(function (row) { return SH.cmp(row[v.values[0]], v.alert); });
           if (hit.length) breached.push({ v: v, hit: hit });
         });
@@ -402,20 +441,29 @@
         });
       }
 
-      currentPick = function (vid, dim, value) {
-        if (lockSite && ds && dim === ds.siteDim) return;
-        var v = (dash.visuals || []).find(function (x) { return x.id === vid; });
+      // at: posisi menu. dim kosong bila menu dibuka dari tombol kartu, tanpa memilih nilai.
+      currentPick = function (vid, dim, value, at, also) {
+        var v = dash.visuals.find(function (x) { return x.id === vid; });
         var path = drillPath[vid] || [];
-        var baseAxis = v && v.axis && v.axis[0];
-        var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-        var flatType = !v || SH.isFlatType(v.type);
-        var next = v && !flatType && curDim ? SH.drillTargetOf(B, curDim, v, st.measures, st.calcs) : null;
-        if (drillOnMap[vid] && next && dim === curDim) {
-          drillPath[vid] = path.concat([{ dim: dim, value: value }]);
-        } else {
-          cross = cross && String(cross.value) === String(value) && cross.dim === dim ? null : { dim: dim, value: value };
-        }
-        render();
+        var pick = dim && value !== undefined ? { dim: dim, value: value, also: also } : null;
+        var filtered = !!pick && !!filters[dim] && String(filters[dim][0]) === String(value);
+        window.__biDrillMenu.open({
+          B: B, SH: SH, ctx: vctx, visual: SH.drilled(B, v, path).visual, title: v.title || SH.autoTitle(v, st.measures, st.calcs, B),
+          dataset: ds.id, dims: modelDims, pick: pick, filtered: filtered, at: at,
+          restoreFocus: function () { focusCard(vid); },
+          onFilter: lockSite && dim === ds.siteDim ? null : function () {
+            if (!filtered) cross = { dim: dim, value: value };
+            else if (cross && cross.dim === dim) cross = null;
+            else if (dim === ds.siteDim) site = 'all';
+            else slicerVals[dim] = [];
+            renderAt(vid);
+          },
+          onDrill: function (to) {
+            drillPath[vid] = path.concat([Object.assign({}, pick, { to: to })]);
+            renderAt(vid);
+          },
+          navigate: ctx.navigate
+        });
       };
 
       function exportCsv() {
@@ -429,8 +477,8 @@
         }
         var lines = health && health.kind !== 'ok' ? ['"' + P.healthText(health).replace(/"/g, '""') + '"'] : [];
         (dash.visuals || []).filter(function (v) { return v.type !== 'text'; }).forEach(function (v) {
-          var dims2 = flat(v) ? [] : (v.axis || []).concat(v.legend || []);
-          var r = q(st, filters, dims2, v.values || []);
+          var dims2 = SH.isFlatType(v.type) ? [] : (v.axis || []).concat(v.legend || []);
+          var r = SH.visualData(B, v, vctx);
           lines.push('"' + (v.title || SH.autoTitle(v, st.measures, st.calcs, B)) + '"');
           lines.push(dims2.map(function (d) { return SH.dimName(B, d); }).concat((v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).label; })).join(';'));
           r.rows.forEach(function (row) {
@@ -454,22 +502,12 @@
       } else {
         cards = (dash.visuals || []).map(function (v) {
           var path = drillPath[v.id] || [];
-          var baseAxis = v.axis && v.axis[0];
-          var flatType = SH.isFlatType(v.type);
-          var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-          var next = !flatType && curDim ? SH.drillTargetOf(B, curDim, v, st.measures, st.calcs) : null;
-          var ev = v;
-          if (path.length) {
-            var f = Object.assign({}, v.filters || {});
-            path.forEach(function (p) { f[p.dim] = [p.value]; });
-            ev = Object.assign({}, v, { axis: [curDim].concat((v.axis || []).slice(1)), filters: f });
-          }
-          var pickFor = function (dim, value) { currentPick(v.id, dim, value); };
+          var rinci = SH.drilled(B, v, path);
+          var pickFor = function (dim, value, e, also) { currentPick(v.id, dim, value, { x: e.clientX, y: e.clientY }, also); };
           var built = SH.visualCardHtml(B, v, vctx, {
-            readOnly: true, cross: cross,
+            readOnly: true, cross: cross, exploreMenu: true,
             iconFor: SH.iconFor,
-            effectiveVisual: ev, path: path, curDim: curDim, next: next,
-            drillOn: !!drillOnMap[v.id],
+            effectiveVisual: rinci.visual, path: path, curDim: rinci.dim,
             onPick: pickFor
           });
           if (built.chartSpec) cardSpecs.push({ vid: v.id, spec: built.chartSpec, onPick: pickFor });
@@ -477,7 +515,11 @@
         });
       }
       var grid = h`<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px">${cards}</div>`;
-      var crossTag = (!revoked && cross) ? SH.crossTag(B, cross) : '';
+      // Filter dari alamat yang tidak punya kontrol slicer di layar ini tetap terlihat dan bisa dihapus.
+      var linkTags = Object.keys(slicerVals).filter(function (d) {
+        return slicerVals[d].length && (tv || ['outlet', 'tanggal'].indexOf(d) >= 0 || (dash.slicers || []).indexOf(d) < 0);
+      }).map(function (d) { return h`<div data-bi-link-filter="${d}">${SH.crossTag(B, { dim: d, value: slicerVals[d][0] })}</div>`; });
+      var crossTag = revoked ? '' : h`${viewNote ? h`<div data-bi-view-note role="status" style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: viewNote })}</div>` : ''}${linkTags.length || cross ? h`<div style="display:flex;flex-wrap:wrap;gap:0 8px">${linkTags}${cross ? SH.crossTag(B, cross) : ''}</div>` : ''}`;
       var staleNotice = stale ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: (fresh && fresh.text) || 'Data lama.' })}</div>` : '';
       var revokedNotice = revoked ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: 'Akses ke model dicabut. Data dashboard tidak dapat ditampilkan sampai model data dibagikan lagi oleh pemiliknya.' })}</div>` : '';
       evalCtx = (!revoked && !failed && ds && dash.status !== 'Draf') ? { st: st, dash: dash, ds: ds, range: App.clone(dash.range || ds.range || B.DEFAULT_RANGE) } : null;
@@ -507,8 +549,8 @@
           <div style="font-size:11px;color:var(--text-300);margin-bottom:6px">${alertNote}${lastEvalErr ? ' Gagal mencatat: ' + lastEvalErr : ''}</div>
           ${breached.map(function (x) {
             var v = x.v, hit = x.hit;
-            var detail = (!flat(v) && v.axis && v.axis[0]) ? ' (' + hit.slice(0, 3).map(function (r) { return B.dimLabel(v.axis[0], r[v.axis[0]]); }).join(', ') + (hit.length > 3 ? '…' : '') + ')' : '';
-            var what = (!flat(v) && v.axis && v.axis[0]) ? hit.length + ' ' + String(SH.dimName(B, v.axis[0])).toLowerCase() : 'nilai';
+            var detail = (!SH.isFlatType(v.type) && v.axis && v.axis[0]) ? ' (' + hit.slice(0, 3).map(function (r) { return B.dimLabel(v.axis[0], r[v.axis[0]]); }).join(', ') + (hit.length > 3 ? '…' : '') + ')' : '';
+            var what = (!SH.isFlatType(v.type) && v.axis && v.axis[0]) ? hit.length + ' ' + String(SH.dimName(B, v.axis[0])).toLowerCase() : 'nilai';
             return h`<div style="font-size:11.5px;margin-bottom:6px"><b>${v.title || SH.autoTitle(v, st.measures, st.calcs, B)}</b>: ${what} melewati ${v.alert.op} ${v.alert.value}${detail}${uncWidgetMap[String(v.id)] ? h` <span style="color:var(--warn)">· alert belum dibuat (metrik belum Certified)</span>` : ''}</div>`;
           })}
           <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-go-alerts data-bi-go-alerts-dash="${dash.id}" data-bi-go-alerts-widget="${firstBreachWidget}">Buka Alert &amp; Actions</button>
@@ -572,7 +614,7 @@
       </div>`;
       var alertPanel = breachCard || alertBlockedCard;
       var topRow = revoked ? '' : h`<div style="display:grid;grid-template-columns:${alertPanel ? '2fr 1fr' : '1fr'};gap:10px;margin-bottom:10px">${summaryCard}${alertPanel}</div>`;
-      var slicerCard = (revoked || !ds) ? '' : h`<div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: effectiveSite, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims, readOnly: true })}${!isQ ? h`<span style="margin-left:auto;min-width:0;max-width:100%">${viewAsHtml(ds)}</span>` : ''}</div>`;
+      var slicerCard = (revoked || !ds) ? '' : h`<div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: effectiveSite, slicerVals: slicerVals, compare: compare }, {}, { siteDim: ds.siteDim, dims: F.dims, readOnly: true })}${!isQ ? h`<span style="margin-left:auto;min-width:0;max-width:100%">${viewAsHtml(ds)}</span>` : ''}</div>`;
 
       el.innerHTML = String(ui.esthinkPage({
         title: dash.name,
@@ -836,6 +878,7 @@
     function render() {
       if (destroyed) return;
       SH.releaseCards(pendingMounts, destroys); pendingMounts = []; destroys = [];
+      window.__biDrillMenu.closeMenu();
       if (!guardAccess()) return;
       scopeNow = readScope();
       if (!scopeNow) { showScopeDenied(); return; }
@@ -871,7 +914,8 @@
 
     function startTv() {
       stopTvTimer();
-      tvTimer = setInterval(function () { tick = new Date(); render(); }, every * 1000);
+      // Penyegaran menunggu giliran berikutnya selama menu atau dialog baris masih dipakai.
+      tvTimer = setInterval(function () { if (window.__biDrillMenu.isOpen()) return; tick = new Date(); render(); }, every * 1000);
     }
     function stopTvTimer() { if (tvTimer) { clearInterval(tvTimer); tvTimer = null; } }
 
@@ -926,7 +970,11 @@
         ctx.navigate('esthink-alerts', (gd || gw) ? gp : undefined);
         return;
       }
-      if (t.closest && t.closest('[data-bi-clear-cross]')) { cross = null; render(); return; }
+      if (t.closest && t.closest('[data-bi-clear-cross]')) {
+        var linkTag = t.closest('[data-bi-link-filter]');
+        if (linkTag) slicerVals[linkTag.getAttribute('data-bi-link-filter')] = []; else cross = null;
+        render(); return;
+      }
       if (t.closest && t.closest('[data-bi-toggle-pin]')) { var c1 = dashById(openId); if (c1 && showControls(c1)) togglePin(c1); return; }
       if (t.closest && t.closest('[data-bi-unpin-open]')) { var c2 = dashById(openId); if (c2 && showControls(c2)) { modal = 'unpin'; render(); } return; }
       if (t.closest && t.closest('[data-bi-share-open]')) { var c3 = dashById(openId); if (c3 && showControls(c3)) { modal = 'share'; shareRoles = null; render(); } return; }
@@ -939,31 +987,22 @@
       if (t.closest && t.closest('[data-bi-retry]')) { tick = new Date(); render(); return; }
       if (t.closest && t.closest('[data-bi-card-action="drill-up"]')) {
         var vidUp = SH.closestCardId(t);
-        if (vidUp && drillPath[vidUp]) { drillPath[vidUp] = drillPath[vidUp].slice(0, -1); render(); }
+        if (vidUp && drillPath[vidUp]) { drillPath[vidUp] = drillPath[vidUp].slice(0, -1); renderAt(vidUp); }
         return;
       }
-      var drillBtn = t.closest && t.closest('[data-bi-card-action="drill"]');
-      if (drillBtn) {
-        var vidD = SH.closestCardId(t);
-        if (vidD) { drillOnMap[vidD] = !drillOnMap[vidD]; render(); }
+      var menuBtn = t.closest && t.closest('[data-bi-card-action="explore-menu"]');
+      if (menuBtn) {
+        currentPick(SH.closestCardId(t), '', null, menuAt(e));
         return;
       }
-      var pickEl = t.closest && t.closest('[data-bi-pick-dim]');
-      if (pickEl) {
-        var dim = pickEl.getAttribute('data-bi-pick-dim');
-        var val = pickEl.getAttribute('data-bi-pick-value');
-        var rv = val;
-        try { rv = JSON.parse(val); } catch (err) {}
-        var pvid = SH.closestCardId(t);
-        if (pvid && typeof currentPick === 'function') { currentPick(pvid, dim, rv); return; }
-        var curDs = activeDashDs();
-        if (curDs && curDs.siteDim && viewAs !== 'self' && dim === curDs.siteDim) return;
-        cross = cross && String(cross.value) === String(rv) && cross.dim === dim ? null : { dim: dim, value: rv };
-        render();
-      }
+      var pick = SH.readPick(B, t);
+      if (pick) currentPick(SH.closestCardId(t), pick.dim, pick.value, menuAt(e), pick.also);
     }
+    // Slicer yang diubah menggantikan filter klik pada dimensi yang sama; kalau tidak, pilihannya tidak berpengaruh.
+    function dropCross(dim) { if (cross && cross.dim === dim) cross = null; }
     function onChange(e) {
       var t = e.target;
+      viewNote = '';
       if (t.matches && t.matches('[data-bi-viewas]')) {
         var nvAs = t.value || 'self';
         if (nvAs !== 'self') {
@@ -975,19 +1014,20 @@
       if (t.matches && t.matches('[data-bi-site]')) {
         var curDs = activeDashDs();
         if (curDs && curDs.siteDim && viewAs !== 'self') { render(); return; }
-        site = t.value; render(); return;
+        site = t.value; dropCross(curDs && curDs.siteDim); render(); return;
       }
-      if (t.matches && t.matches('[data-bi-from]')) { range = { from: t.value || range.from, to: range.to }; render(); return; }
-      if (t.matches && t.matches('[data-bi-to]')) { range = { from: range.from, to: t.value || range.to }; render(); return; }
+      if (t.matches && t.matches('[data-bi-compare]')) { compare = t.value; render(); return; }
+      if (t.matches && t.matches('[data-bi-from]')) { SH.whenDateSettles(el, t, function (v) { if (!range) return; range = { from: v || range.from, to: range.to }; render(); }); return; }
+      if (t.matches && t.matches('[data-bi-to]')) { SH.whenDateSettles(el, t, function (v) { if (!range) return; range = { from: range.from, to: v || range.to }; render(); }); return; }
       if (t.matches && t.matches('[data-bi-tv-every]')) { every = +t.value; if (tv) startTv(); render(); return; }
       var extra = t.closest && t.closest('[data-bi-extra]');
       if (extra) {
         var dim = extra.getAttribute('data-bi-extra');
-        var nv = App.clone(slicerVals); nv[dim] = t.value ? [t.value] : []; slicerVals = nv; render();
+        var nv = App.clone(slicerVals); nv[dim] = t.value ? [t.value] : []; slicerVals = nv; dropCross(dim); render();
       }
     }
     function onKeyDown(e) {
-      if (tv && e.key === 'Escape') { tv = false; stopTvTimer(); render(); }
+      if (tv && e.key === 'Escape' && !document.querySelector('dialog[open]')) { tv = false; stopTvTimer(); render(); }
     }
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
@@ -1003,6 +1043,7 @@
     return function () {
       destroyed = true;
       stopTvTimer();
+      window.__biDrillMenu.closeAll();
       SH.releaseCards(pendingMounts, destroys); pendingMounts = []; destroys = [];
       studio.dispose();
       window.removeEventListener('keydown', onKeyDown);

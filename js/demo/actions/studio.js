@@ -424,12 +424,23 @@
 
     // ---- I: gap-i-s13-sql-sim ----
     'gap-i-s13-sql-sim': [
-      step('Contoh SQL sintetis tampil: simulasi sintetis 100 baris, timeout 5000 ms',
-        async function (a) { await a.click('[data-bi-sql-sample]'); },
+      step('SELECT dijalankan: 100 baris pengunjung per outlet per tanggal',
+        async function (a) {
+          await a.click('[data-q-new]');
+          await a.click('[data-q-tab="sql"]');
+          await a.click('[data-q-run]');
+        },
         function () {
-          var t = ok('[data-testid="bi-sql-result"]', ['simulasi sintetis', '100 baris', '5000 ms']);
-          var all = txt('[data-testid="bi-sql-sim"]');
-          return t && all.indexOf('Kelapa Gading Flagship') >= 0 && /sample/i.test(all) ? t : '';
+          return ok('[data-q-preview][data-state="ready"]', ['simulasi atas data contoh', 'Pengunjung', 'Kelapa Gading Flagship'])
+            && ok('[data-q-preview] [role="status"]', ['100 baris']);
+        }),
+      step('DELETE ditolak: hanya SELECT yang diizinkan, tanpa baris hasil',
+        async function (a) {
+          await a.fill('[data-q-sql]', 'DELETE FROM kunjungan_zona_harian');
+          await a.click('[data-q-run]');
+        },
+        function () {
+          return document.querySelector('[data-q-preview] table') ? '' : ok('[data-q-preview][data-state="error"] [role="alert"]', ['DELETE', 'hanya SELECT']);
         }),
     ],
   });

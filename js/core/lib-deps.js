@@ -16,7 +16,7 @@ window.LIB_DEPS = {
   "lib/biBranchData.js": [],
   "lib/biDomainData.js": [],
   "lib/biPipeline.js": ["lib/biStudio.js", "lib/biWarehouse.js", "lib/biBranchData.js", "lib/format.js"],
-  "lib/biStudio.js": ["lib/biDomainData.js"],
+  "lib/biStudio.js": ["lib/biDomainData.js", "lib/intelFilter.js"],
   "lib/biWarehouse.js": ["lib/biStudio.js"],
   "lib/bldAssetTypes.js": ["lib/deviceProfiles.js"],
   "lib/bldAssets.js": [],

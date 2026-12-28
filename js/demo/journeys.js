@@ -8,10 +8,10 @@
   {
     "id": "studio-data-to-report",
     "title": "Dari data ke laporan resmi",
-    "goal": "Unggah dataset, gabungkan data cabang, bentuk metrik terverifikasi, telusuri lineage, jelajahi data, lalu bagikan, jadwalkan, dan tanyakan AI atas laporan resmi.",
-    "outcome": "Dataset tercatat di registri lokal, pendapatan tiga cabang tampil di dashboard, metrik baru menunggu pengesahan akun lain dan metrik contoh kembali Certified, lineage menyorot jalur Pendapatan, dan laporan terjadwal lokal tanpa tautan publik.",
-    "actor": "Pengguna perusahaan KRI (store@kri.test)",
-    "prerequisites": "Masuk sebagai store@kri.test. Berkas contoh studio-prep berisi dua baris valid. Urutan bab mengikuti alur kerja Analytics Studio dari data ke laporan. Bab penggabungan data cabang memerlukan layar minimal 1024 px.",
+    "goal": "Unggah dataset, gabungkan data cabang, bentuk metrik terverifikasi, telusuri lineage, jelajahi data, bagikan, jadwalkan, dan tanyakan AI atas laporan resmi, lalu jalankan SQL read-only.",
+    "outcome": "Dataset tercatat di registri lokal, pendapatan tiga cabang tampil di dashboard, metrik baru menunggu pengesahan akun lain dan metrik contoh kembali Certified, lineage menyorot jalur Pendapatan, laporan terjadwal lokal tanpa tautan publik, dan SQL selain SELECT ditolak.",
+    "actor": "Pengguna perusahaan KRI (store@kri.test); Data Analyst (analyst@kri.test) untuk bab SQL",
+    "prerequisites": "Masuk sebagai store@kri.test, kecuali bab SQL yang memakai analyst@kri.test. Berkas contoh studio-prep berisi dua baris valid. Urutan bab mengikuti alur kerja Analytics Studio dari data ke laporan. Bab penggabungan data cabang memerlukan layar minimal 1024 px.",
     "chapters": [
       "studio-prep",
       "studio-cabang-mart",

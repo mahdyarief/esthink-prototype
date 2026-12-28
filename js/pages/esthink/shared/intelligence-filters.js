@@ -53,13 +53,17 @@ import './mock-load.js';
     return f;
   }
 
+  // opts.naik: arti kenaikan, 'baik' (bawaan), 'buruk', atau 'netral'. Artinya ditulis juga
+  // sebagai kata bila bukan bawaan, supaya tidak hanya terbaca dari warna.
   function deltaText(value, opts) {
     opts = opts || {};
-    var unit = opts.unit || '%', pp = !!opts.pp;
+    var unit = opts.unit || '%', pp = !!opts.pp, arti = opts.naik || 'baik';
     if (value == null) return h`<span style="color:var(--text-300)">tanpa pembanding</span>`;
     if (Math.abs(value) < 0.05) return h`<span style="color:var(--text-300)">setara</span>`;
     var naik = value > 0;
-    return h`<span style="color:${naik ? 'var(--up)' : 'var(--down)'}">${naik ? '▲' : '▼'} ${Math.abs(value).toFixed(1).replace('.', ',')}${pp ? 'pp' : unit}</span>`;
+    var membaik = naik === (arti === 'baik');
+    var warna = arti === 'netral' ? 'var(--text-200)' : membaik ? 'var(--up)' : 'var(--down)';
+    return h`<span style="color:${warna}">${naik ? '▲' : '▼'} ${Math.abs(value).toFixed(1).replace('.', ',')}${pp ? 'pp' : unit}${arti === 'buruk' ? (membaik ? ' membaik' : ' memburuk') : ''}</span>`;
   }
 
   // IntelFilterBar markup (same styles/texts as IntelFilterBar.jsx).

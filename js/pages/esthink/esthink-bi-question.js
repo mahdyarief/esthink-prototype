@@ -36,6 +36,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
   function canSql() {
     try { return !!(B && typeof B.can === 'function' && B.can('question.sql')); } catch (e) { return false; }
   }
+  var SQL_DENIED = 'SQL hanya tersedia untuk peran Data Analyst dengan akses seluruh outlet.';
   function updateStudio(fn) {
     suppress = true;
     var ok = false;
@@ -337,7 +338,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         parts.push(h`<div style="font-size:11px;color:var(--warn);margin-top:5px">${preview.notes.join('; ')}</div>`);
       }
     }
-    return h`<section data-q-preview data-state="${s}"${preview.outdated ? h` data-outdated="true"` : ''} aria-live="polite" style="margin-top:14px;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)"><div style="font-weight:700;font-size:12.5px;margin-bottom:8px">Pratinjau</div>${parts}</section>`;
+    return h`<section data-q-preview data-state="${s}"${preview.outdated ? h` data-outdated="true"` : ''} aria-live="polite" style="margin-top:14px;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)"><div style="font-weight:700;font-size:12.5px;margin-bottom:8px">Pratinjau <span style="font-weight:400;color:var(--text-300)">· simulasi atas data contoh</span></div>${parts}</section>`;
   }
   function draftSnapshot() {
     return {
@@ -354,7 +355,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       return;
     }
     if (draft.kind === 'sql' && !canSql()) {
-      preview = Object.assign(emptyPreview(), { state: 'error', error: 'SQL hanya tersedia untuk peran Data Analyst dengan akses seluruh outlet.' });
+      preview = Object.assign(emptyPreview(), { state: 'error', error: SQL_DENIED });
       replacePreview();
       return;
     }
@@ -379,6 +380,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         if (!parsedFields.ok) {
           preview = Object.assign(emptyPreview(), { state: 'error', error: 'Query SQL tidak valid: ' + parsedFields.reason, sourceSim: sim });
           replacePreview();
+          if (/^\s*(?!select\b)[a-z]/i.test(draft.sql)) App.success('gap-i-s13-sql-rejected');
           return;
         }
         if (!parsedFields.measures || !parsedFields.measures.length) {
@@ -418,6 +420,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         outdated: false, sourceSim: sim
       };
       replacePreview();
+      if (parsedFields && rows.length) App.success('gap-i-s13-sql-ran');
     }, 600);
   }
 
@@ -469,7 +472,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var on = draft.kind === pair[0];
         return h`<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" data-state="${on ? 'active' : 'inactive'}" data-q-tab="${pair[0]}" style="padding:8px 14px;background:transparent;border:none;border-bottom:${on ? '2px solid var(--cyan)' : '2px solid transparent'};color:${on ? 'var(--cyan)' : 'var(--text-300)'};cursor:pointer;font-size:12.5px;font-weight:${on ? 600 : 500};margin-bottom:-1px">${pair[1]}</button>`;
       })}
-    </div>`;
+    </div>${!canSql() && draft.kind !== 'sql' ? h`<div data-q-sql-denied style="display:flex;align-items:center;gap:6px;margin-bottom:12px;font-size:11.5px;color:var(--text-300)">${App.icon('Lock', 12)} ${SQL_DENIED}</div>` : ''}`;
   }
   function builderHtml(st, baseId, baseT) {
     var dims = availableDims(baseId, baseT);
@@ -504,8 +507,8 @@ App.page('esthink-bi-question', async function (el, ctx) {
   function sqlHtml() {
     var blocked = !canSql();
     return h`<div data-q-panel="sql">
-      ${blocked ? h`<div role="alert" data-q-sql-denied style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(220,38,38,.3);background:var(--down-dim,rgba(220,38,38,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${App.icon('Lock', 14)}<div>SQL editor hanya tersedia untuk peran Data Analyst dengan akses seluruh outlet. Akun aktif tidak dapat menjalankan atau menyimpan definisi SQL.</div></div>` : ''}
-      ${ui.field({ label: 'Query SQL', id: 'q-sql', hint: 'Satu pernyataan SELECT read-only. Kata tulis di dalam string literal tidak ditolak.', span: 1, control: h`<textarea id="q-sql" data-q-sql rows="7" aria-label="Query SQL"${blocked ? h` readonly aria-readonly="true"` : ''} class="textarea" style="width:100%;font-family:var(--font-mono);font-size:12px;line-height:1.55">${draft.sql || ''}</textarea>` })}
+      ${blocked ? h`<div role="alert" data-q-sql-denied style="display:flex;align-items:flex-start;gap:8px;padding:9px 12px;margin-bottom:12px;border:1px solid rgba(220,38,38,.3);background:var(--down-dim,rgba(220,38,38,.1));border-radius:var(--radius);font-size:12.5px;color:var(--text-100)">${App.icon('Lock', 14)}<div>${SQL_DENIED} Akun aktif tidak dapat menjalankan atau menyimpan definisi SQL.</div></div>` : ''}
+      ${ui.field({ label: 'Query SQL', id: 'q-sql', hint: 'Satu pernyataan SELECT. SQL dibaca di browser dan dihitung dari data contoh, tidak dikirim ke database.', span: 1, control: h`<textarea id="q-sql" data-q-sql rows="7" aria-label="Query SQL"${blocked ? h` readonly aria-readonly="true"` : ''} class="textarea" style="width:100%;font-family:var(--font-mono);font-size:12px;line-height:1.55">${draft.sql || ''}</textarea>` })}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
         <button type="button" class="btn-sm" data-q-run${blocked ? h` disabled` : ''}>${App.icon('Play', 13)} Jalankan pratinjau</button>
         <span style="font-size:11px;color:var(--text-300)">Contoh query terisi otomatis dari tabel terpilih.</span>
@@ -737,7 +740,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     }
     if (q.kind === 'sql' && !canSql()) {
       var isNewOrChanged = action === 'copy' ? true : (!stored || definitionChanged(stored, q));
-      if (isNewOrChanged) reasons.push('SQL editor hanya tersedia untuk peran Data Analyst dengan akses seluruh outlet. Akun aktif tidak dapat menyimpan definisi SQL baru atau yang diubah.');
+      if (isNewOrChanged) reasons.push(SQL_DENIED + ' Akun aktif tidak dapat menyimpan definisi SQL baru atau yang diubah.');
     }
     if (reasons.length) return { ok: false, message: reasons.join(' ') };
     return { ok: true, question: q, parsed: parsed };

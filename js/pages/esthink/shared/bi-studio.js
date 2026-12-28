@@ -6,6 +6,7 @@
 // Libs: lib/biStudio.js. Loaded by the BI pages via App.load.
 import '../../../../src/lib/csv.js';
 import '../../../../src/lib/format.js';
+import './intelligence-filters.js';
 (function () {
   'use strict';
   var App = window.App;
@@ -90,89 +91,6 @@ import '../../../../src/lib/format.js';
       }
     };
   }
-  var OUTLET_CODE_FALLBACK = { 'OUT-01': 'Kelapa Gading Flagship', 'OUT-04': 'Kopi Lumbung Kemang' };
-  var outletMasterNames = null;
-  (function loadOutletMaster() {
-    try {
-      if (!(window.App && typeof window.App.lib === 'function')) return;
-      window.App.lib('lib/esthinkData.js').then(function (D) {
-        if (!D || !Array.isArray(D.OUTLETS)) return;
-        outletMasterNames = {};
-        D.OUTLETS.forEach(function (o) {
-          if (!o || !o.name) return;
-          [o.id, o.code, o.name].filter(Boolean).forEach(function (k) {
-            outletMasterNames[String(k).trim().toLowerCase()] = o.name;
-          });
-        });
-        try { window.dispatchEvent(new Event(EVT)); } catch (e) {}
-      }).catch(function () {});
-    } catch (e) {}
-  })();
-  function outletKeysFor(B, rawVal) {
-    var out = [];
-    function add(v) {
-      if (v == null) return;
-      var trimmed = String(v).trim();
-      if (!trimmed) return;
-      var norm = B.normOutletKey(trimmed);
-      if (norm && out.indexOf(norm) < 0) out.push(norm);
-      var low = trimmed.toLowerCase();
-      if (out.indexOf(low) < 0) out.push(low);
-    }
-    var raw = String(rawVal == null ? '' : rawVal).trim();
-    if (!raw) return out;
-    add(raw);
-    var alias = OUTLET_CODE_FALLBACK[raw.toUpperCase()];
-    if (alias) add(alias);
-    var master = outletMasterNames && outletMasterNames[raw.toLowerCase()];
-    if (master) add(master);
-    ((B && B.BI_OUTLETS) || []).forEach(function (o) {
-      if (!o) return;
-      if (B.normOutletKey(o.outlet_id) === B.normOutletKey(raw) || B.normOutletKey(o.outlet) === B.normOutletKey(raw)) {
-        add(o.outlet); add(o.outlet_id);
-      }
-    });
-    return out;
-  }
-  function scopedOutlets(B, ds) {
-    try {
-      var scope = B && typeof B.scopeOf === 'function' ? B.scopeOf() : null;
-      if (scope && scope.all === true) return { scoped: false, values: null };
-      if (scope && scope.all === false) {
-        var siteDim = ds && ds.siteDim;
-        var allowed = [];
-        if (siteDim) {
-          try { allowed = (B.distinctValues(siteDim) || []).slice(); } catch (e) { allowed = []; }
-        }
-        return { scoped: true, values: allowed };
-      }
-    } catch (e) { /* terus ke cadangan lama */ }
-    try {
-      var stt = (window.App && window.App.state) || {};
-      var auth = stt.auth || {};
-      var role = String(auth.esthinkRole || auth.role || stt.role || '').trim().toLowerCase();
-      var raw = Array.isArray(auth.outlets) ? auth.outlets.map(function (v) { return String(v).trim(); }).filter(Boolean) : [];
-      var scoped = role === 'outlet_mgr' || raw.length > 0;
-      if (!scoped) return { scoped: false, values: null };
-      var siteDim = ds && ds.siteDim;
-      var allowed = [];
-      if (siteDim) {
-        var distinct = [];
-        try { distinct = B.distinctValues(siteDim) || []; } catch (e) { distinct = []; }
-        raw.forEach(function (v) {
-          var keys = outletKeysFor(B, v);
-          distinct.forEach(function (dv) {
-            var norm = B.normOutletKey(dv);
-            var low = String(dv).trim().toLowerCase();
-            if (keys.indexOf(norm) >= 0 || keys.indexOf(low) >= 0) {
-              if (allowed.indexOf(dv) < 0) allowed.push(dv);
-            }
-          });
-        });
-      }
-      return { scoped: true, values: allowed };
-    } catch (e) { return { scoped: true, values: [] }; }
-  }
 
   (function injectBiMobileCss() {
     try {
@@ -186,12 +104,11 @@ import '../../../../src/lib/format.js';
         '.bi-prep-settings .input,.bi-prep-settings .select{width:100%!important;max-width:100%!important;box-sizing:border-box}' +
         '.bi-mon-row{grid-template-columns:minmax(0,1fr)!important}' +
         '.bi-mon-row>*{min-width:0!important}' +
-        '.bi-mon button,.bi-mon a,.bi-mon select,.bi-lineage button,.bi-lineage a,.bi-lineage select,.bi-lineage input,[data-bi-health-monitor]{min-height:44px}' +
+        '.bi-mon button,.bi-mon a,.bi-mon select,.bi-lineage button,.bi-lineage a,.bi-lineage select,.bi-lineage input,[data-bi-health-monitor],[data-bi-card-action="explore-menu"]{min-height:44px}' +
+        '[data-bi-card-action="explore-menu"]{min-width:44px}' +
         '[data-bi-card]{grid-column:span 12 / span 12!important}' +
         '[data-bi-card][data-bi-vis="kpi"]{grid-column:span 6 / span 6!important}' +
         '[data-bi-card][data-bi-vis="kpi"] [data-bi-card-body]>div>div:first-child{font-size:20px!important;overflow-wrap:anywhere}' +
-        '.bi-explore-filters>label{min-width:0!important;max-width:100%!important;flex:1 1 100%!important}' +
-        '.bi-explore-filters .select{width:100%!important;max-width:100%!important;box-sizing:border-box}' +
         '}';
       (document.head || document.documentElement).appendChild(style);
     } catch (e) {}
@@ -294,6 +211,30 @@ import '../../../../src/lib/format.js';
     var auth = (App.state && App.state.auth) || {};
     return String(auth.email || '').trim().toLowerCase();
   }
+  function currentAuthName() {
+    var auth = (App.state && App.state.auth) || {};
+    return String(auth.name || '').trim() || 'Citra Lestari';
+  }
+  /** Tanggal yang diketik memicu change di tiap angka; terapkan sesudah pengguna berhenti mengetik.
+   *  Nilainya disimpan saat itu juga, supaya tidak hilang bila halaman digambar ulang selagi menunggu. */
+  var dateWaits = new Map(), dateTimer = null;
+  function whenDateSettles(el, input, apply) {
+    var value = input.value;
+    dateWaits.set(input.hasAttribute('data-bi-from') ? 'from' : 'to', function () { if (el.isConnected) apply(value); });
+    var wait = function () {
+      clearTimeout(dateTimer);
+      dateTimer = setTimeout(function () {
+        var list = Array.from(dateWaits.values());
+        dateWaits.clear();
+        var focused = ['[data-bi-from]', '[data-bi-to]'].find(function (x) { return document.activeElement.matches(x); });
+        list.forEach(function (run) { run(); });
+        var again = focused && el.querySelector(focused);
+        if (again) again.focus({ preventScroll: true });
+      }, value < '1000' ? 2500 : 700); // tahun yang belum lengkap atau kosong berarti masih diketik
+    };
+    input.onkeydown = wait; // angka yang tidak mengubah nilai tidak memicu change
+    wait();
+  }
   /** Metrik hitung ini dibuat atau dimiliki akun aktif. */
   function isCreator(c) {
     var me = currentEmail();
@@ -316,8 +257,39 @@ import '../../../../src/lib/format.js';
   function drillTargetOf(B, dim, v, measureDefs, calcDefs) {
     var next = (B.BI_DRILL || {})[dim];
     if (!next) return null;
-    var tables = ((B.BI_DIMS || []).find(function (d) { return d.id === next; }) || {}).tables || [];
-    return v.values.length && v.values.every(function (id) { return B.tablesOfMeasure(id, measureDefs, calcDefs).every(function (t) { return tables.indexOf(t) >= 0; }); }) ? next : null;
+    return v.values.length && coversDim(B, next, v.values, measureDefs, calcDefs) ? next : null;
+  }
+  /** Semua tabel di balik ukuran ini punya dimensi itu. */
+  function coversDim(B, dim, values, measureDefs, calcDefs) {
+    var tables = ((B.BI_DIMS || []).find(function (d) { return d.id === dim; }) || {}).tables || [];
+    return values.every(function (id) { return B.tablesOfMeasure(id, measureDefs, calcDefs).every(function (t) { return tables.indexOf(t) >= 0; }); });
+  }
+  /** Nilai yang dipilih pada satu tingkat rincian: dimensi baris, lalu dimensi kolomnya bila ada. */
+  function picksOf(step) { return [step, step && step.also].filter(function (x) { return x && x.dim; }); }
+  /** Visual sesudah dirinci. path: [{ dim, value, also, to }]; dim kosong bila dirinci tanpa memilih satu nilai. */
+  function drilled(B, v, path) {
+    var last = path[path.length - 1];
+    if (!last) return { visual: v, dim: (v.axis || [])[0] };
+    var filters = Object.assign({}, v.filters || {});
+    path.forEach(function (p) { picksOf(p).forEach(function (x) { filters[x.dim] = [x.value]; }); });
+    // Top N dipilih untuk dimensi awal, jadi tidak ikut memotong rinciannya.
+    var next = Object.assign({}, v, { filters: filters, topN: 0, axis: [last.to].concat((v.axis || []).slice(1)) });
+    var auto = B.autoVisual([last.to]);
+    // Angka tunggal dirinci menjadi grafik yang ikut menampilkan periode pembanding.
+    if (isFlat(v)) Object.assign(next, { type: auto, w: Math.max(6, v.w), h: Math.max(2, v.h), compareSeries: true });
+    else if (auto !== 'line' && ['line', 'area'].indexOf(v.type) >= 0) next.type = auto;
+    return { visual: next, dim: last.to };
+  }
+  /** Jejak rincian dengan tombol Naik. path seperti pada drilled; dim: dimensi yang sedang tampil. */
+  function drillTrail(B, path, dim) {
+    if (!path.length) return '';
+    return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;margin-bottom:6px;color:var(--text-200)"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px 6px;font-size:11px" aria-label="Naik satu tingkat" data-bi-card-action="drill-up">${App.icon('CornerLeftUp', 11)} Naik</button>${path.map(function (p) { return picksOf(p).map(function (x) { return h`<span>${dimName(B, x.dim)}: <b>${B.dimLabel(x.dim, x.value)}</b> ›</span>`; }); })}<span style="color:var(--cyan);font-weight:600">${dimName(B, dim)}</span></div>`;
+  }
+  /** Isi dashboard baru yang masih kosong untuk satu model data. */
+  function blankReport(B, st, datasetId) {
+    var ds = (st.datasets || []).find(function (d) { return d.id === datasetId; }) || st.datasets[0];
+    return { id: B.uid('dash'), name: 'Report baru', kind: 'custom', domain: ds ? (ds.domain || 'Retail & F&B') : 'Retail & F&B', dataset: ds ? ds.id : 'ds-kinerja', owner: currentAuthName(),
+      updated: '25 Nov 2026', share: { roles: ['Organization Admin'] }, schedule: null, slicers: [ds ? ds.siteDim : 'outlet', 'tanggal'], range: ds ? ds.range : App.clone(B.DEFAULT_RANGE), visuals: [] };
   }
   function closestCardId(t) {
     var c = t.closest && t.closest('[data-bi-card]');
@@ -394,15 +366,28 @@ import '../../../../src/lib/format.js';
   function isFlatType(type) { return ['kpi', 'gauge', 'text'].indexOf(type) >= 0; }
   var isFlat = function (v) { return isFlatType(v.type) || (v.type === 'funnel' && !(v.axis || []).length); };
   var cmp = function (v, a) { return v != null && (a.op === '>' ? v > a.value : a.op === '>=' ? v >= a.value : a.op === '<' ? v < a.value : v <= a.value); };
+  /** Filter dashboard dipersempit filter widget (BR-DB-04). clash: keduanya tidak beririsan, jadi hasilnya kosong;
+   *  runQuery sendiri membaca daftar kosong sebagai tanpa filter. */
+  function narrowFilters(visual, filters) {
+    var out = {}, clash = false;
+    [filters || {}, visual.filters || {}].forEach(function (src) {
+      Object.keys(src).forEach(function (k) {
+        if (!src[k] || !src[k].length) return;
+        out[k] = out[k] ? out[k].filter(function (x) { return src[k].indexOf(x) >= 0; }) : src[k];
+        if (!out[k].length) clash = true;
+      });
+    });
+    return { filters: out, clash: clash };
+  }
   function visualData(B, visual, ctx) {
     var dims = isFlat(visual) ? [] : (visual.axis || []).concat(visual.legend || []);
-    var merged = Object.assign({}, ctx.filters || {});
-    Object.keys(visual.filters || {}).forEach(function (k) {
-      var val = visual.filters[k];
-      if (val && val.length) merged[k] = merged[k] && merged[k].length ? merged[k].filter(function (x) { return val.indexOf(x) >= 0; }) : val;
-    });
+    var narrow = narrowFilters(visual, ctx.filters);
     if (!visual.values || !visual.values.length) return { rows: [], notes: [] };
-    var res = B.runQuery({ dims: dims, measures: visual.values, filters: merged, from: ctx.from, to: ctx.to, measureDefs: ctx.measureDefs, calcDefs: ctx.calcDefs });
+    // Tabel tanpa dimensi pengunci tidak bisa dibatasi ke lokasi itu, jadi ditolak alih-alih ditampilkan utuh.
+    if (ctx.lockDim && !coversDim(B, ctx.lockDim, visual.values, ctx.measureDefs, ctx.calcDefs)) return { rows: [], notes: [], denied: true };
+    var query = { dims: dims, measures: visual.values, filters: narrow.filters, from: ctx.from, to: ctx.to, measureDefs: ctx.measureDefs, calcDefs: ctx.calcDefs };
+    if (narrow.clash) return { rows: [], notes: [], query: query, clash: true };
+    var res = B.runQuery(query);
     if (res.denied) return { rows: [], notes: [], denied: true };
     var rows = res.rows;
     if (visual.sort && visual.sort !== 'none' && visual.axis && visual.axis[0] && !(visual.legend || []).length && visual.values[0]) {
@@ -412,7 +397,7 @@ import '../../../../src/lib/format.js';
         : function (a, b) { return ((a[m] == null ? Infinity : a[m]) - (b[m] == null ? Infinity : b[m])); });
     }
     if (visual.topN > 0 && !(visual.legend || []).length) rows = rows.slice(0, visual.topN);
-    return { rows: rows, notes: res.notes, total: res.total(rows), cut: rows.length < res.rows.length };
+    return { rows: rows, notes: res.notes, total: res.total(rows), cut: rows.length < res.rows.length, query: query };
   }
 
   // Pivot: rows per axis value, columns per legend value (first measure).
@@ -432,14 +417,30 @@ import '../../../../src/lib/format.js';
   function hint(children) {
     return h`<div style="min-height:60px;display:grid;place-items:center;font-size:12px;color:var(--text-300);text-align:center"><div>${children}</div></div>`;
   }
+  function pickAttrs(dim, value) { return h` data-bi-pick-dim="${dim}" data-bi-pick-value="${String(value)}"`; }
+  function pickColAttrs(dim, value) { return h` data-bi-pick-col-dim="${dim}" data-bi-pick-col-value="${String(value)}"`; }
+  /** Pilihan dari elemen yang diklik: { dim, value, also }, atau null. also: dimensi kolom pada sel matriks dan peta panas. */
+  function readPick(B, target) {
+    var get = function (name) {
+      var node = target.closest('[' + name + 'dim]'), dim = node && node.getAttribute(name + 'dim');
+      // Atribut selalu teks; ambil nilai aslinya supaya filter cocok.
+      return node && { dim: dim, value: B.valueFromText(dim, node.getAttribute(name + 'value')) };
+    };
+    var main = get('data-bi-pick-');
+    return main && Object.assign(main, { also: get('data-bi-pick-col-') });
+  }
+  /** Label baris; berupa tombol bila barisnya bisa diklik, supaya bisa dipakai lewat keyboard. */
+  function rowLabel(B, dim, value, pickAttr) {
+    return pickAttr ? h`<button type="button"${pickAttrs(dim, value)} style="background:none;border:0;padding:0;font:inherit;color:var(--cyan);cursor:pointer;text-align:left">${B.dimLabel(dim, value)}</button>` : B.dimLabel(dim, value);
+  }
   function dataTable(B, data, dims, ms, pickAttr) {
     var rows = data.rows;
     var totals = ms.map(function (m) { var t = data.total[m.id]; return m.fmt === 'pct' ? null : t == null && m.agg === 'sum' ? 0 : t; });
     var head = dims.map(function (d) { return h`<th>${dimName(B, d)}</th>`; }).concat(ms.map(function (m) { return h`<th style="text-align:right">${m.label}</th>`; }));
     var body = rows.map(function (r) {
-      var cells = dims.map(function (d) { return h`<td style="font-weight:500">${B.dimLabel(d, r[d])}</td>`; })
+      var cells = dims.map(function (d, i) { return h`<td style="font-weight:500">${rowLabel(B, d, r[d], pickAttr && !i)}</td>`; })
         .concat(ms.map(function (m) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px">${B.fmtValue(r[m.id], m.fmt)}</td>`; }));
-      var rowAttr = dims.length && pickAttr ? h` data-bi-pick-dim="${dims[0]}" data-bi-pick-value="${String(r[dims[0]])}" style="cursor:pointer"` : '';
+      var rowAttr = dims.length && pickAttr ? h`${pickAttrs(dims[0], r[dims[0]])} style="cursor:pointer"` : '';
       return h`<tr${rowAttr}>${cells}</tr>`;
     });
     var totalRow = dims.length ? h`<tr style="font-weight:700;background:var(--bg-overlay)"><td colspan="${dims.length}">${data.cut ? 'Total ' + rows.length + ' baris yang tampil' : 'Total'}</td>${totals.map(function (t, i) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px">${t == null ? '' : B.fmtValue(t, ms[i].fmt)}</td>`; })}</tr>` : '';
@@ -453,12 +454,12 @@ import '../../../../src/lib/format.js';
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
     var bg = function (v) { return v == null ? 'transparent' : 'rgba(99,102,241,' + (0.08 + 0.5 * (hi === lo ? 0 : (v - lo) / (hi - lo))) + ')'; };
     var body = p.data.map(function (r) {
-      var rowAttr = pickAttr ? h` data-bi-pick-dim="${axis}" data-bi-pick-value="${String(r[axis])}" style="cursor:pointer"` : '';
-      return h`<tr${rowAttr}><td style="font-weight:500">${B.dimLabel(axis, r[axis])}</td>${cols.map(function (c) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px;background:${bg(r[String(c)])}">${B.fmtValue(r[String(c)], m.fmt)}</td>`; })}</tr>`;
+      var rowAttr = pickAttr ? h`${pickAttrs(axis, r[axis])} style="cursor:pointer"` : '';
+      return h`<tr${rowAttr}><td style="font-weight:500">${rowLabel(B, axis, r[axis], pickAttr)}</td>${cols.map(function (c) { return h`<td${pickAttr && r[String(c)] != null ? pickColAttrs(legend, c) : ''} style="text-align:right;font-family:var(--font-mono);font-size:12px;background:${bg(r[String(c)])}">${B.fmtValue(r[String(c)], m.fmt)}</td>`; })}</tr>`;
     });
     return h`<div style="overflow:auto;max-height:340px"><table class="table dtable"><thead><tr><th>${dimName(B, axis)} \\ ${dimName(B, legend)}</th>${cols.map(function (c) { return h`<th style="text-align:right">${B.dimLabel(legend, c)}</th>`; })}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
-  function heatmapGrid(B, rows, axis, legend, m, height) {
+  function heatmapGrid(B, rows, axis, legend, m, height, pickAttr) {
     if (!legend) return hint(h`Peta panas butuh dimensi di <b>Legenda / Kolom</b>.`);
     var xs = Array.from(new Set(rows.map(function (r) { return r[legend]; }))).sort(B.dimSort(legend));
     var ys = Array.from(new Set(rows.map(function (r) { return r[axis]; })));
@@ -470,7 +471,7 @@ import '../../../../src/lib/format.js';
     ys.forEach(function (y) {
       cells.push(h`<div style="color:var(--text-200);align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${B.dimLabel(axis, y)}</div>`);
       xs.forEach(function (x) {
-        cells.push(h`<div title="${B.dimLabel(axis, y)} · ${B.dimLabel(legend, x)}: ${B.fmtValue(get(y, x), m.fmt)}" style="background:${col(get(y, x))};border-radius:3px;padding:7px 4px;text-align:center;font-family:var(--font-mono);color:var(--text-100)">${B.fmtValue(get(y, x), m.fmt)}</div>`);
+        cells.push(h`<div${pickAttr ? h`${pickAttrs(axis, y)}${get(y, x) != null ? pickColAttrs(legend, x) : ''}` : ''} title="${B.dimLabel(axis, y)} · ${B.dimLabel(legend, x)}: ${B.fmtValue(get(y, x), m.fmt)}" style="cursor:${pickAttr ? 'pointer' : 'default'};background:${col(get(y, x))};border-radius:3px;padding:7px 4px;text-align:center;font-family:var(--font-mono);color:var(--text-100)">${B.fmtValue(get(y, x), m.fmt)}</div>`);
       });
     });
     return h`<div style="display:grid;grid-template-columns:150px repeat(${xs.length},1fr);gap:3px;font-size:10.5px;min-height:${Math.max(0, height - 40)}px">${cells}</div>`;
@@ -513,7 +514,19 @@ import '../../../../src/lib/format.js';
     return h`<div style="min-height:${height}px;display:flex;flex-direction:column;justify-content:center">${wrap}<div style="font-size:10px;color:var(--text-300);margin-top:6px;text-align:center">Skematis · warna makin pekat = ${String(m.label).toLowerCase()} makin tinggi</div></div>`;
   }
 
-  // Builds the visual body. opts: {compact, highlight}. Returns {html, chart} where
+  function rangeText(r) {
+    var f = App.libSync('lib/intelFilter.js').fmtTanggal;
+    return r.from === r.to ? f(r.from) : f(r.from) + ' – ' + f(r.to);
+  }
+  function compareLine(B, m, now, past) {
+    if (!past) return '';
+    var lalu = past.values[m.id];
+    return h`<div data-bi-compare-line style="font-size:11px;margin-top:4px;color:var(--text-300)">${lalu == null
+      ? 'Pembanding ' + rangeText(past) + ' tidak tersedia'
+      : h`${window.EsthinkIntel.deltaText(B.changeOf(m, now, lalu), { pp: m.fmt === 'pct', naik: B.riseMeaning(m.id) })} dari ${B.fmtValue(lalu, m.fmt)} (${rangeText(past)})`}</div>`;
+  }
+
+  // Builds the visual body. ctx.compare: id pembanding periode. opts: {compact, highlight}. Returns {html, chart} where
   // chart (optional) is a spec mounted later by mountCharts via App.ui.chart with
   // pick handling. Non-chart bodies are plain markup with data-bi-pick-* attrs.
   function visualBody(B, visual, ctx, opts) {
@@ -541,7 +554,7 @@ import '../../../../src/lib/format.js';
 
     if (visual.type === 'kpi') {
       var v = rows[0] ? rows[0][m0.id] : null;
-      return { html: h`<div style="height:${height}px;display:flex;flex-direction:column;justify-content:center"><div style="font-size:26px;font-weight:700;font-family:var(--font-mono);color:var(--text-100)">${B.fmtValue(v, m0.fmt)}</div>${visual.alert && v != null ? h`<div style="font-size:11px;margin-top:4px;color:${cmp(v, visual.alert) ? 'var(--down)' : 'var(--up)'}">${cmp(v, visual.alert) ? 'Melewati' : 'Di dalam'} batas alert ${visual.alert.op} ${B.fmtValue(visual.alert.value, m0.fmt)}</div>` : ''}${!visual.alert && m0.desc ? h`<div style="font-size:10.5px;color:var(--text-300);margin-top:4px">${m0.desc}</div>` : ''}</div>`, notes: notes };
+      return { html: h`<div style="height:${height}px;display:flex;flex-direction:column;justify-content:center"><div style="font-size:26px;font-weight:700;font-family:var(--font-mono);color:var(--text-100)">${B.fmtValue(v, m0.fmt)}</div>${compareLine(B, m0, v, B.comparePeriod(data.query, ctx.compare))}${visual.alert && v != null ? h`<div style="font-size:11px;margin-top:4px;color:${cmp(v, visual.alert) ? 'var(--down)' : 'var(--up)'}">${cmp(v, visual.alert) ? 'Melewati' : 'Di dalam'} batas alert ${visual.alert.op} ${B.fmtValue(visual.alert.value, m0.fmt)}</div>` : ''}${!visual.alert && m0.desc ? h`<div style="font-size:10.5px;color:var(--text-300);margin-top:4px">${m0.desc}</div>` : ''}</div>`, notes: notes };
     }
     if (visual.type === 'gauge') {
       return { html: gaugeSvg(B, rows[0] ? rows[0][m0.id] : null, m0, Number(visual.gaugeMax) || (m0.fmt === 'pct' ? 100 : null), visual.alert, height), notes: notes };
@@ -556,7 +569,7 @@ import '../../../../src/lib/format.js';
     if (visual.type === 'denah') return { html: denahBody(B, rows, axis, m0, visual.alert, height, hasPick, dimOf), notes: notes };
     if (visual.type === 'table') return { html: dataTable(B, data, visual.axis || [], (visual.values || []).map(M), hasPick), notes: notes };
     if (visual.type === 'matrix') return { html: matrixTable(B, rows, axis, legend, m0, hasPick), notes: notes };
-    if (visual.type === 'heatmap') return { html: heatmapGrid(B, rows, axis, legend, m0, height), notes: notes };
+    if (visual.type === 'heatmap') return { html: heatmapGrid(B, rows, axis, legend, m0, height, hasPick), notes: notes };
 
     // Chart types -> spec consumed by mountChart (Apex via App.ui.chart).
     var spec = { type: visual.type, axis: axis, legend: legend, values: (visual.values || []).slice(), height: height, alert: visual.alert || null, labels: !!visual.labels };
@@ -581,7 +594,20 @@ import '../../../../src/lib/format.js';
       if (hasLegend) {
         var p = pivot(rows, axis, legend, m0.id);
         cdata = p.data;
+        spec.legendValues = p.series.map(function (s) { return rows.find(function (r) { return String(r[legend]) === s; })[legend]; });
         seriesMeta = p.series.map(function (s) { return { key: s, name: B.dimLabel(legend, s), fmt: m0.fmt }; });
+      }
+      var past = visual.compareSeries && visual.type === 'bar' && !hasLegend && seriesMeta.length === 1 ? B.comparePeriod(data.query, ctx.compare) : null;
+      if (past && past.values[m0.id] != null) {
+        cdata = rows.map(function (r) {
+          var lalu = past.rows.find(function (x) { return x[axis] === r[axis]; });
+          return Object.assign({ _lalu: lalu ? lalu[m0.id] : null }, r);
+        });
+        // Yang hanya ada di periode lalu justru penurunan terbesar, jadi tetap digambar.
+        if (!data.cut) past.rows.forEach(function (x) {
+          if (!rows.some(function (r) { return r[axis] === x[axis]; })) cdata.push(Object.assign({}, x, Object.fromEntries([['_lalu', x[m0.id]], [m0.id, null]])));
+        });
+        seriesMeta = [Object.assign(seriesMeta[0], { name: rangeText(past.now) }), { key: '_lalu', name: rangeText(past), fmt: m0.fmt }];
       }
       spec.chartType = visual.type === 'hbar' || visual.type === 'stacked' ? 'bar' : visual.type === 'combo' ? 'combo' : visual.type;
       spec.horizontal = visual.type === 'hbar';
@@ -607,7 +633,7 @@ import '../../../../src/lib/format.js';
     spec.pickAttr = hasPick;
     spec.dimOf = dimOf;
     spec.axis = axis;
-    return { html: h`<div data-bi-chart-host></div>`, chart: spec, notes: notes };
+    return { html: h`<div data-bi-chart-host style="min-height:${spec.height}px"></div>`, chart: spec, notes: notes };
   }
 
   function withNotes(body, notes) {
@@ -707,39 +733,49 @@ import '../../../../src/lib/format.js';
     if (hostEl._biPickWired) return;
     hostEl._biPickWired = true;
     hostEl.addEventListener('click', function (e) {
-      if (!onPick) return;
-      var rect = hostEl.getBoundingClientRect();
-      if (!rect.width) return;
-      var idx = -1;
-      if (spec.chartType === 'donut' || spec.chartType === 'scatter') {
-        // nearest point by x fraction
-        var frac = (e.clientX - rect.left) / rect.width;
-        idx = Math.max(0, Math.min(spec.pickValues.length - 1, Math.round(frac * (spec.pickValues.length - 1))));
-      } else {
-        // category index by x fraction over plot area (approx: full width)
-        var frac2 = (e.clientX - rect.left) / rect.width;
-        idx = Math.max(0, Math.min(spec.pickValues.length - 1, Math.floor(frac2 * spec.pickValues.length)));
-      }
-      if (idx >= 0 && spec.pickValues[idx] != null) onPick(spec.axis, spec.pickValues[idx]);
+      var idx = onPick ? pickIndex(hostEl, spec, e) : -1;
+      if (!(idx >= 0 && spec.pickValues[idx] != null)) return;
+      var bar = spec.legendValues && e.target.closest('.apexcharts-bar-area');
+      onPick(spec.axis, spec.pickValues[idx], e, bar ? { dim: spec.legend, value: spec.legendValues[+bar.closest('.apexcharts-series').getAttribute('data:realIndex')] } : null);
     });
+  }
+  /** Indeks data yang diklik, atau -1 bila klik jatuh di luar grafik (misalnya di legenda). */
+  function pickIndex(hostEl, spec, e) {
+    var marks = Array.from(hostEl.querySelectorAll('.apexcharts-bar-area, .apexcharts-pie-area, .apexcharts-scatter-series .apexcharts-marker'));
+    if (marks.indexOf(e.target) >= 0) return +e.target.getAttribute('j');
+    if (spec.chartType === 'donut' || !e.target.closest('.apexcharts-svg')) return -1;
+    var plot = hostEl.querySelector('.apexcharts-grid').getBoundingClientRect();
+    if (e.clientY > plot.bottom || e.clientX < plot.left - 8 && !spec.horizontal) return -1;
+    if (!marks.length) {
+      var frac = (e.clientX - plot.left) / plot.width;
+      return Math.max(0, Math.min(spec.pickValues.length - 1, Math.round(frac * (spec.pickValues.length - 1))));
+    }
+    // Di antara batang atau titik: ambil yang terdekat.
+    var jarak = marks.map(function (m) {
+      var r = m.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY;
+      return spec.chartType === 'scatter' ? Math.hypot(dx, dy) : Math.abs(spec.horizontal ? dy : dx);
+    });
+    return +marks[jarak.indexOf(Math.min.apply(null, jarak))].getAttribute('j');
   }
 
   // ── Slicers (ported from BiBuilder) ───────────────────────────────────────
-  // state: { range, site, slicerVals }; callbacks: { onRange, onSite, onSlicerVals, onAddSlicer }
+  // opts.siteDim kosong: tanpa pilihan lokasi. opts.siteAttrs: atribut tambahan untuk pilihan itu. opts.extra: dimensi yang tampil selain lokasi.
+  // state: { range, site, slicerVals, compare }; pilihan pembanding hanya tampil bila compare diisi. callbacks: { onRange, onSite, onSlicerVals, onAddSlicer }
   function slicersHtml(B, draft, state, cbs, opts) {
     opts = opts || {};
     var siteDim = opts.siteDim;
     var slicers = draft.slicers || [];
-    var extra = slicers.filter(function (s) { return ['outlet', 'tanggal', siteDim].indexOf(s) < 0; });
-    var siteLabel = dimName(B, siteDim).toLowerCase();
-    var siteOpts = [h`<option value="all">Semua ${siteLabel}</option>`].concat(B.distinctValues(siteDim).map(function (v) { return h`<option value="${String(v)}"${state.site === String(v) ? h` selected` : ''}>${B.dimLabel(siteDim, v)}</option>`; }));
+    var extra = opts.extra || slicers.filter(function (s) { return ['outlet', 'tanggal', siteDim].indexOf(s) < 0; });
+    var siteLabel = siteDim ? dimName(B, siteDim).toLowerCase() : '';
+    var siteOpts = !siteDim ? [] : [h`<option value="all">Semua ${siteLabel}</option>`].concat(B.distinctValues(siteDim).map(function (v) { return h`<option value="${String(v)}"${state.site === String(v) ? h` selected` : ''}>${B.dimLabel(siteDim, v)}</option>`; }));
     var extraControls = extra.map(function (dim) {
       var cur = (state.slicerVals[dim] || [])[0] || '';
       var so = [h`<option value="">Semua ${dimName(B, dim).toLowerCase()}</option>`].concat(B.distinctValues(dim).map(function (v) { return h`<option value="${String(v)}"${cur === String(v) ? h` selected` : ''}>${B.dimLabel(dim, v)}</option>`; }));
       return h`<select aria-label="${dimName(B, dim)}" data-bi-extra="${dim}" class="select" style="width:160px;padding:5px 8px">${so}</select>`;
     });
     var addControl = opts.readOnly ? '' : h`<select aria-label="Tambah slicer" data-bi-add-slicer class="select" style="width:130px;padding:5px 8px"><option value="">+ Slicer</option>${(opts.dims || B.BI_DIMS).filter(function (d) { return slicers.indexOf(d.id) < 0 && d.id !== siteDim && ['tanggal', 'bulan'].indexOf(d.id) < 0; }).map(function (d) { return h`<option value="${d.id}">${d.label}</option>`; })}</select>`;
-    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}<select aria-label="${dimName(B, siteDim)}" data-bi-site class="select" style="width:200px;padding:5px 8px">${siteOpts}</select><input type="date" aria-label="Dari" data-bi-from value="${state.range.from}" max="${state.range.to}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date" aria-label="Sampai" data-bi-to value="${state.range.to}" min="${state.range.from}" max="2026-11-25" class="input" style="width:138px;padding:5px 8px">${extraControls}${addControl}</div>`;
+    var compareControl = state.compare == null ? '' : h`<select aria-label="Pembanding periode" data-bi-compare class="select" style="width:180px;padding:5px 8px">${App.libSync('lib/intelFilter.js').COMPARISONS.map(function (c) { return h`<option value="${c.id}"${state.compare === c.id ? h` selected` : ''}>${c.label}</option>`; })}</select>`;
+    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}<input type="date" aria-label="Dari" data-bi-from value="${state.range.from}" max="${state.range.to}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date" aria-label="Sampai" data-bi-to value="${state.range.to}" min="${state.range.from}" max="2026-11-25" class="input" style="width:138px;padding:5px 8px">${compareControl}${extraControls}${addControl}</div>`;
   }
 
   // ── CalcModal (ported from BiModel.jsx) ───────────────────────────────────
@@ -788,7 +824,9 @@ import '../../../../src/lib/format.js';
   }
 
   // ── VisualCard (ported from BiBuilder, minus drag/resize wiring handled by page) ──
-  // opts: {ctx, selected, readOnly, cross, tools, onPick(dim,value), onSelect(),
+  // exploreMenu: tampilkan tombol Telusuri, pengganti tombol mode drill dan AI Insight per kartu.
+  // actions: tombol kartu milik halaman, menggantikan tombol AI Insight.
+  // opts: {ctx, selected, readOnly, cross, tools, onPick(dim,value,event,also), onSelect(),
   //        onDup(), onDel(), onAlert(), onResizeStart(e), ins, drillOn, path, next, onToggleIns, onToggleDrill, onDrillUp}
   function visualCardHtml(B, v, ctx, o3) {
     o3 = o3 || {};
@@ -808,28 +846,30 @@ import '../../../../src/lib/format.js';
     headerBits.push(h`<div style="font-weight:700;font-size:12.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title}</div>`);
     if (hasDraftMetric) headerBits.push(h`<span class="badge badge-warn" data-bi-widget-draft="1" title="Widget memakai metrik berstatus Draft">Draft</span>`);
     if (v.alert && !denied) headerBits.push(pill('Alert ' + v.alert.op + ' ' + v.alert.value, 'bad'));
-    if (!denied && (o3.next || drills.length)) {
+    if (!denied && o3.exploreMenu && v.type !== 'text') {
+      headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" aria-haspopup="menu" title="Telusuri: rinci, lihat baris data, atau buka di Explore" aria-label="Telusuri ${title}" data-bi-card-action="explore-menu">${App.icon('Search', 12)}</button>`);
+    } else if (!denied && (o3.next || drills.length)) {
       headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" aria-pressed="${o3.drillOn ? 'true' : 'false'}" title="${o3.drillOn ? 'Mode drill aktif: klik nilai untuk masuk ke tingkat berikutnya' : 'Drill-down: ' + curDimLabel + ' → ' + nextLabel}" aria-label="Mode drill-down" data-bi-card-action="drill">${App.icon('ArrowDownToLine', 12)}</button>`);
     }
-    if (!denied && tools && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="AI Insight" aria-label="AI Insight" data-bi-card-action="insight">${App.icon('Sparkles', 12)}</button>`);
+    if (!denied && tools && o3.actions == null && !o3.exploreMenu && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="AI Insight" aria-label="AI Insight" data-bi-card-action="insight">${App.icon('Sparkles', 12)}</button>`);
     if (!denied && tools && o3.onAlert && v.type !== 'text') headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Buat alert dari visual ini" aria-label="Buat alert" data-bi-card-action="alert">${App.icon('BellPlus', 12)}</button>`);
     if (tools && !o3.readOnly) {
       headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Duplikat" aria-label="Duplikat" data-bi-card-action="dup">${App.icon('Copy', 12)}</button>`);
       headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" title="Hapus" aria-label="Hapus visual" data-bi-card-action="del">${App.icon('Trash2', 12)}</button>`);
     }
-    var drillPathHtml = (!denied && drills.length) ? h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;margin-bottom:6px;color:var(--text-200)"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px 6px;font-size:11px" aria-label="Naik satu tingkat" data-bi-card-action="drill-up">${App.icon('CornerLeftUp', 11)} Naik</button>${drills.map(function (p) { return h`<span>${dimName(B, p.dim)}: <b>${B.dimLabel(p.dim, p.value)}</b> ›</span>`; })}<span style="color:var(--cyan);font-weight:600">${curDimLabel}</span></div>` : '';
+    var drillPathHtml = denied ? '' : drillTrail(B, drills, o3.curDim || (v.axis || [])[0] || '');
     var insHtml = (!denied && o3.ins) ? h`<div style="font-size:11.5px;background:rgba(139,92,246,.08);border-radius:6px;padding:6px 8px;margin-bottom:6px;color:var(--text-200)">${App.icon('Sparkles', 11)} ${o3.insightText || 'Belum cukup data untuk insight.'}</div>` : '';
     var bodyHtml = withNotes(body, body.notes);
     var resizeHtml = (!o3.readOnly && o3.onResizeStart) ? h`<div data-bi-resize role="separator" aria-label="Ubah ukuran visual" title="Tarik untuk mengubah ukuran" style="position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,var(--text-300) 50% 60%,transparent 60% 72%,var(--text-300) 72% 82%,transparent 82%);border-radius:3px;opacity:${o3.selected ? 0.9 : 0.45}"></div>` : '';
     return {
-      html: h`<div class="card px-[15px] py-[15px]" data-bi-card="${v.id}" data-bi-vis="${v.type}" style="grid-column:span ${v.w};min-width:0;position:relative;cursor:${o3.readOnly ? 'default' : 'pointer'};outline:${o3.selected ? '2px solid var(--cyan)' : 'none'};outline-offset:1px"><div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;cursor:${o3.readOnly ? 'default' : 'grab'}"${o3.readOnly ? '' : h` draggable="true" data-bi-drag-handle title="Geser untuk memindahkan visual"`}><span style="display:flex;align-items:center;gap:6px">${headerBits}</span></div>${drillPathHtml}${insHtml}<div data-bi-card-body>${bodyHtml}</div>${resizeHtml}</div>`,
+      html: h`<div class="card px-[15px] py-[15px]" data-bi-card="${v.id}" data-bi-vis="${ev.type}" style="grid-column:span ${ev.w};min-width:0;position:relative;cursor:${o3.readOnly ? 'default' : 'pointer'};outline:${o3.selected ? '2px solid var(--cyan)' : 'none'};outline-offset:1px"><div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;cursor:${o3.readOnly ? 'default' : 'grab'}"${o3.readOnly ? '' : h` draggable="true" data-bi-drag-handle title="Geser untuk memindahkan visual"`}><span style="display:flex;align-items:center;gap:6px">${headerBits}</span>${denied ? '' : o3.actions || ''}</div>${drillPathHtml}${insHtml}<div data-bi-card-body>${bodyHtml}</div>${resizeHtml}</div>`,
       chartSpec: body.chart || null,
       effectiveVisual: ev
     };
   }
 
 
-  // ── Lineage dan Explore. Data Preparation ada di components/pipeline-canvas.js,
+  // ── Lineage. Data Preparation ada di components/pipeline-canvas.js,
   // Pipeline Monitor di components/pipeline-monitor.js.
   function lineageNodeType(id) {
     var p = String(id == null ? '' : id).split(':')[0];
@@ -848,19 +888,16 @@ import '../../../../src/lib/format.js';
 
   // A second async mount can finish on the same outlet before router cleanup.
   var studioCleanup = Symbol.for('esthink.studio.cleanup');
-  function mountStudioPlus(el, ctx, mode) {
+  function mountLineage(el, B) {
     if (el[studioCleanup]) el[studioCleanup]();
-    var B = ctx._B; B_ref = B;
-    var studio = createStudio(B, function () { render(); });
+    var studio = createStudio(B, function () { renderLineage(); });
     var destroyed = false;
     var focus = null;
     var initialQuery = hashQueryParams();
     if (initialQuery.node) focus = String(initialQuery.node);
-    var dsId = null, rowDim = 'outlet', colDim = '', measure = 'pendapatan', outlets = [];
-    var sqlSim = null, sqlAudit = []; // FR-S13: simulasi SQL read-only lokal (sesi halaman saja)
     function scopeGuardRender() {
       var scope = B.studioScopeKey();
-      if (scope !== cacheScope) { cache = null; cacheScope = scope; sqlSim = null; sqlAudit = []; lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; }
+      if (scope !== cacheScope) { cache = null; cacheScope = scope; lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; }
     }
     function allowed(action) {
       try { return !!(B && typeof B.can === 'function' && B.can(action)); } catch (e) { return false; }
@@ -901,6 +938,7 @@ import '../../../../src/lib/format.js';
       return null;
     }
     function renderLineage() {
+      if (destroyed) return;
       scopeGuardRender();
       if (!guardPage(el, 'lineage.view', B)) return;
       var canLineageExport = B && typeof B.can === 'function' ? !!B.can('lineage.export') : false;
@@ -991,186 +1029,14 @@ import '../../../../src/lib/format.js';
         body: h`<div class="bi-lineage">${toolbar}${bodyHtml}</div>`
       }));
     }
-    function biIsDataAnalyst() {
-      try {
-        var stt = (window.App && window.App.state) || {};
-        var auth = stt.auth || {};
-        var r = String(auth.esthinkRole || auth.role || stt.role || '').trim().toLowerCase();
-        return r.indexOf('analyst') >= 0 || r.indexOf('analis') >= 0;
-      } catch (e) { return false; }
-    }
-    // Scope outlet sesi (fail-closed untuk Explore + contoh SQL sintetis):
-    // dipindah ke scopedOutlets di cakupan modul (perilaku sama).
-    function runSqlSim(q, ds, st, rg) {
-      var MAX_ROWS = 100, LIMIT_MS = 5000;
-      var started = Date.now();
-      var elapsed = Math.max(1, Math.round(Date.now() - started));
-      function finish(kind, reason, rowsOut) {
-        sqlAudit.unshift({ kol: null, at: new Date().toLocaleString('id-ID'), kind: kind, reason: reason, rows: rowsOut ? rowsOut.length : 0, sql: q });
-        sqlAudit = sqlAudit.slice(0, 8);
-        return { kind: kind, reason: reason, rows: rowsOut || [], ms: elapsed, limitMs: LIMIT_MS, maxRows: MAX_ROWS, sql: q };
-      }
-      if (!(B && typeof B.can === 'function' ? B.can('question.sql') : false)) return finish('denied', 'Ditolak: SQL editor hanya untuk peran Data Analyst dan tertutup bagi sesi satu outlet. Tidak ada kueri yang dijalankan.', []);
-      var s = String(q || '').trim();
-      if (!s) return finish('empty', 'Kueri kosong: tulis SELECT untuk menjalankan simulasi read-only.', []);
-      var first = s.split(/\s+/)[0].toLowerCase();
-      if (first !== 'select') return finish('readonly', 'Ditolak read-only: simulasi hanya menerima SELECT satu pernyataan; kata pertama harus SELECT. Kata tulis (INSERT, UPDATE, DELETE, DROP, ALTER, dll.) tidak pernah dijalankan.', []);
-      if (/;\s*\S/.test(s) || /(insert|update|delete|drop|alter|truncate|create|grant|revoke)\b/i.test(s)) return finish('readonly', 'Ditolak read-only: simulasi menolak pernyataan ganda dan kata tulis/kontrol apa pun (INSERT, UPDATE, DELETE, DROP, ALTER, dll.).', []);
-      var tables = (st.datasets || []).reduce(function (acc, d) { return acc.concat(d.tables || []); }, []);
-      var tablesOf = {};
-      tables.forEach(function (t) { tablesOf[t] = true; });
-      var tableMatch = s.match(/\bfrom\s+(["'`]?[a-zA-Z0-9_.]+)/i);
-      var tableId = tableMatch ? tableMatch[1].replace(/["'`]/g, '') : '';
-      // Nama tabel UI: 'transactions' = transaksi_pos_harian; 'energy' = energy_meter_daily.
-      var NAME_TO_ID = { transaksi_pos_harian: 'transactions', energy_meter_daily: 'energy', kunjungan_zona_harian: 'visits', absensi_harian: 'attendance', target_penjualan: 'targets' };
-      var tblId = NAME_TO_ID[String(tableId).toLowerCase()] || String(tableId).toLowerCase();
-      if (!tableId || !tablesOf[tblId]) return finish('unknown-table', 'Tabel tidak dikenal pada model data aktif: ' + (tableId || '(tidak ada FROM)') + '. Pilih tabel semantic layer aktif (mis. transaksi_pos_harian, energy_meter_daily).', []);
-      var limitMatch = s.match(/\blimit\s+(\d+)/i);
-      var want = limitMatch ? Number(limitMatch[1]) : 0;
-      if (limitMatch && !(want > 0)) return finish('bad-limit', 'LIMIT tidak valid: gunakan LIMIT positif; simulasi membatasi hasil sampai ' + MAX_ROWS + ' baris.', []);
-      var measureDefs = st.measures || [], calcDefs = st.calcs || [];
-      var cand = measureDefs.filter(function (mm) { return mm.table === tblId; });
-      if (!cand.length) return finish('no-measure', 'Tidak ada ukuran pada tabel ' + tableId + ' di model data aktif.', []);
-      var meas = cand[0];
-      if (want > MAX_ROWS) {
-        meas.__sqlTruncated = true;
-      }
-      var res, capNote = '';
-      try {
-        res = B.runQuery({ dims: [ds.siteDim], measures: [meas.id], from: rg.from, to: rg.to, measureDefs: measureDefs, calcDefs: calcDefs });
-      } catch (e) { return finish('error', 'Simulasi gagal menjalankan kueri contoh (error lokal).', []); }
-      var rowsOut = (res.rows || []).map(function (r) { return { label: B.dimLabel(ds.siteDim, r[ds.siteDim]), value: B.fmtValue(r[meas.id], meas.fmt) }; });
-      if (want && rowsOut.length > want) { rowsOut = rowsOut.slice(0, want); capNote = ' LIMIT ' + want + ' diterapkan.'; }
-      if (rowsOut.length > MAX_ROWS) { rowsOut = rowsOut.slice(0, MAX_ROWS); capNote += ' Hasil dipotong pada batas simulasi ' + MAX_ROWS + ' baris'; capNote += '.'; }
-      if (!rowsOut.length) return finish('empty-result', 'Simulasi SELECT selesai tetapi tidak ada baris pada rentang model data aktif.', []);
-      return finish('ok', 'SELECT simulasi selesai pada tabel ' + tableId + ' (' + meas.label + ' per ' + ds.siteDim + ').' + capNote + ' Batas baris ' + MAX_ROWS + ', timeout simulasi ' + LIMIT_MS + ' ms.', rowsOut);
-    }
-    function runSqlSample(ds, st, rg) {
-      // FR-S13 contoh eksplisit: perhitungan SELECT sintetis canned saja.
-      // Tidak mengubah peran, tidak mengeksekusi SQL nyata, tidak memakai eval.
-      // Fail closed untuk sesi ter-scope outlet: tanpa pemetaan terpercaya
-      // auth.outlets -> nilai site BI, contoh dimatikan (tidak menjalankan
-      // runQuery tanpa filter). Sesi tak-ter-scope (mis. store@kri.test)
-      // tetap boleh memakai contoh seperti sebelumnya.
-      if (scopedOutlets(B, ds).scoped) return { kind: 'sample-denied', reason: 'Contoh analis dinonaktifkan untuk sesi terbatas outlet: tidak ada pemetaan terpercaya dari outlet sesi ke site BI, jadi contoh sintetis tidak dijalankan agar tidak menampilkan hasil di luar cakupan. Gunakan kueri nyata Anda sesuai peran sesi.', rows: [], sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' };
-      var meas = (st.measures || []).find(function (mm) { return mm.id === 'pendapatan'; }) || (st.measures || []).filter(function (mm) { return mm.table === 'transactions'; })[0];
-      if (!meas) return { kind: 'sample-error', reason: 'Contoh analis gagal: ukuran Pendapatan tidak tersedia pada model data aktif.', rows: [], sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' };
-      var res;
-      try { res = B.runQuery({ dims: [ds.siteDim], measures: [meas.id], from: rg.from, to: rg.to, measureDefs: st.measures, calcDefs: st.calcs }); } catch (e) { return { kind: 'sample-error', reason: 'Contoh analis gagal menjalankan perhitungan sintetis (error lokal).', rows: [], sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' }; }
-      var rowsOut = (res.rows || []).map(function (r) { return { label: B.dimLabel(ds.siteDim, r[ds.siteDim]), value: B.fmtValue(r[meas.id], meas.fmt) }; }).slice(0, 5);
-      var out = { kind: 'sample-ok', reason: 'Contoh analis (simulasi sintetis): SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5 dihitung dari runQuery lokal. Batas 100 baris, timeout simulasi 5000 ms. Ini bukan SQL nyata dan bukan elevasi peran.', rows: rowsOut, ms: 1, limitMs: 5000, maxRows: 100, sql: 'SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5' };
-      sqlAudit.unshift({ at: new Date().toLocaleString('id-ID'), kind: 'sample', reason: out.reason, rows: rowsOut.length, sql: out.sql });
-      sqlAudit = sqlAudit.slice(0, 8);
-      return out;
-    }
-    function renderSqlSim(ds, st, rg) {
-      var isDA = biIsDataAnalyst();
-      var sampleScoped = scopedOutlets(B, ds).scoped;
-      var auditHtml = sqlAudit.length ? sqlAudit.map(function (a) { return h`<div>· ${a.at} — ${a.kind}: ${a.reason} (${a.rows} baris)</div>`; }) : h`<div>Belum ada kueri pada sesi ini.</div>`;
-      var resultHtml = '';
-      if (sqlSim) {
-        if (sqlSim.kind === 'ok' || sqlSim.kind === 'sample-ok') {
-          resultHtml = h`<div data-testid="bi-sql-result" style="margin-top:10px;font-size:12.5px;color:var(--text-200)"><div>${sqlSim.reason} ${pill('read-only · simulasi', 'ok')}</div><div style="margin-top:6px">${sqlSim.rows.map(function (r) { return h`<div><span style="font-family:var(--font-mono)">${r.label} — ${r.value}</span></div>`; })}</div></div>`;
-        } else {
-          resultHtml = h`<div data-testid="bi-sql-result" role="alert" style="margin-top:10px;font-size:12.5px;color:var(--down)">${sqlSim.reason}</div>`;
-        }
-      }
-      return ui.sectionCard({
-        title: 'SQL read-only (simulasi)',
-        sub: 'Editor simulasi terhadap contoh sintetis — tanpa eksekusi SQL nyata, tanpa eval, tanpa perubahan peran. Hanya SELECT satu pernyataan pada tabel model data aktif; batas ' + 100 + ' baris dan timeout simulasi 5000 ms per kueri; setiap percobaan teraudit pada sesi ini; PII tidak ditampilkan karena hanya agregat per site.',
-        body: h`<div data-testid="bi-sql-box">
-          <label style="display:block;font-size:11px;color:var(--text-300)">Kueri SELECT (simulasi read-only)<textarea data-testid="bi-sql-q" data-bi-sql-q rows="4" class="input" style="width:100%;margin-top:4px;font-family:var(--font-mono);color:var(--text-100)" placeholder="cth. SELECT outlet_id, revenue FROM transaksi_pos_harian LIMIT 5" aria-label="Kueri SQL simulasi" ${isDA ? '': ' disabled'}>${sqlSim ? sqlSim.sql : ''}</textarea></label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-sample${sampleScoped ? ' disabled aria-disabled="true" title="Dinonaktifkan untuk sesi terbatas outlet (fail-closed)"' : ' title="Contoh sintetis canned — bukan elevasi peran"'}>${App.icon('FlaskConical', 12)} Contoh Data Analyst (simulasi sintetis)</button>
-            ${sampleScoped ? h`<div role="note" style="font-size:11.5px;color:var(--warn)">Contoh analis dinonaktifkan untuk sesi terbatas outlet: tidak ada pemetaan terpercaya dari outlet sesi ke site BI, jadi contoh tidak dijalankan. Editor kueri nyata tetap mengikuti peran sesi Anda.</div>` : ''}
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-sql-run>Tulis/Jalankan percobaan (simulasi)</button>
-            <span style="font-size:11.5px;color:var(--text-300)">Peran sesi: <b>${biIsDataAnalyst() ? 'Data Analyst (simulasi) — editor terbuka' : 'bukan Data Analyst — editor terkunci, percobaan tetap ditolak dan teraudit'}</b></span>
-          </div>
-          ${resultHtml}
-          <div style="margin-top:10px;font-size:11.5px;color:var(--text-300)"><div style="font-weight:700;margin-bottom:4px">Jejak audit sesi ini (simulasi)</div><div data-testid="bi-sql-audit">${auditHtml}</div></div>
-        </div>`
-      });
-    }
-
-    function renderExplore() {
-      scopeGuardRender();
-      if (!guardPage(el, 'explore.use', B)) return;
-      var st = studio.get();
-      var datasets = st.datasets || [];
-      if (!datasets.length) { el.innerHTML = String(ui.emptyState({ icon: 'Layers', title: 'Belum ada model data' })); return; }
-      if (!dsId || !datasets.some(function (d) { return d.id === dsId; })) dsId = datasets[0].id;
-      var ds = datasets.find(function (d) { return d.id === dsId; }) || datasets[0];
-      var F = B.fieldsOf(ds, st.measures, st.calcs);
-      var all = (F.measures || []).concat((F.calcs || []).filter(function (c) { return (c.status || 'Certified') === 'Certified'; }));
-      if (!all.some(function (x) { return x.id === measure; })) measure = all[0] ? all[0].id : '';
-      if (!F.dims.some(function (d) { return d.id === rowDim; })) rowDim = ds.siteDim;
-      var rg = ds.range || B.DEFAULT_RANGE;
-      var siteDimObj = (B.BI_DIMS || []).find(function (d) { return d.id === ds.siteDim; }) || { label: 'Site' };
-      var m = all.find(function (x) { return x.id === measure; }) || null;
-      var res = { rows: [], notes: [] };
-      var scopedInfo = scopedOutlets(B, ds);
-      var exploreFilters = outlets.length ? Object.assign({}, Object.fromEntries([[ds.siteDim, outlets]])) : {};
-      if (scopedInfo.scoped) {
-        var allowedVals = scopedInfo.values || [];
-        var wanted = outlets.length ? outlets.filter(function (v) { return allowedVals.map(String).indexOf(String(v)) >= 0; }) : allowedVals;
-        exploreFilters[ds.siteDim] = wanted.length ? wanted.slice() : ['__scoped_no_outlet__'];
-      }
-      try { res = B.runQuery({ dims: [rowDim, colDim].filter(Boolean), measures: measure ? [measure] : [], filters: exploreFilters, from: rg.from, to: rg.to, measureDefs: st.measures, calcDefs: st.calcs }); } catch (e) { res = { rows: [], notes: [] }; }
-      var rows = res.rows || [], notes = res.notes || [];
-      var exploreDenied = !!res.denied;
-      var colVals = colDim ? Array.from(new Set(rows.map(function (r) { return r[colDim]; }))) : [];
-      var rowVals = Array.from(new Set(rows.map(function (r) { return r[rowDim]; })));
-      var dimLbl = function (id) { var d = (B.BI_DIMS || []).find(function (x) { return x.id === id; }); return d ? d.label : id; };
-      var cell = function (rv, cv) { var f = rows.find(function (r) { return r[rowDim] === rv && (!colDim || r[colDim] === cv); }); return f ? f[measure] : undefined; };
-      var dsOpts = datasetOptions(datasets, ds.id);
-      var rowOpts = F.dims.map(function (d) { return h`<option value="${d.id}"${rowDim === d.id ? h` selected` : ''}>${d.label}</option>`; });
-      var colOpts2 = [h`<option value="">— tidak ada —</option>`].concat(F.dims.filter(function (d) { return d.id !== rowDim; }).map(function (d) { return h`<option value="${d.id}"${colDim === d.id ? h` selected` : ''}>${d.label}</option>`; }));
-      var measOpts = all.map(function (x) { return h`<option value="${x.id}"${measure === x.id ? h` selected` : ''}>${x.label}</option>`; });
-      var siteVals = [];
-      try { siteVals = B.distinctValues(ds.siteDim); } catch (e) { siteVals = []; }
-      if (scopedInfo.scoped) { var allowSet = (scopedInfo.values || []).map(String); siteVals = siteVals.filter(function (v) { return allowSet.indexOf(String(v)) >= 0; }); }
-      var siteOpts = (!scopedInfo.scoped || (scopedInfo.values || []).length ? [h`<option value="">Semua ${String(siteDimObj.label).toLowerCase()}</option>`] : []).concat(siteVals.map(function (v) { return h`<option value="${String(v)}"${outlets[0] != null && String(outlets[0]) === String(v) ? h` selected` : ''}>${v}</option>`; }));
-      var head = [dimLbl(rowDim)].concat(colDim ? colVals.map(function (v) { return B.dimLabel(colDim, v); }) : [m ? m.label : '']);
-      var bodyRows = rowVals.map(function (rv) { return [B.dimLabel(rowDim, rv)].concat(colDim ? colVals.map(function (cv) { var c = cell(rv, cv); return c == null ? '' : c; }) : [ (function () { var c = cell(rv); return c == null ? '' : c; })() ]); });
-      window.__biExploreCsv = function () {
-        var lines = [head].concat(bodyRows).map(function (r) { return r.map(function (x) { return '"' + String(x).replace(/"/g, '""') + '"'; }).join(','); });
-        ui.download('explore.csv', lines.join('\n'), 'text/csv');
-      };
-      var title = (m ? m.label : '') + ' per ' + dimLbl(rowDim) + (colDim ? ' × ' + dimLbl(colDim) : '');
-      el.innerHTML = String(ui.esthinkPage({
-        title: 'Explore', domain: 'Analytics Studio',
-        subtitle: 'Pivot dan drill ad-hoc di atas metrik yang sudah disertifikasi (Certified). Ekspor mengikuti hak akses (keamanan baris per site).',
-        body: h`<div>${ui.inlineNotice({ tone: 'info', body: 'Hanya ukuran dasar dan metrik turunan berstatus <b>Certified</b> yang tersedia di sini.' })}
-          <div class="bi-explore-filters" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:14px 0">
-            <label style="font-size:11px;color:var(--text-300)">Model data<select aria-label="Model data" data-bi-explore-ds class="select" style="display:block;margin-top:4px">${dsOpts}</select></label>
-            <label style="font-size:11px;color:var(--text-300)">Baris<select aria-label="Dimensi baris" data-bi-explore-row class="select" style="display:block;margin-top:4px">${rowOpts}</select></label>
-            <label style="font-size:11px;color:var(--text-300)">Kolom<select aria-label="Dimensi kolom" data-bi-explore-col class="select" style="display:block;margin-top:4px">${colOpts2}</select></label>
-            <label style="font-size:11px;color:var(--text-300)">Ukuran<select aria-label="Ukuran" data-bi-explore-measure class="select" style="display:block;margin-top:4px">${measOpts}</select></label>
-            <label style="font-size:11px;color:var(--text-300)">${siteDimObj.label}<select aria-label="Filter ${siteDimObj.label}" data-bi-explore-site class="select" style="display:block;margin-top:4px">${siteOpts}</select></label>
-            <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-explore-export style="margin-left:auto">${App.icon('Download', 12)} Ekspor CSV</button>
-            <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Langkah berikutnya: Dashboard">${App.icon('ArrowRight', 12)} Langkah berikutnya: Dashboard</a>
-          </div>
-          ${exploreDenied ? ui.inlineNotice({ tone: 'warn', body: 'Anda tidak memiliki akses ke data model ini.' }) : ''}
-          ${scopedInfo.scoped ? ui.inlineNotice({ tone: 'warn', body: 'Sesi terbatas outlet: Explore dan ekspor CSV hanya dalam cakupan outlet sesi Anda.' + ((scopedInfo.values && scopedInfo.values.length) ? '' : ' Outlet sesi tidak cocok dengan data model ini, jadi tidak ada baris yang ditampilkan.') }) : ''}${notes.length ? ui.inlineNotice({ tone: 'warn', body: notes.join(' · ') }) : ''}
-          ${ui.sectionCard({ title: title, sub: rg.from + ' – ' + rg.to, style: notes.length ? 'margin-top:12px' : '', body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>${dimLbl(rowDim)}</th>${colDim ? colVals.map(function (v) { return h`<th style="text-align:right">${B.dimLabel(colDim, v)}</th>`; }) : h`<th style="text-align:right">${m ? m.label : ''}</th>`}</tr></thead><tbody>${rowVals.map(function (rv) { return h`<tr><td>${B.dimLabel(rowDim, rv)}</td>${(colDim ? colVals : [null]).map(function (cv) { return h`<td style="font-family:var(--font-mono);text-align:right">${B.fmtValue(cell(rv, cv), m ? m.fmt : 'int')}</td>`; })}</tr>`; })}</tbody></table><div role="status" aria-live="polite" data-testid="bi-explore-count" style="margin-top:8px;font-size:12px;color:var(--text-300)">${rowVals.length} baris · kondisi saat ini dipakai oleh ekspor CSV</div></div>` })}
-          <div data-testid="bi-sql-sim" style="margin-top:16px">${renderSqlSim(ds, st, rg)}</div>
-        </div>`
-      }));
-    }
-
-    function render() {
-      if (destroyed) return;
-      if (mode === 'lineage') renderLineage();
-      else renderExplore();
-    }
     function onClick(e) {
       var t = e.target;
       var nextBtn = t.closest && t.closest('[data-bi-next-step]');
       if (nextBtn) { e.preventDefault(); App.navigate(nextBtn.getAttribute('data-bi-next-step')); return; }
       var nodeBtn = t.closest && t.closest('[data-bi-lineage-node]');
-      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; render(); var again = el.querySelector('[data-bi-lineage-node="' + nid.replace(/["\\]/g, '\\$&') + '"]'); if (again) again.focus(); if (focus && nid === 'm:pendapatan') App.success('studio-lineage-highlighted'); return; }
-      if (t.closest && t.closest('[data-bi-lineage-clear]')) { focus = null; render(); return; }
-      if (t.closest && t.closest('[data-bi-lineage-reset]')) { lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; render(); return; }
+      if (nodeBtn) { var nid = nodeBtn.getAttribute('data-bi-lineage-node'); focus = nid === focus ? null : nid; renderLineage(); var again = el.querySelector('[data-bi-lineage-node="' + nid.replace(/["\\]/g, '\\$&') + '"]'); if (again) again.focus(); if (focus && nid === 'm:pendapatan') App.success('studio-lineage-highlighted'); return; }
+      if (t.closest && t.closest('[data-bi-lineage-clear]')) { focus = null; renderLineage(); return; }
+      if (t.closest && t.closest('[data-bi-lineage-reset]')) { lineageQ = ''; lineageKind = 'semua'; lineageStatus = 'semua'; renderLineage(); return; }
       var eL = t.closest && t.closest('[data-bi-lineage-export]');
       if (eL) {
         if (!allowed('lineage.export')) { try { ui.toast('error', 'Peran Anda tidak dapat mengekspor lineage.'); } catch (e) {} return; }
@@ -1180,56 +1046,18 @@ import '../../../../src/lib/format.js';
         (lineageData ? lineageData.edges : []).forEach(function (e) { outL.push([lblOf[e[0]] || e[0], lblOf[e[1]] || e[1]]); });
         ui.download('lineage.csv', csvText(outL)); App.success('studio-lineage-exported'); return;
       }
-      if (t.closest && t.closest('[data-bi-explore-export]') && window.__biExploreCsv) { window.__biExploreCsv(); if (rowDim === 'region' && measure === 'pendapatan' && outlets.length === 1) App.success('gap-i-s12-exported'); return; }
-      var sqlRun = t.closest && t.closest('[data-bi-sql-run]');
-      if (sqlRun) {
-        scopeGuardRender();
-        var stS = studio.get();
-        var dss = (stS.datasets || [])[0] || {};
-        var rgS = dss.range || B.DEFAULT_RANGE;
-        var qEl = el.querySelector('[data-bi-sql-q]');
-        var q = qEl ? qEl.value : '';
-        sqlSim = runSqlSim(q, dss, stS, rgS);
-        // audit tidak perlu disimpan; runSqlSim sudah mendorong ke sqlAudit
-        render();
-        if (sqlSim.kind === 'ok' && sqlSim.sql.toUpperCase().indexOf('TRANSAKSI_POS_HARIAN') >= 0) App.success('gap-i-s13-ok');
-        return;
-      }
-      var sqlSample = t.closest && t.closest('[data-bi-sql-sample]');
-      if (sqlSample) {
-        scopeGuardRender();
-        var stS2 = studio.get();
-        var dss2 = (stS2.datasets || [])[0] || {};
-        var rgS2 = dss2.range || B.DEFAULT_RANGE;
-        sqlSim = runSqlSample(dss2, stS2, rgS2);
-        render();
-        if (sqlSim.kind === 'sample-ok') App.success('gap-i-s13-sample-ok');
-        return;
-      }
     }
     function onChange(e) {
       var t = e.target;
       scopeGuardRender();
-      if (t.matches && t.matches('[data-bi-lineage-kind]')) { lineageKind = t.value; render(); return; }
-      if (t.matches && t.matches('[data-bi-lineage-status]')) { lineageStatus = t.value; render(); return; }
-      if (t.matches && t.matches('[data-bi-explore-ds]')) {
-        var st0 = studio.get(); var d = (st0.datasets || []).find(function (x) { return x.id === t.value; });
-        dsId = t.value;
-        if (d) { var f2 = B.fieldsOf(d, st0.measures, st0.calcs); rowDim = d.siteDim; colDim = ''; measure = f2.measures[0] ? f2.measures[0].id : ''; outlets = []; }
-        render(); return;
-      }
-      if (t.matches && t.matches('[data-bi-explore-row]')) { rowDim = t.value; render(); return; }
-      if (t.matches && t.matches('[data-bi-explore-col]')) { colDim = t.value; render(); return; }
-      if (t.matches && t.matches('[data-bi-explore-measure]')) { measure = t.value; render(); return; }
-      if (t.matches && t.matches('[data-bi-explore-site]')) { outlets = t.value ? [t.value] : []; render(); return; }
-      if (t.matches && t.matches('[data-bi-sql-q]')) { /* teks disimpan di textarea DOM; render hanya saat run */ return; }
+      if (t.matches && t.matches('[data-bi-lineage-kind]')) { lineageKind = t.value; renderLineage(); return; }
+      if (t.matches && t.matches('[data-bi-lineage-status]')) { lineageStatus = t.value; renderLineage(); return; }
     }
     function onInput(e) {
       var t = e.target;
-      if (t.matches && t.matches('[data-bi-sql-q]')) { return; } // nilai dibaca langsung dari DOM saat run; jangan render ulang (fokus aman)
       if (t.matches && t.matches('[data-bi-lineage-search]')) {
         lineageQ = t.value;
-        render();
+        renderLineage();
         var linp = el.querySelector('[data-bi-lineage-search]');
         if (linp) { linp.focus(); try { linp.setSelectionRange(linp.value.length, linp.value.length); } catch (err) {} }
         return;
@@ -1239,19 +1067,17 @@ import '../../../../src/lib/format.js';
     el.addEventListener('change', onChange);
     el.addEventListener('input', onInput);
     el[studioCleanup] = dispose;
-    render();
+    renderLineage();
     return dispose;
 
     function dispose() {
       if (destroyed) return;
       destroyed = true;
       delete el[studioCleanup];
-      sqlSim = null; sqlAudit = [];
       studio.dispose();
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       el.removeEventListener('input', onInput);
-      delete window.__biExploreCsv;
     }
   }
 
@@ -1269,10 +1095,16 @@ import '../../../../src/lib/format.js';
     iconFor: iconFor,
     nowText: nowText,
     currentEmail: currentEmail,
+    currentAuthName: currentAuthName,
+    whenDateSettles: whenDateSettles,
     isCreator: isCreator,
     blockingUsers: blockingUsers,
     usageMessage: usageMessage,
     drillTargetOf: drillTargetOf,
+    drilled: drilled,
+    drillTrail: drillTrail,
+    blankReport: blankReport,
+    rangeText: rangeText,
     closestCardId: closestCardId,
     mountCards: mountCards,
     releaseCards: releaseCards,
@@ -1280,13 +1112,14 @@ import '../../../../src/lib/format.js';
     failedCard: failedCard,
     crossTag: crossTag,
     isFlatType: isFlatType,
+    picksOf: picksOf,
+    readPick: readPick,
     OP_SYMBOL: OP_SYMBOL,
     sourceDenied: sourceDenied,
     requireSourceEdit: requireSourceEdit,
     restoreFocus: restoreFocus,
     labelValue: labelValue,
     touchScope: touchScope,
-    scopedOutlets: scopedOutlets,
     pill: pill,
     stepBar: stepBar,
     KIND_ICON: KIND_ICON,
@@ -1304,7 +1137,7 @@ import '../../../../src/lib/format.js';
     slicersHtml: slicersHtml,
     openCalcModal: openCalcModal,
     visualCardHtml: visualCardHtml,
-    mountStudioPlus: mountStudioPlus,
+    mountLineage: mountLineage,
     BI_COLORS: BI_COLORS,
   };
 })();

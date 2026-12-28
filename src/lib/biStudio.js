@@ -29,6 +29,7 @@ exports.seedStudio = seedStudio;
 exports.tablesOfMeasure = tablesOfMeasure;
 exports.uid = void 0;
 var _biDomainData = require("./biDomainData.js");
+var _intelFilter = require("./intelFilter.js");
 exports.DEFAULT_RANGE = _biDomainData.DEFAULT_RANGE;
 // ============================================================================
 // ESTHINK Analytics Studio (Wave 2) — data contoh, model data, dan mesin query.
@@ -245,7 +246,7 @@ const BI_TABLES = exports.BI_TABLES = {
     name: 'kunjungan_zona_harian',
     label: 'Kunjungan per zona (Vision)',
     kind: 'fakta',
-    rows: visits,
+    rows: _biDomainData.withHistory(visits),
     columns: [col('date', 'date'), col('outlet_id', 'text'), col('zona', 'text'), col('visitors', 'number')]
   },
   transactions: {
@@ -254,7 +255,8 @@ const BI_TABLES = exports.BI_TABLES = {
     name: 'transaksi_pos_harian',
     label: 'Transaksi POS (import)',
     kind: 'fakta',
-    rows: transactions,
+    // Tunjungan Plaza turun di November: cerita demo "pendapatan turun, cari penyebabnya".
+    rows: _biDomainData.withHistory(transactions, r => r.outlet_id === 'O-TNJ' ? { trx: 1.45, revenue: 1.45, qty: 1.45 } : null),
     columns: [col('date', 'date'), col('outlet_id', 'text'), col('kategori', 'text'), col('trx', 'number'), col('revenue', 'number'), col('qty', 'number')]
   },
   energy: {
@@ -263,7 +265,7 @@ const BI_TABLES = exports.BI_TABLES = {
     name: 'energy_meter_daily',
     label: 'Meter energi harian',
     kind: 'fakta',
-    rows: energy,
+    rows: _biDomainData.withHistory(energy),
     columns: [col('date', 'date'), col('outlet_id', 'text'), col('kwh', 'number'), col('energy_cost', 'number')]
   },
   attendance: {
@@ -272,7 +274,7 @@ const BI_TABLES = exports.BI_TABLES = {
     name: 'public.absensi_harian',
     label: 'Absensi staf (HRIS)',
     kind: 'fakta',
-    rows: attendance,
+    rows: _biDomainData.withHistory(attendance),
     columns: [col('date', 'date'), col('outlet_id', 'text'), col('staff_planned', 'number'), col('staff_present', 'number')]
   },
   targets: {
@@ -2134,6 +2136,175 @@ function runQuery({
     total
   };
 }
+
+// ── Pembanding periode ────────────────────────────────────────────────────────
+/** Apakah tabel punya data untuk seluruh periode pembanding. Tabel bulanan hanya bisa membandingkan bulan utuh yang tidak beririsan. */
+function tableCovers(t, now, past) {
+  const first = k => t.rows.reduce((a, r) => r[k] && (!a || r[k] < a) ? r[k] : a, '');
+  const date = first('date');
+  if (date) return date <= past.from;
+  const month = first('month');
+  const span = r => (r.to.slice(0, 4) - r.from.slice(0, 4)) * 12 + (r.to.slice(5, 7) - r.from.slice(5, 7));
+  return !!month && month <= past.from.slice(0, 7) && past.to.slice(0, 7) < now.from.slice(0, 7) && span(now) === span(past);
+}
+/** Filter Tanggal atau Bulan dijadikan batas periode, supaya yang digeser adalah periode yang benar-benar tampil.
+ *  → null bila filternya tidak bisa menjadi satu periode. */
+function periodOf({ filters = {}, from, to }) {
+  const rest = { ...filters };
+  for (const [id, vals] of Object.entries(filters)) {
+    if (!vals?.length || id === 'hari' || BI_DIMS.find(d => d.id === id)?.kind !== 'date') continue;
+    const v = String(vals[0]);
+    if (vals.length > 1 || !['tanggal', 'bulan'].includes(id)) return null;
+    const first = id === 'bulan' ? v + '-01' : v;
+    const last = id === 'bulan' ? new Date(Date.UTC(v.slice(0, 4), v.slice(5, 7), 0)).toISOString().slice(0, 10) : v;
+    if (first > from) from = first;
+    if (last < to) to = last;
+    delete rest[id];
+  }
+  return from <= to ? { filters: rest, from, to } : null;
+}
+/** Query yang sama pada periode pembanding. compare: id dari COMPARISONS di intelFilter.
+ *  → null bila tanpa pembanding; values[id] null bila data periode itu tidak lengkap. now: periode yang dibandingkan. */
+function comparePeriod(query, compare) {
+  const now = periodOf(query) || query, bisa = now !== query;
+  const range = _intelFilter.comparisonRange(now.from, now.to, compare);
+  if (!range) return null;
+  query = { ...query, ...now };
+  const past = runQuery({ ...query, ...range });
+  const covered = !bisa ? [] : query.measures.filter(id => {
+    const tables = tablesOfMeasure(id, query.measureDefs, query.calcDefs);
+    return tables.length && tables.every(t => BI_TABLES[t] && tableCovers(BI_TABLES[t], query, range));
+  });
+  const total = past.denied ? {} : past.total(past.rows);
+  return {
+    ...range,
+    now: { from: now.from, to: now.to },
+    rows: past.rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !query.measures.includes(k) || covered.includes(k)))),
+    values: Object.fromEntries(query.measures.map(id => [id, covered.includes(id) && total[id] != null ? total[id] : null]))
+  };
+}
+exports.comparePeriod = comparePeriod;
+/** Pembanding bawaan sebuah dashboard. Disimpan di isi dashboard sebagai `compare`, dan bisa diganti lewat alamat saat dilihat. */
+exports.dashCompare = dash => dash?.compare || 'prev';
+/** Selisih dua periode: poin persen untuk ukuran persen, selain itu persen. */
+exports.changeOf = (def, now, past) => now == null || past == null ? null : def.fmt === 'pct' ? now - past : _intelFilter.delta(now, past);
+const NAIK_BURUK = new Set(['kwh', 'biaya_energi', 'energi_vs_pendapatan',
+  'hc_menit_tunggu', 'hc_lewat_spm', 'hc_biaya_unit', 'hc_menit_tahap', 'hc_menit_discharge', 'hc_biaya_sdm', 'hc_menit_tanggap', 'hc_kasus_boarding', 'hc_menit_boarding',
+  'hc_tunggu', 'hc_pct_lewat_spm', 'hc_menit_per_tahap', 'hc_alos', 'hc_discharge', 'hc_pasien_per_perawat', 'hc_sdm_per_pasien', 'hc_tanggap', 'hc_boarding',
+  'mf_scrap', 'mf_detik_siklus', 'mf_biaya_material', 'mf_biaya_labor', 'mf_biaya_overhead', 'mf_biaya_total', 'mf_menit_down', 'mf_kejadian_down', 'mf_biaya_down', 'mf_intrusi', 'mf_stok_lambat',
+  'mf_scrap_rate', 'mf_siklus_takt', 'mf_cpu', 'mf_cost_variance', 'mf_mttr', 'mf_dio',
+  'bd_kwh', 'bd_kwh_boros', 'bd_co2', 'bd_kwh_chiller', 'bd_tunggakan', 'bd_opex', 'bd_eui', 'bd_kwh_per_orang', 'bd_pct_boros', 'bd_kw_rt', 'bd_opex_per_pengunjung',
+  'fin_hpp', 'fin_opex', 'fin_beban_lain', 'fin_saldo_piutang', 'fin_biaya', 'fin_biaya_vs_anggaran', 'fin_der', 'fin_dso', 'fin_dio']);
+const NAIK_NETRAL = new Set(['target', 'staf_rencana', 'hc_klaim',
+  'hc_pasien_tahap', 'hc_tt_tersedia', 'hc_tt_terisi', 'hc_pasien_keluar', 'hc_hari_rawat', 'hc_perawat', 'hc_kasus_igd', 'hc_staf_jadwal', 'hc_bor',
+  'mf_menit_rencana', 'mf_output_ideal', 'mf_target', 'mf_detik_takt', 'mf_op_standar', 'mf_biaya_standar', 'mf_cpu_standar', 'mf_deteksi_apd', 'mf_nilai_stok', 'mf_hpp_bulan', 'mf_coverage_op',
+  'bd_kapasitas_jam', 'bd_luas', 'bd_footfall_base', 'bd_kap_fas', 'bd_puncak', 'bd_rt', 'bd_ditagih',
+  'fin_ang_pendapatan', 'fin_ang_biaya', 'fin_persediaan', 'fin_piutang', 'fin_liab_lancar', 'fin_utang_usaha', 'fin_total_aset', 'fin_total_liab', 'fin_dampak', 'fin_dpo']);
+/** Arti kenaikan satu ukuran: 'baik', 'buruk', atau 'netral'. Ukuran buatan pengguna netral karena artinya tidak diketahui. */
+exports.riseMeaning = id => NAIK_BURUK.has(id) ? 'buruk'
+  : NAIK_NETRAL.has(id) || ![...BI_MEASURES_SEED, ...BI_CALCS_SEED, ..._biDomainData.DOMAIN_MEASURES, ..._biDomainData.DOMAIN_CALCS].some(m => m.id === id) ? 'netral' : 'baik';
+
+// ── Telusur dari grafik ───────────────────────────────────────────────────────
+/** Dimensi yang bisa merinci semua ukuran ini. Tingkat berikutnya di BI_DRILL lebih dulu. */
+exports.breakoutDims = ({ measures, measureDefs, calcDefs, used = [] }) => {
+  const tables = [...new Set(measures.flatMap(id => tablesOfMeasure(id, measureDefs, calcDefs)))];
+  const next = used.map(d => BI_DRILL[d]);
+  return !tables.length ? [] : BI_DIMS.filter(d => !used.includes(d.id) && tables.every(t => d.tables.includes(t)))
+    .sort((a, b) => next.includes(b.id) - next.includes(a.id));
+};
+/** Grafik otomatis: garis untuk waktu, batang untuk kategori (FSD EX-02). */
+exports.autoVisual = dims => (BI_DIMS.find(d => d.id === dims[0]) || {}).kind === 'date' ? 'line' : 'bar';
+/** Baris di balik angka, satu daftar per ukuran dasar, serinci semua dimensi modelnya. Dibaca lewat runQuery, bukan
+ *  dari baris tabel: model hasil Question menyimpan baris tabel asalnya, yang bisa lebih rinci daripada yang dibagikan. */
+exports.sourceRows = ({ measures, filters, from, to, measureDefs, calcDefs, limit = 200 }) => {
+  if (!can('explore.use')) return { denied: true, lists: [] };
+  const base = new Set();
+  const need = (id, depth = 0) => {
+    const m = measureDefs.find(x => x.id === id), c = calcDefs.find(x => x.id === id);
+    if (m) base.add(m); else if (c && depth < 6) [c.a, c.b].forEach(x => need(x, depth + 1));
+  };
+  measures.forEach(id => need(id));
+  const lists = [...base].map(m => {
+    const own = BI_DIMS.filter(d => d.tables.includes(m.table));
+    const dims = own.filter(d => d.id !== 'hari' && (d.id !== 'bulan' || !own.some(x => x.id === 'tanggal')));
+    const res = runQuery({ dims: dims.map(d => d.id), measures: [m.id], filters, from, to, measureDefs, calcDefs });
+    return res.denied ? null : { measure: m, table: BI_TABLES[m.table].label, dims, count: res.rows.length, rows: res.rows.slice(0, limit) };
+  });
+  return lists.includes(null) ? { denied: true, lists: [] } : { denied: false, lists };
+};
+
+// ── Tampilan di alamat ────────────────────────────────────────────────────────
+// Satu bentuk untuk dashboard dan Explore, supaya tautan membuka tampilan yang sama.
+/** view: { range, compare, filters: { dim: [nilai] }, cross: { dim, value } } → parameter alamat. */
+exports.viewParams = ({ range, compare, filters = {}, cross }) => ({
+  dari: range.from,
+  sampai: range.to,
+  ...(compare ? { banding: compare } : {}),
+  ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v?.length).map(([d, v]) => ['f.' + d, String(v[0])])),
+  ...(cross ? { ['pilih.' + cross.dim]: String(cross.value) } : {})
+});
+/** Kebalikannya. Nilai di luar dimensi yang diizinkan atau di luar cakupan akun dibuang dan dilaporkan di `dropped`. */
+exports.readViewParams = (params, dims) => {
+  const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !isNaN(new Date(v)) && new Date(v).toISOString().slice(0, 10) === v;
+  const { dari, sampai, banding } = params || {};
+  const out = {
+    range: iso(dari) && iso(sampai) && dari <= sampai && sampai <= BI_TODAY ? { from: dari, to: sampai } : null,
+    compare: _intelFilter.COMPARISONS.some(c => c.id === banding) ? banding : null,
+    filters: {},
+    cross: null,
+    dropped: []
+  };
+  out.badRange = !!(dari || sampai) && !out.range;
+  Object.entries(params || {}).forEach(([k, v]) => {
+    const [, jenis, dim] = /^(f|pilih)\.(.+)$/.exec(k) || [];
+    if (!jenis) return;
+    const known = dims.includes(dim) ? exports.valueFromText(dim, v) : undefined;
+    if (known === undefined) out.dropped.push(dimLabelOf(dim));
+    else if (jenis === 'f') out.filters[dim] = [known];
+    else out.cross = { dim, value: known };
+  });
+  return out;
+};
+const MAX_EXPLORE_MEASURES = exports.MAX_EXPLORE_MEASURES = 5;
+/** Tampilan Explore: { dataset, row, col, measures, range, filters } → parameter alamat. */
+exports.exploreParams = ({ dataset, row, col, measures, range, filters }) => ({
+  model: dataset,
+  ...(row ? { baris: row } : {}),
+  ...(col ? { kolom: col } : {}),
+  ukuran: measures.slice(0, MAX_EXPLORE_MEASURES).join(','),
+  ...exports.viewParams({ range, filters })
+});
+/** Kebalikannya. → null bila model tidak ada atau akun ini tidak boleh membukanya. */
+exports.readExploreParams = (params, st) => {
+  const ds = st.datasets.find(d => d.id === (params || {}).model);
+  if (!ds || modelAccess(st, ds.id) !== 'ok') return null;
+  const F = fieldsOf(ds, st.measures, st.calcs);
+  const dims = F.dims.map(d => d.id), ids = [...F.measures, ...F.calcs].map(m => m.id);
+  const pick = v => dims.includes(v) ? v : null;
+  return {
+    ...exports.readViewParams(params, dims),
+    dataset: ds.id,
+    row: pick(params.baris),
+    col: params.kolom !== params.baris ? pick(params.kolom) : null,
+    measures: [...new Set(String(params.ukuran || '').split(','))].filter(id => ids.includes(id)).slice(0, MAX_EXPLORE_MEASURES)
+  };
+};
+const dimLabelOf = id => (BI_DIMS.find(d => d.id === id) || { label: 'tidak dikenal' }).label;
+
+// ── Widget baru ke dashboard yang sudah ada ───────────────────────────────────
+const MAX_WIDGETS = 12;
+/** Alasan dashboard tidak bisa ditambah widget lagi; kosong bila masih muat. */
+const widgetLimit = exports.widgetLimit = dash => (dash.visuals || []).length >= MAX_WIDGETS ? `Maksimal ${MAX_WIDGETS} widget per dashboard (batas performa).` : '';
+/** Tambah satu widget ke draf dashboard. → { dash } atau { error } dengan alasan yang bisa ditampilkan. */
+exports.addWidget = (dash, visual, dsId) => {
+  if (!canEditDashboard(dash)) return { error: 'Anda tidak bisa mengedit dashboard ini.' };
+  const isi = editable(dash);
+  if (isi.dataset !== dsId) return { error: 'Dashboard ini memakai model data lain.' };
+  if (widgetLimit(isi)) return { error: widgetLimit(isi) };
+  return { dash: saveDraft(dash, { ...isi, visuals: [...(isi.visuals || []), visual] }) };
+};
+/** Nilai asli dari teks atribut atau alamat; 'null' berarti nilai kosong. → undefined bila tidak ada di cakupan akun. */
+exports.valueFromText = (dimId, text) => text === 'null' ? null : distinctValues(dimId).find(v => String(v) === String(text));
 function distinctValues(dimId) {
   const set = new Set();
   const d = BI_DIMS.find(x => x.id === dimId);
@@ -2254,13 +2425,14 @@ function effectiveQuestionFields(question) {
 function runQuestion(question, state, opts) {
   opts = opts || {};
   if (!question) return { rows: [], notes: [], truncated: false, error: 'Question tidak ditemukan.' };
-  let dims, measures, filters, limit = null;
+  let dims, measures, filters, order = [], limit = null;
   if (question.kind === 'sql') {
     const parsed = parseSelect(question.sql, question.table);
     if (!parsed.ok) return { rows: [], notes: [], truncated: false, error: parsed.reason };
     dims = parsed.dims;
     measures = parsed.measures;
     filters = parsed.filters;
+    order = parsed.order;
     limit = parsed.limit;
   } else {
     dims = Array.isArray(question.dims) ? question.dims.slice() : [];
@@ -2284,6 +2456,15 @@ function runQuestion(question, state, opts) {
     return { rows: [], notes: [], truncated: false, error: (e && e.message) || 'Query gagal dijalankan.' };
   }
   let rows = res.rows || [];
+  // Nilai kosong selalu di akhir, ke arah mana pun diurutkan.
+  if (order.length) rows = rows.slice().sort((a, b) => {
+    for (const { id, desc, by } of order) {
+      if ((a[id] == null) !== (b[id] == null)) return a[id] == null ? 1 : -1;
+      const c = a[id] == null ? 0 : by(a[id], b[id]);
+      if (c) return desc ? -c : c;
+    }
+    return 0;
+  });
   let truncated = rows.length > MAX_QUESTION_ROWS;
   if (limit && limit > 0) rows = rows.slice(0, limit);
   if (rows.length > MAX_QUESTION_ROWS) {
@@ -2689,6 +2870,7 @@ function parseSelect(sql, tableName) {
     groupBy = parseSqlGroupBy(afterGroup.slice(1), baseId);
     if (!groupBy.ok) return sqlFail(groupBy.reason);
   }
+  const order = [];
   if (marks.order !== undefined) {
     const afterOrder = tokens.slice(marks.order + 1, clauseEnd('order'));
     if (!(afterOrder[0] && afterOrder[0].type === 'word' && afterOrder[0].value.toLowerCase() === 'by')) return sqlFail('Klausa ORDER harus diikuti BY.');
@@ -2696,10 +2878,15 @@ function parseSelect(sql, tableName) {
     if (!orderTokens.length) return sqlFail('ORDER BY tidak boleh kosong.');
     for (const item of splitSqlTopLevel(orderTokens, ',')) {
       let t = item.slice();
-      if (t.length >= 2 && t[t.length - 1].type === 'word' && ['asc', 'desc'].indexOf(t[t.length - 1].value.toLowerCase()) >= 0) t = t.slice(0, -1);
+      const last = t.length >= 2 && t[t.length - 1].type === 'word' ? t[t.length - 1].value.toLowerCase() : '';
+      if (last === 'asc' || last === 'desc') t = t.slice(0, -1);
       const ident = readSqlIdent(t, 0);
       if (!ident || ident.pos !== t.length) return sqlFail('ORDER BY hanya mendukung nama kolom.');
-      if (!resolveSqlColumn(ident.name, baseId)) return sqlFail(`Kolom "${ident.name}" tidak dikenal pada ORDER BY.`);
+      const resv = resolveSqlColumn(ident.name, baseId);
+      if (!resv) return sqlFail(`Kolom "${ident.name}" tidak dikenal pada ORDER BY. Pakai nama kolom asal, bukan alias.`);
+      const id = resv.kind === 'dim' ? resv.dimId : resv.measures[0].id;
+      if (!selRes.dims.includes(id) && !selRes.measures.includes(id)) return sqlFail(`Kolom "${ident.name}" pada ORDER BY harus ada di SELECT.`);
+      order.push({ id, desc: last === 'desc', by: resv.kind === 'dim' ? dimSort(id) : (a, b) => a - b });
     }
   }
   let filters = {};
@@ -2729,6 +2916,7 @@ function parseSelect(sql, tableName) {
     dims: selRes.dims,
     measures: selRes.measures,
     filters,
+    order,
     limit
   };
 }

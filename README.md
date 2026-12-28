@@ -46,6 +46,8 @@ Sesi login tersimpan di `localStorage`.
 | `user@lintastol.test` | `demo-user` | `company_user` | Rudi Hartono | PT Lintas Tol Tbk | Grup: Core Network |
 | `ops@andalan.test` | `demo-user` | `company_user` | Dewi Anggraini | PT Andalan Solusi | — |
 | `store@kri.test` | `demo-user` | `company_user` | Bayu Saputra | KRI Indonesia | — |
+| `admin2@kri.test` | `demo-user` | `company_user` | Rina Kusuma | KRI Indonesia | — |
+| `analyst@kri.test` | `demo-user` | `company_user` | Anisa Rahma | KRI Indonesia | `analyst` |
 | `manager@kri.test` | `demo-user` | `company_user` | Sari Puspita | KRI Indonesia | `outlet_mgr`, outlet OUT-04 |
 | `exec@kri.test` | `demo-user` | `company_user` | Lina Kartika | KRI Indonesia | `executive` |
 | `ops@arunika.test` | `demo-user` | `company_user` | Hendra Wijaya | PT Arunika Multi Industri | — |
@@ -180,9 +182,10 @@ Penyimpanan dan reset:
   data contoh awal. Keluar dari bab kembali ke Pakai Bebas tanpa mengubah
   data tersimpannya.
 - **Ganti pelaku.** Setiap bab memeriksa tier datanya sendiri. Sebagian
-  bab dibaca sebagai Finance/Executive (`exec@kri.test`) dan sebagian
-  sebagai pengguna site (`store@kri.test`); perjalanan keuangan menyebut
-  pergantian ini secara eksplisit per bab. Auto Play menunggu halaman
+  bab dibaca sebagai Finance/Executive (`exec@kri.test`), bab SQL sebagai
+  Data Analyst (`analyst@kri.test`), dan sisanya sebagai pengguna site
+  (`store@kri.test`). Perjalanan yang berganti pelaku menyebutkannya
+  secara eksplisit. Auto Play menunggu halaman
   dan login yang benar sebelum bertindak, dan memberi pilihan jeda sebelum
   pindah bab/pelaku, bukan login diam-diam.
 
@@ -199,7 +202,7 @@ Di mana memeriksa kode saat merawat:
   `gap-b.js`, `gap-i.js`. Kolom `fr` pada tiap bab adalah daftar FR resmi
   bab itu; chip FR di katalog dibaca dari sini.
 - Urutan perjalanan: `js/demo/journeys.js` (`window.ETJourneys`, 9 perjalanan,
-  70 bab, tiap bab tepat sekali). Tiap perjalanan berisi `actor`,
+  71 bab, tiap bab tepat sekali). Tiap perjalanan berisi `actor`,
   `prerequisites`, `outcome`, dan catatan data contoh.
 - Resep putar otomatis per langkah (`expect`, `act`, `read`):
   `js/demo/actions/studio.js`, `operations.js`, `platform.js`, `finance.js`

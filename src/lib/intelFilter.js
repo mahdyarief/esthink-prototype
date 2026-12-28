@@ -249,6 +249,7 @@ function ringkas(from, to, seed = 1) {
 }
 
 // Selisih dua angka sebagai persen; null bila pembandingnya nol/absen.
-const delta = (kini, lalu) => lalu == null || !lalu ? null : (kini - lalu) / lalu * 100;
+// Dibagi nilai mutlaknya supaya arah tetap benar bila angka lalu negatif.
+const delta = (kini, lalu) => lalu == null || !lalu ? null : (kini - lalu) / Math.abs(lalu) * 100;
 exports.delta = delta;
 });

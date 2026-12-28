@@ -2,8 +2,7 @@
 // Replaces HEAD src/screens/esthink/BiBuilder.jsx (BiBuilder + VisualCard usage).
 // Canvas: left data panel (field groups/search), centre grid canvas with
 // drag-drop/resize/drill/cross-filter, right VisualPanel. Visuals are rendered
-// by bi-studio.js (`__biStudio.visualCardHtml`); chart picks fall back
-// to the shared helper's x-fraction index approximation.
+// by bi-studio.js (`__biStudio.visualCardHtml`).
 App.page('esthink-bi-builder', async function (el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
@@ -42,14 +41,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       else blockedDash = found;
     }
   }
-  if (!initial && !blockedDash && ctx.params && ctx.params.dataset) initial = blankReport(st0, ctx.params.dataset);
-  if (!initial && !blockedDash && ctx.params && ctx.params.newReport) initial = blankReport(st0);
+  if (!initial && !blockedDash && ctx.params && ctx.params.dataset) initial = SH.blankReport(B, st0, ctx.params.dataset);
+  if (!initial && !blockedDash && ctx.params && ctx.params.newReport) initial = SH.blankReport(B, st0);
   if (!initial && !blockedDash) {
     var custom = (st0.dashboards || []).find(function (d) { return d.kind === 'custom' && canEditDash(d); });
-    initial = custom ? B.editable(custom) : blankReport(st0);
+    initial = custom ? B.editable(custom) : SH.blankReport(B, st0);
     if (custom && !initial.id) initial.id = custom.id;
   }
-  if (!initial) initial = blankReport(st0);
+  if (!initial) initial = SH.blankReport(B, st0);
   var draft = initial;
   var sel = draft.visuals && draft.visuals[0] ? draft.visuals[0].id : null;
   var q = '';
@@ -161,6 +160,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     patchVisual(v.id, { type: type, w: d.w, h: d.h });
   }
   function gapBAdd(type) {
+    if (isFull()) return;
     var activeDs = dsOf();
     if (activeDs && activeDs.origin === 'question') {
       var gf = activeGapFields();
@@ -251,11 +251,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     </div>`;
   }
 
-  function blankReport(st, datasetId) {
-    var ds = (st.datasets || []).find(function (d) { return d.id === datasetId; }) || st.datasets[0];
-    return { id: B.uid('dash'), name: 'Report baru', kind: 'custom', domain: ds ? (ds.domain || 'Retail & F&B') : 'Retail & F&B', dataset: ds ? ds.id : 'ds-kinerja', owner: 'Citra Lestari',
-      updated: '25 Nov 2026', share: { roles: ['Organization Admin'] }, schedule: null, slicers: [ds ? ds.siteDim : 'outlet', 'tanggal'], range: ds ? ds.range : App.clone(B.DEFAULT_RANGE), visuals: [] };
-  }
   function newVisual(type) {
     type = type || 'bar';
     return { id: B.uid('v'), type: type, title: '', axis: [], legend: [], values: [], w: type === 'kpi' ? 3 : type === 'text' ? 12 : type === 'gauge' ? 4 : 6, h: SMALL.indexOf(type) >= 0 ? 1 : 2, filters: {}, sort: 'none', topN: 0, labels: false };
@@ -481,6 +476,19 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       }) });
     });
   }
+  /** Rincian satu visual: nilai yang sudah dipilih, visual sesudah dirinci, dan tingkat berikutnya. */
+  function drillOf(v) {
+    var st = studio.get(), path = drillPath[v.id] || [];
+    var now = SH.drilled(B, v, path);
+    return { path: path, visual: now.visual, dim: now.dim, next: SH.isFlatType(v.type) ? null : SH.drillTargetOf(B, now.dim, v, st.measures, st.calcs) };
+  }
+  /** Klik satu nilai: turun satu tingkat bila mode drill aktif, selain itu menyaring semua visual. */
+  function pickValue(v, dim, value) {
+    var d = drillOf(v);
+    if (drillOnMap[v.id] && d.next && dim === d.dim) drillPath[v.id] = d.path.concat([{ dim: dim, value: value, to: d.next }]);
+    else cross = cross && String(cross.value) === String(value) && cross.dim === dim ? null : { dim: dim, value: value };
+    render();
+  }
   function changeDataset(id) {
     var st = studio.get();
     var next = st.datasets.find(function (d) { return d.id === id; });
@@ -511,7 +519,13 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if ((well === 'values') === isDim(field)) { ui.toast('info', well === 'values' ? 'Nilai hanya menerima ukuran' : 'Sumbu dan Legenda hanya menerima dimensi'); return; }
     patchVisual(vid, function (x) { var o = {}; o[well] = x[well].filter(function (f) { return f !== field; }).concat([field]).slice(-max); return o; });
   }
+  function isFull() {
+    var alasan = B.widgetLimit(draft);
+    if (alasan) ui.toast('error', alasan);
+    return !!alasan;
+  }
   function addVisual(type, field) {
+    if (isFull()) return;
     var v = newVisual(type);
     if (field) {
       if (isDim(field)) v.axis = [field];
@@ -737,7 +751,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     Object.keys(slicerVals).forEach(function (k) { if (slicerVals[k] && slicerVals[k].length) filters[k] = slicerVals[k]; });
     if (site !== 'all') filters[ds.siteDim] = [site];
     if (cross) filters[cross.dim] = [cross.value];
-    var vctx = { measureDefs: st.measures, calcDefs: st.calcs, filters: filters, from: range.from, to: range.to };
+    var compare = B.dashCompare(draft);
+    var vctx = { measureDefs: st.measures, calcDefs: st.calcs, filters: filters, from: range.from, to: range.to, compare: compare };
     var selV = selVOf();
     var allFields = F.dims.map(function (d) { return Object.assign({}, d, { kind: d.kind }); })
       .concat(F.measures.map(function (m) { return Object.assign({}, m, { kind: 'number' }); }))
@@ -761,46 +776,26 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (freshFailed) {
         return SH.failedCard(v, freshFailText, h` data-bi-card="${v.id}"`);
       }
-      var path = drillPath[v.id] || [];
-      var baseAxis = v.axis && v.axis[0];
-      var flatType = SH.isFlatType(v.type);
-      var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-      var next = !flatType && curDim ? SH.drillTargetOf(B, curDim, v, st.measures, st.calcs) : null;
-      var ev = v;
-      if (path.length) {
-        var f = Object.assign({}, v.filters || {});
-        path.forEach(function (p) { f[p.dim] = [p.value]; });
-        ev = Object.assign({}, v, { axis: [curDim].concat(v.axis.slice(1)), filters: f });
-      }
+      var drill = drillOf(v);
+      var pick = function (dim, value) { pickValue(v, dim, value); };
       var insightText = '';
       if (ins[v.id]) {
-        var rd = SH.visualData(B, ev, vctx).rows;
-        insightText = B.insightFor(ev, rd, st.measures, st.calcs) || 'Belum cukup data untuk insight.';
+        var rd = SH.visualData(B, drill.visual, vctx).rows;
+        insightText = B.insightFor(drill.visual, rd, st.measures, st.calcs) || 'Belum cukup data untuk insight.';
       }
       var built = SH.visualCardHtml(B, v, vctx, {
         selected: v.id === sel,
         readOnly: false,
         cross: cross,
         iconFor: SH.iconFor,
-        effectiveVisual: ev,
-        path: path, curDim: curDim, next: next,
+        effectiveVisual: drill.visual,
+        path: drill.path, curDim: drill.dim, next: drill.next,
         drillOn: !!drillOnMap[v.id],
         ins: !!ins[v.id], insightText: insightText,
         onAlert: true, onResizeStart: true,
-        onPick: function (dim, value) {
-          if (drillOnMap[v.id] && next && dim === curDim) {
-            drillPath[v.id] = (drillPath[v.id] || []).concat([{ dim: dim, value: value }]);
-          } else {
-            cross = cross && String(cross.value) === String(value) && cross.dim === dim ? null : { dim: dim, value: value };
-          }
-          render();
-        }
+        onPick: pick
       });
-      if (built.chartSpec) cardSpecs.push({ vid: v.id, spec: built.chartSpec, onPick: function (dim, value) {
-        if (drillOnMap[v.id] && next && dim === curDim) drillPath[v.id] = (drillPath[v.id] || []).concat([{ dim: dim, value: value }]);
-        else cross = cross && String(cross.value) === String(value) && cross.dim === dim ? null : { dim: dim, value: value };
-        render();
-      } });
+      if (built.chartSpec) cardSpecs.push({ vid: v.id, spec: built.chartSpec, onPick: pick });
       var meta = widgetMetaHtml(v);
       // App.h returns Trusted, not a string: never call string methods on built.html.
       // built.html is already a Trusted h template from visualCardHtml; interpolate it as-is.
@@ -813,7 +808,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var canvas = h`<main style="min-width:0">
       <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;gap:10px;align-items:center;flex-wrap:wrap">
         <input aria-label="Nama report" data-bi-name value="${draft.name}" class="input" style="width:260px;font-weight:700">
-        ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals }, {}, { siteDim: ds.siteDim, dims: F.dims })}
+        ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { siteDim: ds.siteDim, dims: F.dims })}
       </div>
       ${cross ? SH.crossTag(B, cross, 'Difilter dari visual: ') : ''}
       <div data-bi-canvas class="bi-canvas-grid" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-height:300px;padding:6px;border-radius:10px;border:1px dashed var(--border-base)">${cards}${addCard}</div>
@@ -1109,7 +1104,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         if (act === 'alert') { alertFor = vid; render(); return; }
         if (act === 'dup') {
           var src = (draft.visuals || []).find(function (x) { return x.id === vid; });
-          if (src) { var c = App.clone(src); c.id = B.uid('v'); setDraftX(function (d) { return Object.assign({}, d, { visuals: d.visuals.concat([c]) }); }); sel = c.id; render(); }
+          if (src && !isFull()) { var c = App.clone(src); c.id = B.uid('v'); setDraftX(function (d) { return Object.assign({}, d, { visuals: d.visuals.concat([c]) }); }); sel = c.id; render(); }
           return;
         }
         if (act === 'del') {
@@ -1120,23 +1115,12 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       }
       return;
     }
-    var pickEl = t.closest && t.closest('[data-bi-pick-dim]');
-    if (pickEl) {
+    var pick = SH.readPick(B, t);
+    if (pick) {
       var pvid = SH.closestCardId(t);
-      var dim = pickEl.getAttribute('data-bi-pick-dim');
-      var value = pickEl.getAttribute('data-bi-pick-value');
       var pv = (draft.visuals || []).find(function (x) { return x.id === pvid; });
-      var path = drillPath[pvid] || [];
-      var baseAxis = pv ? pv.axis[0] : null;
-      var curDim = path.length ? (B.BI_DRILL || {})[path[path.length - 1].dim] : baseAxis;
-      var vis = pv && !SH.isFlatType(pv.type) ? pv : null;
-      var st2 = studio.get();
-      var next = pv && curDim ? SH.drillTargetOf(B, curDim, pv, st2.measures, st2.calcs) : null;
-      var rawVal = value;
-      try { rawVal = JSON.parse(value); } catch (err) {}
-      if (pvid && drillOnMap[pvid] && next && dim === curDim) drillPath[pvid] = path.concat([{ dim: dim, value: rawVal }]);
-      else cross = cross && String(cross.value) === String(rawVal) && cross.dim === dim ? null : { dim: dim, value: rawVal };
-      render(); return;
+      if (pv) pickValue(pv, pick.dim, pick.value);
+      return;
     }
     var fieldEl = t.closest && t.closest('[data-bi-field]');
     if (fieldEl) {
@@ -1215,8 +1199,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     if (t.matches && t.matches('[data-bi-dataset]')) { changeDataset(t.value); render(); return; }
     if (t.matches && t.matches('[data-bi-site]')) { site = t.value; render(); return; }
-    if (t.matches && t.matches('[data-bi-from]')) { range = { from: t.value || range.from, to: range.to }; markDirty(); render(); return; }
-    if (t.matches && t.matches('[data-bi-to]')) { range = { from: range.from, to: t.value || range.to }; markDirty(); render(); return; }
+    if (t.matches && t.matches('[data-bi-from]')) { SH.whenDateSettles(el, t, function (v) { range = { from: v || range.from, to: range.to }; markDirty(); render(); }); return; }
+    if (t.matches && t.matches('[data-bi-to]')) { SH.whenDateSettles(el, t, function (v) { range = { from: range.from, to: v || range.to }; markDirty(); render(); }); return; }
+    if (t.matches && t.matches('[data-bi-compare]')) { setDraftX(function (d) { return Object.assign({}, d, { compare: t.value }); }); render(); return; }
     var extra = t.closest && t.closest('[data-bi-extra]');
     if (extra) {
       var dim = extra.getAttribute('data-bi-extra');

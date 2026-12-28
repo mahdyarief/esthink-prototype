@@ -337,7 +337,7 @@ import './document-brief.js';
           'esthink-sources': 'Konektor · FR-B12–B15',
           'esthink-domainpack': 'Domain Pack · FR-A15–A17',
           'esthink-pinned': 'Dashboard Studio · FR-S03–S04',
-          'esthink-bi-explore': 'Explore · FR-S12–S13 (Should)'
+          'esthink-bi-explore': 'Explore · FR-S12 (Should)'
         }[id] || (id.startsWith('esthink-bi-') ? 'Analytics Studio · FR-S' :
           id.startsWith('esthink-x-') ? epic : '');
         var existing = ['esthink-overview','esthink-liveops','esthink-flow','esthink-queue',
