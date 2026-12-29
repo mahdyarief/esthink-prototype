@@ -6,6 +6,8 @@
 App.page('esthink-bi-builder', async function (el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
+  el.innerHTML = String(h`<div role="status">Memuat model dan data report…</div>`);
+  var Report = await App.lib('lib/biReportBuilder.js');
   await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
   var AL = null;
@@ -49,7 +51,26 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (custom && !initial.id) initial.id = custom.id;
   }
   if (!initial) initial = SH.blankReport(B, st0);
+  var starting = !!(ctx.params && ctx.params.newReport && !ctx.params.open);
+  var choice = {};
+  var exampleModel = initial.dataset;
   var draft = initial;
+  var reportStyle = h`<style>
+    .bi-report-start,.bi-report-fields{display:grid;gap:16px;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .bi-report-start{grid-template-columns:minmax(0,3fr) minmax(0,2fr);font-size:13px;line-height:1.55}
+    .bi-report-start h3{font-size:14px;margin:0 0 12px}
+    .bi-report-start h3:not(:first-child){margin-top:18px;padding-top:16px;border-top:1px solid var(--border-dim)}
+    .bi-report-fields>.field{margin-bottom:0!important}
+    .bi-report-start>*, .bi-report-fields>*{min-width:0;overflow-wrap:anywhere}
+    .bi-report-fields :is(input,textarea,select){width:100%;max-width:100%}
+    .bi-report-start small,.bi-report-start p{display:block;color:var(--text-200);margin:8px 0 14px;font-size:12px}
+    .bi-report-start :is(th,td){padding:7px 0;border-bottom:1px solid var(--border-dim)}
+    .bi-builder-layout>*,.bi-canvas-grid>*{min-width:0}
+    @media(max-width:1050px){.bi-report-start{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:640px){.bi-report-fields{grid-template-columns:minmax(0,1fr)}.bi-report-start button{width:100%}
+      .bi-builder-layout main{grid-row:1}.bi-builder-layout>aside:first-child{max-height:280px!important}
+      .bi-canvas-grid>[data-bi-card]{overflow:auto}.bi-builder-layout :is(select,input){max-width:100%}}
+  </style>`;
   var sel = draft.visuals && draft.visuals[0] ? draft.visuals[0].id : null;
   var q = '';
   var stInit = studio.get();
@@ -127,7 +148,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       <div style="font-weight:700;font-size:13px;margin-bottom:4px">Penyusun dashboard (simulasi lokal)</div>
       <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:10px">${semanticLead} Setiap widget menampilkan kesegaran, cakupan, dan metode; periode parsial diberi label. Ubah lebar widget pada panel visual, lalu simpan draf. Builder, metric builder, dan data preparation berjalan di Edge Box tanpa internet (simulasi 0 byte egress).</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" role="group" aria-label="Tambah widget">${typeBtns}</div>
-      <div style="font-size:12px;margin-top:8px">Widget pada kanvas: <b data-gapb-count>${gapBCount()}</b> · target 6 widget</div>
+      <div style="font-size:12px;margin-top:8px">Widget pada kanvas: <b data-gapb-count>${gapBCount()}</b></div>
       <div role="status" aria-live="polite" data-gapb-out style="font-size:12px;margin-top:6px;min-height:18px">${gapBState.msg}</div>
       <div style="margin-top:12px;border-top:1px solid var(--border-dim);padding-top:10px">
         <div style="font-weight:700;font-size:12px;margin-bottom:6px">Tanpa internet (simulasi)</div>
@@ -161,7 +182,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   function gapBAdd(type) {
     if (isFull()) return;
     var activeDs = dsOf();
-    if (activeDs && activeDs.origin === 'question') {
+    if (activeDs) {
       var gf = activeGapFields();
       var m = type === 'text' ? null : pickGapField(gf.measures, type === 'funnel' ? ['pengunjung'] : ['pendapatan']);
       addVisual(type, m || undefined);
@@ -175,17 +196,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         var catDim = pickGapField(gf.dims, ['outlet']);
         if (catDim) patchVisual(qv.id, { axis: [catDim] });
       }
-      if (qv && type === 'text') patchVisual(qv.id, { text: 'Catatan simulasi: enam widget dari Metric Engine.' });
-    } else {
-      var need = { kpi: 'pendapatan', gauge: 'pendapatan', funnel: 'pengunjung', text: '' };
-      addVisual(type, need[type] !== undefined ? need[type] : 'pendapatan');
-      var v = selVOf();
-      forceGapType(v, type);
-      if (v && type === 'line') patchVisual(v.id, { axis: ['tanggal'] });
-      if (v && (type === 'bar' || type === 'stacked' || type === 'heatmap' || type === 'table' || type === 'denah')) patchVisual(v.id, { axis: ['outlet'] });
-      if (v && type === 'text') patchVisual(v.id, { text: 'Catatan simulasi: enam widget dari Metric Engine.' });
     }
-    render();
     gapBState.count = gapBCount();
     gapBState.added += 1;
     gapBState.msg = 'Widget ' + type + ' ditambahkan (simulasi) · total ' + gapBState.count + ' widget pada kanvas · ditambahkan sesi ini: ' + gapBState.added + '. Widget hanya membaca Metric Engine.';
@@ -252,7 +263,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
 
   function newVisual(type) {
     type = type || 'bar';
-    return { id: B.uid('v'), type: type, title: '', axis: [], legend: [], values: [], w: type === 'kpi' ? 3 : type === 'text' ? 12 : type === 'gauge' ? 4 : 6, h: SMALL.indexOf(type) >= 0 ? 1 : 2, filters: {}, sort: 'none', topN: 0, labels: false };
+    return Object.assign({ id: B.uid('v'), type: type, title: '', axis: [], legend: [], values: [], filters: {}, sort: 'none', topN: 0, labels: false }, gapTypeDims(type));
   }
   function dsOf() {
     var st = studio.get();
@@ -387,6 +398,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     });
   }
   function onUndoKey(e) {
+    if (starting) return;
     var k = String(e.key).toLowerCase();
     if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== 'z' && k !== 'y') || document.querySelector('dialog[open]')) return;
     // Kolom lain (misalnya pencarian field) memakai urungkan bawaan browser.
@@ -468,7 +480,22 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (opts.publish && (opts.pinTouched || !found || !Object.prototype.hasOwnProperty.call(found, 'pinned'))) isi.pinned = !!opts.pin;
     return isi;
   }
+  function validateReport(publish) {
+    if (!draft.name.trim()) {
+      var name = el.querySelector('[data-bi-name]');
+      if (name) name.focus();
+      ui.toast('error', 'Isi nama report sebelum menyimpan.');
+      return false;
+    }
+    if (publish) {
+      var st = studio.get();
+      var error = Report.publishError(B, draft, B.fieldsOf(dsOf(), st.measures, st.calcs));
+      if (error) { ui.toast('error', error); return false; }
+    }
+    return true;
+  }
   function persistDraft() {
+    if (starting || !draft.name.trim()) return null;
     if (!canCreateDashboard()) return null;
     var st = studio.get();
     var found = (st.dashboards || []).find(function (d) { return d.id === draft.id; });
@@ -560,6 +587,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       ui.toast('error', 'Peran akun aktif tidak dapat membuat atau menyimpan dashboard.');
       return false;
     }
+    if (!draft.name.trim()) { setAutosaveStatus('Draf belum disimpan. Isi nama report.'); return false; }
     var nextDash = persistDraft();
     if (!nextDash) {
       setAutosaveStatus('Gagal menyimpan draf — periksa ruang penyimpanan lalu coba lagi.');
@@ -620,9 +648,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var td = typeDef(v.type);
     if (v.type === 'text') { ui.toast('info', 'Visual teks tidak memakai field. Pilih atau buat visual lain.'); return; }
     if (role === 'measure') {
-      if (v.values.indexOf(field) >= 0) return;
+      if (v.values.indexOf(field) >= 0) { ui.toast('info', 'Metrik ini sudah ada di Nilai.'); return; }
       patchVisual(vid, { values: v.values.concat([field]).slice(-Math.max(1, td.wells.values)) });
     } else {
+      if (!td.wells.axis && !td.wells.legend) { ui.toast('info', 'Visual ini tidak memakai dimensi. Pilih grafik batang untuk mengelompokkan nilai.'); return; }
+      if (v.axis.includes(field) || v.legend.includes(field)) { ui.toast('info', 'Dimensi ini sudah dipakai di visual.'); return; }
       if (td.wells.axis && v.axis.length < td.wells.axis && v.axis.indexOf(field) < 0) patchVisual(vid, { axis: v.axis.concat([field]) });
       else if (td.wells.legend && !v.legend.length && v.axis.indexOf(field) < 0) patchVisual(vid, { legend: [field] });
       else if (td.wells.axis) patchVisual(vid, { axis: v.axis.slice(0, td.wells.axis - 1).concat([field]) });
@@ -669,6 +699,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     });
   }
   function save(publish, pin, pinTouched, note) {
+    if (!validateReport(publish)) return false;
     if (!canCreateDashboard()) {
       ui.toast('error', 'Peran akun aktif tidak dapat membuat atau menerbitkan dashboard.');
       return false;
@@ -721,6 +752,12 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     dirty = false; pub = null;
     setAutosaveStatus('');
     if (!publish) {
+      if (starting) {
+        starting = false;
+        resetUndo();
+        setAutosaveStatus('Draf dibuat · perubahan berikutnya disimpan otomatis');
+        window.scrollTo(0, 0);
+      }
       updateDirtyPill();
       updateDraftPill();
       syncUrl();
@@ -807,7 +844,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var I = SH.KIND_ICON[kind] || 'Type';
     var color = kind === 'calc' ? '#8B5CF6' : kind === 'number' ? '#0EA5E9' : kind === 'date' ? '#F59E0B' : '#10B981';
     var role = kind === 'number' || kind === 'calc' ? 'measure' : 'dim';
-    var titleText = f.label + (f.desc ? ' · ' + f.desc : '') + ' — seret ke visual, atau klik dua kali untuk menambah ke visual terpilih';
+    var titleText = f.label + (f.desc ? ' · ' + f.desc : '') + ' — seret ke visual, atau ketuk untuk menambah ke visual terpilih';
     return h`<div draggable="true" role="button" tabindex="0" data-bi-field="${f.id}" data-bi-field-role="${role}" data-bi-field-kind="${kind}" title="${titleText}" style="display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;cursor:grab;font-size:12px;background:${active ? 'rgba(99,102,241,.12)' : 'transparent'};border:1px solid transparent;color:var(--text-100)"><span style="color:${color};flex-shrink:0;display:inline-flex">${App.icon(I, 12)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${f.label}</span></div>`;
   }
   function groupHtml(title, list, selV) {
@@ -817,6 +854,76 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return fieldChipHtml(f, f.kind, active);
     });
     return h`<div style="margin-bottom:10px"><div style="font-size:10px;letter-spacing:.05em;color:var(--text-300);font-weight:700;margin:6px 4px">${title} · ${list.length}</div>${chips}</div>`;
+  }
+
+  function reportIdentity() {
+    return h`<div class="bi-report-fields">
+      ${ui.field({ span: 1, label: 'Nama report', required: true, id: 'bi-name', control: h`<input id="bi-name" required data-bi-name class="input" value="${draft.name}" aria-describedby="bi-name-error"><span id="bi-name-error" role="alert" style="color:var(--down)">${draft.name.trim() ? '' : 'Isi nama report sebelum menyimpan.'}</span>` })}
+      ${ui.field({ span: 1, label: 'Deskripsi (opsional)', id: 'bi-desc', control: h`<textarea id="bi-desc" data-bi-desc class="textarea" rows="2">${draft.desc || ''}</textarea>` })}
+    </div>`;
+  }
+
+  function setupPage(st, ds) {
+    var first = Report.firstVisual(B, st, ds, choice);
+    var dim = first.dim, metric = first.metric;
+    if (!choice.editedName) draft.name = first.name;
+    if (!choice.editedDesc) draft.desc = first.desc;
+    var visual = draft.visuals[0] || newVisual();
+    visual.type = dim ? 'bar' : 'kpi';
+    visual.h = gapTypeDims(visual.type).h;
+    visual.axis = dim ? [dim.id] : [];
+    visual.values = metric ? [metric.id] : [];
+    visual.w = 12;
+    draft.visuals = metric ? [visual] : [];
+    sel = metric ? visual.id : null;
+    var sources = st.sources.filter(s => (s.tables || []).includes(first.table));
+    function select(key, label, items, value, hint) {
+      var id = 'bi-first-' + key;
+      return ui.field({ span: 1, label: label, id: id, hint: hint, control: h`<select class="select" id="${id}" data-bi-first="${key}"${items.length ? '' : h` disabled`}>
+        ${items.length ? items.map(item => h`<option value="${item.id}"${item.id === value ? h` selected` : ''}>${item.label}</option>`) : h`<option>Tidak tersedia</option>`}
+      </select>` });
+    }
+    var fresh = ds.origin === 'question' && B.freshness(ds, st);
+    var error = fresh && fresh.kind === 'failed' ? fresh.text : '';
+    var result;
+    if (!error && metric) {
+      try {
+        result = SH.visualData(B, visual, { measureDefs: st.measures, calcDefs: st.calcs, filters: {}, from: range.from, to: range.to });
+        if (result.denied) error = 'Akses data terbatas. Pilih model lain atau periksa izin akun.';
+      } catch (e) { error = 'Perhitungan gagal. Periksa model dan metrik yang dipilih.'; }
+    }
+    var rows = result && result.rows || [];
+    var preview = error ? SH.failedCard(visual, error) :
+      !metric ? ui.emptyState({ icon: 'Database', title: 'Belum ada metrik', hint: 'Pilih model lain atau tambahkan metrik ke model ini di Model Data.' }) :
+      !rows.length ? ui.emptyState({ icon: 'Calendar', title: 'Tidak ada data pada periode model', hint: 'Coba tabel lain atau ubah periode di editor setelah membuat draf.' }) :
+      h`<table style="width:100%;font-size:13px;text-align:left"><thead><tr><th>${dim ? dim.label : 'Ringkasan'}</th><th style="text-align:right">${metric.label}</th></tr></thead>
+        <tbody>${rows.slice(0, 5).map(row => h`<tr><td>${dim ? B.dimLabel(dim.id, row[dim.id]) : 'Total'}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${B.fmtValue(row[metric.id], metric.fmt)}</td></tr>`)}</tbody></table>
+        <small>Menampilkan ${Math.min(5, rows.length)} dari ${rows.length} baris · ${dim ? 'Grafik batang' : 'Kartu KPI'} di editor</small>`;
+    return ui.esthinkPage({
+      title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
+      subtitle: 'Buat report baru dari model data. Contoh bisa diubah dan belum disimpan.',
+      actions: h`<button type="button" class="btn-sm-outline" data-bi-reset>${App.icon('RefreshCw', 13)} Reset contoh</button>`,
+      body: h`${SH.stepBar(4)}<div class="bi-report-start">
+        <div class="card px-[15px] py-[15px]">
+          <h3>1. Identitas report</h3>${reportIdentity()}
+          <h3>2. Data untuk visual pertama</h3>
+          <div class="bi-report-fields">
+            ${ui.field({ span: 1, label: 'Sumber data (model)', id: 'bi-first-model', hint: 'Saat model berubah, tabel, dimensi, dan metrik dipilih ulang.', control: h`<select id="bi-first-model" data-bi-first="model" data-bi-dataset class="select">${SH.datasetOptions(st.datasets.filter(d => modelAccessOf(st, d.id) === 'ok'), ds.id)}</select>` })}
+            ${select('table', 'Tabel', first.tables.map(id => ({ id, label: B.BI_TABLES[id].label })), first.table, sources.length ? 'Asal tabel · ' + sources.map(s => s.name).join(', ') : 'Tabel dengan metrik di model ini.')}
+            ${select('dim', 'Dimensi', first.dims, dim && dim.id, dim ? 'Kelompok data pada sumbu grafik.' : 'Tanpa dimensi, nilai ditampilkan sebagai total.')}
+            ${select('metric', 'Metrik', first.metrics, metric && metric.id, 'Angka yang dihitung untuk setiap kelompok.')}
+          </div>
+        </div>
+        <section class="card px-[15px] py-[15px]" aria-live="polite" data-bi-preview>
+          <h3>3. Pratinjau data contoh</h3>
+          <small>${fmtDateLong(range.from)} – ${fmtDateLong(range.to)}</small>
+          ${preview}
+          <p>Draf akan disimpan di browser ini. Di editor, atur visual dan filter lalu pilih <b>Publikasikan</b> untuk menampilkan report di Dashboard.</p>
+          <button class="btn-sm" type="button" data-bi-create${error || !metric ? h` disabled` : ''}>${App.icon('Save', 14)} Buat draf & buka editor</button>
+          <span role="alert" data-bi-autosave-status></span>
+        </section>
+      </div>`
+    });
   }
 
   function render() {
@@ -842,7 +949,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     var st = studio.get();
     var ds = dsOf();
-    if (!ds) {
+    if (!ds || modelAccessOf(st, draft.dataset) !== 'ok') {
       rendering = false;
       var access = modelAccessOf(st, draft.dataset);
       var revoked = access === 'revoked';
@@ -857,6 +964,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
             : 'Hubungkan sumber data di Langkah 1, buat Question di Langkah 2, lalu simpan sebagai Model di Langkah 3.'
         })}</div>`
       }));
+      return;
+    }
+    if (starting) {
+      el.innerHTML = String(reportStyle) + String(setupPage(st, ds));
+      rendering = false;
       return;
     }
     var isQuestionModel = ds.origin === 'question';
@@ -875,15 +987,17 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       .concat(F.measures.map(function (m) { return Object.assign({}, m, { kind: 'number' }); }))
       .concat(F.calcs.map(function (c) { return Object.assign({}, c, { kind: 'calc' }); }));
     var shown = allFields.filter(function (f) { return f.label.toLowerCase().indexOf(q.toLowerCase()) >= 0; });
-    var dsOpts = SH.datasetOptions(st.datasets, ds.id);
+    var dsOpts = SH.datasetOptions(st.datasets.filter(d => modelAccessOf(st, d.id) === 'ok'), ds.id);
     var leftPanel = h`<aside class="card px-[10px] py-[10px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto">
       <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">Data</div>
       <select aria-label="Model data" data-bi-dataset value="${ds.id}" ${draft.visuals.length ? h`disabled` : ''} title="${draft.visuals.length ? 'Kosongkan kanvas dulu untuk mengganti model data' : 'Model data yang dipakai report ini'}" class="select" style="padding:5px 8px;margin-bottom:4px">${dsOpts}</select>
       <div style="font-size:10.5px;color:var(--text-300);margin-bottom:8px">v${ds.version} · ${ds.tables.length} tabel${draft.visuals.length ? ' · model terkunci selama kanvas terisi' : ''}</div>
       <div style="display:flex;align-items:center;gap:6px;background:var(--bg-overlay);border-radius:6px;padding:0 8px;margin-bottom:6px">${App.icon('Search', 12)}<input aria-label="Cari field" data-bi-q value="${q}" placeholder="Cari field…" style="border:none;background:transparent;padding:6px 0;font-size:12px;width:100%;box-shadow:none" class="input"></div>
+      <p style="font-size:12px">Ketuk field untuk menambahkannya ke visual terpilih.</p>
+      ${!shown.length ? h`<p role="status">Field tidak ditemukan. Hapus pencarian atau coba nama lain.</p>` : ''}
       ${groupHtml('DIMENSI', shown.filter(function (f) { return f.kind === 'text' || f.kind === 'date'; }), selV)}
-      ${groupHtml('UKURAN', shown.filter(function (f) { return f.kind === 'number'; }), selV)}
-      ${groupHtml('UKURAN HITUNG', shown.filter(function (f) { return f.kind === 'calc'; }), selV)}
+      ${groupHtml('METRIK · NILAI', shown.filter(function (f) { return f.kind === 'number'; }), selV)}
+      ${groupHtml('METRIK HITUNG', shown.filter(function (f) { return f.kind === 'calc'; }), selV)}
       <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="width:100%;justify-content:center" data-bi-new-calc>${App.icon('Sigma', 12)} Ukuran hitung baru</button>
     </aside>`;
 
@@ -924,10 +1038,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px] bi-add-card" style="grid-column:span 3;min-height:120px;display:grid;place-items:center;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)"><div style="text-align:center;font-size:12px">${App.icon('Plus', 18)}<br>Visual baru<br><span style="font-size:10.5px">atau seret field ke area kosong</span></div></button>`;
     var canvas = h`<main style="min-width:0">
       <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;gap:10px;align-items:center;flex-wrap:wrap">
-        <input aria-label="Nama report" data-bi-name value="${draft.name}" class="input" style="width:260px;font-weight:700">
+        <div style="width:100%">${reportIdentity()}</div>
         ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { siteDim: ds.siteDim, dims: F.dims })}
       </div>
       ${cross ? SH.crossTag(B, cross, 'Difilter dari visual: ') : ''}
+      ${!cards.length ? ui.inlineNotice({ tone: 'info', body: 'Kanvas masih kosong. Tambah visual, lalu pilih dimensi dan metrik di panel Data sebelum publikasi.' }) : ''}
       <div data-bi-canvas class="bi-canvas-grid" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-height:300px;padding:6px;border-radius:10px;border:1px dashed var(--border-base)">${cards}${addCard}</div>
     </main>`;
 
@@ -949,9 +1064,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum dipublikasikan</span>` : ''}${undoButton(h`data-bi-undo`, 'Undo2', 'Urungkan', 'Ctrl+Z', past)}${undoButton(h`data-bi-redo`, 'Redo2', 'Ulangi', 'Ctrl+Shift+Z', future)}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-versions>${App.icon('History', 13)} Riwayat versi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${App.icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${App.icon('Eye', 13)} Publikasikan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
     el.innerHTML = String(ui.esthinkPage({
       title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
-      subtitle: 'Seret field ke kanvas atau ke kotak Sumbu, Legenda, dan Nilai. Geser judul visual untuk memindahkannya, tarik sudut kanan bawah untuk mengubah ukurannya.',
+      subtitle: 'Pilih visual, lalu ketuk dimensi (Sumbu) dan metrik (Nilai) di panel Data. Perubahan draf tersimpan otomatis. Publikasikan untuk memperbarui Dashboard.',
       actions: actions,
-      body: h`<div><style>.bi-builder-layout{width:100%}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}.bi-builder-small-note{display:none}@media (max-width:767px){.bi-builder-small-note{display:block}}</style>${SH.stepBar(4)}<div class="bi-builder-small-note" data-bi-small-screen-note>${ui.inlineNotice({ tone: 'warn', body: 'Gunakan layar ≥ 1024 px untuk mengedit. Di layar kecil, tampilan ini hanya untuk melihat.' })}</div><div class="bi-builder-layout" style="display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start">${leftPanel}${canvas}${rightPanel}</div>${shareScheduleHtml()}</div>`
+      body: h`<div><style>.bi-builder-layout{width:100%}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}</style>${reportStyle}${SH.stepBar(4)}<div class="bi-builder-layout" style="display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start">${leftPanel}${canvas}${rightPanel}</div>${shareScheduleHtml()}</div>`
     }));
     widgetMetas.forEach(function (wm) {
       var cardEl = el.querySelector('[data-bi-card="' + wm.vid + '"]');
@@ -1145,6 +1260,15 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (t.closest && !t.closest('a[href]') && !t.closest('[data-bi-go-dashboard]')) ui.toast('error', 'Peran akun aktif tidak dapat mengubah dashboard.');
       return;
     }
+    if (starting) {
+      if (t.closest('[data-bi-reset]')) {
+        choice = {};
+        draft = SH.blankReport(B, studio.get(), exampleModel);
+        range = App.clone(draft.range || B.DEFAULT_RANGE);
+        render();
+      } else if (t.closest('[data-bi-create]')) save(false);
+      return;
+    }
     var gapAdd = t.closest && t.closest('[data-gapb-add]');
     if (gapAdd) { gapBAdd(gapAdd.getAttribute('data-gapb-add')); return; }
     var gapEdge = t.closest && t.closest('[data-gapb-edge]');
@@ -1194,6 +1318,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     if (t.closest && t.closest('[data-bi-publish]')) {
       if (!canCreateDashboard()) { ui.toast('error', 'Peran akun aktif tidak dapat menerbitkan dashboard.'); return; }
+      if (!validateReport(true)) return;
       pub = { pin: draft.pinned == null ? true : !!draft.pinned, pinTouched: false }; render(); return;
     }
     if (t.closest && t.closest('[data-bi-clear-cross]')) { cross = null; render(); return; }
@@ -1248,30 +1373,19 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     var fieldEl = t.closest && t.closest('[data-bi-field]');
     if (fieldEl) {
-      var fEl = fieldEl;
-      var dbl = fEl.getAttribute('data-bi-dbl') === '1';
-      if (dbl) {
-        var sv2 = selVOf();
-        if (sel && sv2 && sv2.type !== 'text') addField(sel, fEl.getAttribute('data-bi-field'));
-        else addVisual('bar', fEl.getAttribute('data-bi-field'));
-        render();
-      }
+      var selected = selVOf();
+      if (selected && selected.type !== 'text') addField(sel, fieldEl.dataset.biField);
+      else addVisual('bar', fieldEl.dataset.biField);
+      render();
       return;
     }
     var card = SH.closestCardId(t);
     if (card && !t.closest('[data-bi-resize]')) { sel = card; render(); }
   }
-  function onDblClick(e) {
-    var f = e.target.closest && e.target.closest('[data-bi-field]');
-    if (f) { f.setAttribute('data-bi-dbl', '1'); f.click(); }
-  }
   function onKeyDown(e) {
-    if ((e.key === 'Enter') && e.target.closest && e.target.closest('[data-bi-field]')) {
-      var fEl = e.target.closest('[data-bi-field]');
-      var sv = selVOf();
-      if (sel && sv && sv.type !== 'text') addField(sel, fEl.getAttribute('data-bi-field'));
-      else addVisual('bar', fEl.getAttribute('data-bi-field'));
-      render();
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-bi-field]')) {
+      e.preventDefault();
+      e.target.click();
     }
   }
   function onInput(e) {
@@ -1284,7 +1398,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (ni) { ni.focus(); try { ni.setSelectionRange(ni.value.length, ni.value.length); } catch (err) {} }
       return;
     }
-    if (t.matches && t.matches('[data-bi-name]')) { draft = Object.assign({}, draft, { name: t.value }); markDirty('name'); return; }
+    if (t.matches('[data-bi-name],[data-bi-desc]')) {
+      var key = t.matches('[data-bi-name]') ? 'name' : 'desc';
+      draft[key] = t.value;
+      if (key === 'name') el.querySelector('#bi-name-error').textContent = t.value.trim() ? '' : 'Isi nama report sebelum menyimpan.';
+      if (starting) choice[key === 'name' ? 'editedName' : 'editedDesc'] = true;
+      else markDirty(key);
+      return;
+    }
     if (t.matches && t.matches('[data-bi-panel]')) {
       var key = t.getAttribute('data-bi-panel');
       var sv = selVOf();
@@ -1311,6 +1432,20 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   }
   function onChange(e) {
     var t = e.target;
+    if (starting && t.matches('[data-bi-first]')) {
+      var field = t.dataset.biFirst;
+      if (field === 'model') {
+        var next = SH.blankReport(B, studio.get(), t.value);
+        draft = Object.assign(next, { name: draft.name, desc: draft.desc });
+        range = App.clone(draft.range || B.DEFAULT_RANGE);
+        choice.table = null;
+      } else choice[field] = t.value;
+      if (field === 'model' || field === 'table') choice.dim = choice.metric = null;
+      render();
+      var control = el.querySelector('#bi-first-' + field);
+      if (control) control.focus({ preventScroll: true });
+      return;
+    }
     if (t.matches && t.matches('[data-bi-recipient-role]')) { recipientRole = t.value; render(); var rr = el.querySelector('[data-bi-recipient-role]'); if (rr) rr.focus(); return; }
     if (t.matches && t.matches('[data-bi-share-role]')) {
       var role = t.getAttribute('data-bi-share-role');
@@ -1445,7 +1580,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   }
 
   el.addEventListener('click', onClick);
-  el.addEventListener('dblclick', onDblClick);
   el.addEventListener('keydown', onKeyDown);
   el.addEventListener('input', onInput);
   el.addEventListener('change', onChange);
@@ -1472,7 +1606,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     window.removeEventListener('beforeunload', flushAutosave);
     window.removeEventListener('pagehide', flushAutosave);
     el.removeEventListener('click', onClick);
-    el.removeEventListener('dblclick', onDblClick);
     el.removeEventListener('keydown', onKeyDown);
     el.removeEventListener('input', onInput);
     el.removeEventListener('change', onChange);

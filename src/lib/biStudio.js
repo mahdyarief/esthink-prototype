@@ -2491,6 +2491,8 @@ function distinctValues(dimId) {
 // ── Question, Model dari Question, SQL read-only, kesegaran ──────────────────
 const MAX_QUESTION_ROWS = exports.MAX_QUESTION_ROWS = 10000;
 const SQL_TABLE_ALIASES = {
+  [exports.GSHEET_SAMPLE.tabs[0].name.toLowerCase()]: 'transactions',
+  [exports.GSHEET_SAMPLE.tabs[1].name.toLowerCase()]: 'targets',
   'public.penjualan_harian': 'transactions',
   'erp.sales_order': 'transactions',
   'dbo.factsales': 'transactions',
@@ -2552,6 +2554,35 @@ function resolveTable(name) {
   return null;
 }
 exports.resolveTable = resolveTable;
+// Data dan Sheet1 adalah nama generik dari wizard unggah. Cocokkan skema
+// versi aktif sebelum menawarkan simulasi dari katalog.
+exports.questionTable = function (source, entry) {
+  const known = resolveTable(entry);
+  if (known || source.connector !== 'file') return known;
+  const active = (source.versions || []).find(v => source.activeVersionId ? v.id === source.activeVersionId : v.status === 'active');
+  const aliases = { bulan: 'month', tanggal: 'date', target: 'target_revenue', outlet: 'outlet_id' };
+  const headers = new Set(((active && active.headers) || []).map(h => {
+    const key = String(h).trim().toLowerCase();
+    return aliases[key] || key;
+  }));
+  const match = Object.values(BI_TABLES).find(t => t.kind === 'fakta' && t.columns?.length &&
+    t.columns.every(c => headers.has(c.name)));
+  return match ? match.id : null;
+};
+exports.questionExample = function (table, dims, measures) {
+  const groups = ['outlet', 'tanggal', 'bulan'].map(id => dims.find(d => d.id === id))
+    .filter(Boolean).slice(0, 2);
+  if (!groups.length && dims.length) groups.push(dims[0]);
+  const measure = measures[0];
+  const subject = measure ? measure.label : table.label;
+  const by = groups.map(d => d.label).join(' dan ');
+  return {
+    name: subject + (by ? ' per ' + by : ''),
+    desc: by ? `Bandingkan ${subject} menurut ${by}.` : `Ringkasan ${subject} dari ${table.label}.`,
+    dims: groups.map(d => d.id),
+    measures: measure ? [measure.id] : []
+  };
+};
 function baseMeasureDefs() {
   return [...BI_MEASURES_SEED, ...((_biDomainData && _biDomainData.DOMAIN_MEASURES) || [])];
 }
@@ -2576,7 +2607,7 @@ function effectiveQuestionFields(question) {
   let measures = Array.isArray(question.measures) ? question.measures.slice() : [];
   let filters = question.filters && typeof question.filters === 'object' ? question.filters : {};
   if (question.kind === 'sql') {
-    const parsed = parseSelect(question.sql, question.table);
+    const parsed = parseSelect(question.sql, question.table, question.base);
     if (parsed.ok) {
       dims = parsed.dims.slice();
       measures = parsed.measures.slice();
@@ -2590,7 +2621,7 @@ function runQuestion(question, state, opts) {
   if (!question) return { rows: [], notes: [], truncated: false, error: 'Question tidak ditemukan.' };
   let dims, measures, filters, order = [], limit = null;
   if (question.kind === 'sql') {
-    const parsed = parseSelect(question.sql, question.table);
+    const parsed = parseSelect(question.sql, question.table, question.base);
     if (!parsed.ok) return { rows: [], notes: [], truncated: false, error: parsed.reason };
     dims = parsed.dims;
     measures = parsed.measures;
@@ -2937,7 +2968,7 @@ function parseSqlWhere(tokens, baseId) {
     filters
   };
 }
-function parseSelect(sql, tableName) {
+function parseSelect(sql, tableName, sampleBase) {
   if (sql == null || String(sql).trim() === '') return sqlFail('Query kosong.');
   const lex = tokenizeSql(String(sql));
   if (lex.error) return sqlFail(lex.error);
@@ -2958,7 +2989,8 @@ function parseSelect(sql, tableName) {
     const w = tk.value.toLowerCase();
     if (['join', 'union', 'intersect', 'except'].indexOf(w) >= 0) return sqlFail('JOIN dan subquery tidak didukung.');
   }
-  const baseId = resolveTable(tableName);
+  // Hanya nama generik unggahan yang memerlukan pemetaan skema dari Question.
+  const baseId = resolveTable(tableName) || (['Data', 'Sheet1'].includes(tableName) && sampleBase);
   if (!baseId || !BI_TABLES[baseId]) return sqlFail(`Tabel "${tableName == null ? '' : tableName}" tidak dikenal.`);
   const baseT = BI_TABLES[baseId];
   const tableLabel = String(tableName || baseT.name || baseId);
