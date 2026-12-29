@@ -143,7 +143,11 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (def.a === def.b) add('b', 'Metrik A dan B sama');
     if (!isFinite(scale) || scale <= 0) add('scale', 'Skala harus angka lebih dari 0');
     if (def.op === '/' && !denomOk) add('b', 'Pembagi nol atau kosong: hasil ditampilkan N/A');
-    if ((def.op === '+' || def.op === '-') && unitA !== unitB) add('b', 'Satuan A dan B tidak sama untuk tambah/kurang (' + (UNIT_LABEL[unitA] || unitA) + ' vs ' + (UNIT_LABEL[unitB] || unitB) + ')');
+    if (def.op === '+') {
+      var a = B.additionUnit(st, def.a), b = B.additionUnit(st, def.b);
+      if (a !== b) add('b', 'Tidak dapat menjumlahkan ' + (UNIT_LABEL[a] || a) + ' dengan ' + (UNIT_LABEL[b] || b) + '. Pilih metrik B dengan satuan yang sama dengan A.');
+    }
+    if (def.op === '-' && unitA !== unitB) add('b', 'Satuan A dan B tidak sama untuk tambah/kurang (' + (UNIT_LABEL[unitA] || unitA) + ' vs ' + (UNIT_LABEL[unitB] || unitB) + ')');
     if (def.op === '/' && unitA === unitB && def.fmt === 'idr') add('fmt', 'Membagi dua nilai Rupiah menghasilkan rasio — pilih format Persen atau Desimal');
     if (def.op === '*' && unitA === 'idr' && unitB === 'idr') add('b', 'Perkalian dua Rupiah tidak valid satuannya');
     if (def.op === '/' && def.fmt === 'pct' && scale !== 100) add('scale', 'Format Persen untuk rasio butuh skala 100');

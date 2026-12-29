@@ -1640,6 +1640,20 @@ function measureDefById(state, id) {
   if (c) return { def: c, kind: 'metric' };
   return null;
 }
+// Format angka tidak membedakan energi dari jumlah baris pada model pipeline.
+exports.additionUnit = function additionUnit(state, id, depth = 0) {
+  const m = measureDefById(state, id)?.def;
+  if (!m) return 'int';
+  if (m.unit) return m.unit;
+  if (m.agg === 'count' || m.col === 'rows') return 'jumlah baris';
+  if (/^kwh(?:_|$)/i.test(m.col)) return 'kWh';
+  if (depth < 6 && (m.op === '+' || m.op === '-')) {
+    const a = additionUnit(state, m.a, depth + 1);
+    if (a === additionUnit(state, m.b, depth + 1)) return a;
+  }
+  return m.fmt || 'int';
+};
+
 function measureStatus(state, measureId) {
   const hit = measureDefById(state, measureId);
   if (!hit) return 'missing';
