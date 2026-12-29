@@ -1,0 +1,99 @@
+/* Fixed desktop grids opt in explicitly. Keep chart, calendar and canvas tracks intact. */
+@media (max-width: 900px) {
+  .bi-prep-settings,
+  .bi-mon-row,
+  .bi-flow-item > div,
+  .bi-dash-toprow,
+  .esthink-theme .et-stack {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .bi-mon-row > *,
+  .bi-prep-settings > *,
+  .esthink-theme .et-stack > * {
+    grid-column: 1 !important;
+    min-width: 0;
+  }
+  .app-wrap.esthink-theme main .g4:has(> .kpi) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  }
+  .bi-relation-link {
+    justify-self: center;
+    transform: rotate(90deg);
+    width: 20px !important;
+  }
+  .app-wrap.esthink-theme main .card > header,
+  .app-wrap.esthink-theme main .card-action,
+  .app-wrap.esthink-theme main .tabs > [role="tablist"],
+  body:has(.app-wrap.esthink-theme) dialog footer {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  body:has(.app-wrap.esthink-theme) :is(main, dialog) :is(.card > header > *, .field, label, .select, .input, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .app-wrap.esthink-theme main .badge {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  .bi-steps .bi-step-far { display: none !important; }
+  .bi-steps > div {
+    flex-basis: 100% !important;
+    flex-wrap: wrap;
+  }
+  .bi-steps [data-bi-step] {
+    white-space: normal;
+    text-align: left;
+    justify-content: flex-start;
+    max-width: calc(100% - 22px);
+    height: auto;
+  }
+  .bi-steps [data-bi-next] { width: 100%; }
+  .bi-slicers { min-width: 0; }
+  .bi-slicers > :is(select, .bi-period) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .bi-slicers .bi-period {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .bi-slicers [data-bi-from] { grid-column: 1; }
+  .bi-slicers input[type="date"] { width: 100% !important; }
+  .bi-slicers > [data-bi-site] { flex-basis: calc(100% - 24px); }
+  .bi-prep-settings :is(.input, .select),
+  .bi-lineage :is(label, input, select) {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .bi-mon a, .bi-lineage a, [data-bi-health-monitor] { min-height: 44px; }
+  [data-bi-card-action="explore-menu"],
+  [data-esthink-page-scope] button:has(> svg:only-child) { min-width: 44px; }
+  [data-bi-card] { grid-column: 1 / -1 !important; }
+  [data-bi-card][data-bi-vis="kpi"] [data-bi-card-body] > div > div:first-child {
+    font-size: 20px !important;
+    overflow-wrap: anywhere;
+  }
+  .esthink-theme td:has(> [data-conn-detail]) { white-space: normal !important; }
+  .app-wrap.esthink-theme main,
+  body:has(.app-wrap.esthink-theme) dialog {
+    & :is(button, a.btn-sm-outline, .select, .input:not([type="checkbox"], [type="radio"])) {
+      min-height: 44px;
+    }
+    & :is(button, a.btn-sm-outline):not(.bi-node) {
+      max-width: 100%;
+      white-space: normal;
+      height: auto;
+      line-height: 1.35;
+    }
+    & .card > section:has(> table) {
+      overflow-x: auto;
+    }
+  }
+}

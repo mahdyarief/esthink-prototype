@@ -110,7 +110,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
           <div aria-live="polite">Cakupan kode alasan saat ini: <strong>${X.pct(coverage)}</strong> (${codedMin} dari ${loggedTotal} menit berkode). Target contoh ≥ 80%.</div>
           <div style="display:grid;gap:6px">
             ${reasonLog.map(function (r, i) {
-              return h`<div style="display:grid;grid-template-columns:110px 1fr 90px 150px;gap:10px;align-items:center;font-size:12px" data-mfg-reason-row>
+              return h`<div class="et-stack" style="display:grid;grid-template-columns:110px 1fr 90px 150px;gap:10px;align-items:center;font-size:12px" data-mfg-reason-row>
                 <span style="font-family:var(--font-mono)">${r.code || '—'}</span><span>${r.label}</span>
                 <span style="font-family:var(--font-mono)">${r.min} mnt</span>
                 ${r.code ? h`<span class="badge badge-up">Berkode</span>` : h`<span class="badge badge-warn">Belum berkode</span>`}
@@ -122,7 +122,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
         <div style="display:grid;gap:8px">
           ${X.MFG_LINES.filter(function (l) { return !selLine || l.line === selLine; }).map(function (l) {
             var c = unitCost[l.line], v = c.actual - c.standard, fav = v <= 0;
-            return h`<div style="display:grid;grid-template-columns:170px 160px 160px 170px 1fr;gap:10px;align-items:center;font-size:12px" data-mfg-unitcost="${l.line}">
+            return h`<div class="et-stack" style="display:grid;grid-template-columns:170px 160px 160px 170px 1fr;gap:10px;align-items:center;font-size:12px" data-mfg-unitcost="${l.line}">
               <span>${l.line}</span>
               <span>Standar <strong style="font-family:var(--font-mono)">${idr(c.standard)}</strong></span>
               <span>Aktual <strong style="font-family:var(--font-mono)">${idr(c.actual)}</strong></span>
@@ -140,7 +140,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
           <div style="display:grid;gap:8px">
             ${inventory.map(function (v) {
               var over = v.days > stockThresh;
-              return h`<div style="display:grid;grid-template-columns:1fr 130px 130px 160px;gap:10px;align-items:center;font-size:12px" data-mfg-stock-row="${v.item}">
+              return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 130px 130px 160px;gap:10px;align-items:center;font-size:12px" data-mfg-stock-row="${v.item}">
                 <span>${v.item}</span>
                 <span>Stok <strong style="font-family:var(--font-mono)">${v.days} hari</strong></span>
                 <span>DIO <strong style="font-family:var(--font-mono)">${v.dio} hari</strong></span>
@@ -155,7 +155,7 @@ App.page('esthink-x-mfg-oee', async function (el, ctx) {
             var ok = r.failures >= 3;
             return h`<div class="card" style="padding:12px 14px">
               <div style="font-size:12.5px;font-weight:600;margin-bottom:6px">${r.line}</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <div><div style="font-size:10px;color:var(--text-300)">MTBF</div><div style="font-family:var(--font-mono);font-size:16px;font-weight:700">${ok ? (r.runH / r.failures).toFixed(1).replace('.', ',') + ' j' : 'N/A'}</div></div>
                 <div><div style="font-size:10px;color:var(--text-300)">MTTR</div><div style="font-family:var(--font-mono);font-size:16px;font-weight:700">${ok ? (r.repairH / r.failures).toFixed(1).replace('.', ',') + ' j' : 'N/A'}</div></div>
               </div>

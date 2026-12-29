@@ -22,7 +22,7 @@ App.page('esthink-savedviews', async function (el, ctx) {
   }
 
   function createBody(draft, error) {
-    return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+    return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
       ${ui.field({ label: 'Nama view', required: true, span: 2, error: error, control: h`<input value="${draft.name}" class="input" data-sv-field="name" placeholder="mis. Incident Review Mingguan">` })}
       ${ui.field({ label: 'Layar sumber', span: 1, control: h`<select class="select" data-sv-field="screen">${['Business Studio', 'Exec Summary'].map(function (o) { return h`<option${draft.screen === o ? ' selected' : ''}>${o}</option>`; })}</select>` })}
       <div style="margin-bottom:14px;display:flex;align-items:center;gap:8px">${ui.toggle({ id: 'sv-sub', checked: draft.subscribed, dataAction: 'savedviews-subscribe-toggle' })}<span style="font-size:12.5px;color:var(--text-200)">Subscribe (digest email terjadwal)</span></div>

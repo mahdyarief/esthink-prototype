@@ -16,7 +16,7 @@ import './bi-drill-menu.js';
     try { el.classList.add(dashScopeClass); } catch (e) {}
     var dashStyle = document.createElement('style');
     dashStyle.id = 'bi-dash-viewer-local-' + (intel ? 'intel' : 'studio');
-    dashStyle.textContent = '.bi-dash-studio button,.bi-dash-studio a.btn-sm-outline{min-height:40px}.bi-dash-studio .bi-dash-toprow{grid-template-columns:2fr 1fr}.bi-dash-studio .bi-dash-toprow>*{min-width:0}@media (max-width:600px){.bi-dash-studio button,.bi-dash-studio a.btn-sm-outline,.bi-dash-studio a.btn-sm{min-height:44px}.bi-dash-studio .page-hdr{gap:10px}.bi-dash-studio [data-bi-card]{min-width:0}.bi-dash-studio [data-bi-card] [data-bi-card-body]{min-height:96px}.bi-dash-studio .bi-dash-toprow{grid-template-columns:1fr!important}}';
+    dashStyle.textContent = '.bi-dash-studio button,.bi-dash-studio a.btn-sm-outline{min-height:40px}.bi-dash-studio .bi-dash-toprow{grid-template-columns:2fr 1fr}.bi-dash-studio .bi-dash-toprow>*{min-width:0}@media (max-width:600px){.bi-dash-studio button,.bi-dash-studio a.btn-sm-outline,.bi-dash-studio a.btn-sm{min-height:44px}.bi-dash-studio .page-hdr{gap:10px}.bi-dash-studio [data-bi-card]{min-width:0}.bi-dash-studio [data-bi-card] [data-bi-card-body]{min-height:96px}}';
     try { document.head.appendChild(dashStyle); } catch (e) {}
     var studio = SH.createStudio(B, function () { if (!suppress) render(); });
     var suppress = false;
@@ -748,7 +748,7 @@ import './bi-drill-menu.js';
         var freqOpts = B.FREQ_OPTIONS.map(function (x) { return h`<option value="${x}"${sched.freq === x ? h` selected` : ''}>${x}</option>`; });
         var dayOpts = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Tanggal 1'].map(function (x) { return h`<option value="${x}"${sched.day === x ? h` selected` : ''}>${x}</option>`; });
         var tags = (sched.to || []).map(function (t2) { return h`<span class="tag">${t2} <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:1px" aria-label="Hapus ${t2}" data-bi-sched-rm="${t2}">${App.icon('X', 10)}</button></span>`; });
-        return h`${draftNotice}<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px">
+        return h`${draftNotice}<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 10px">
           ${ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-bi-sched-field="freq" class="select">${freqOpts}</select>` })}
           ${ui.field({ label: 'Hari', span: 1, control: h`<select data-bi-sched-field="day" class="select"${sched.freq === 'Harian' ? h` disabled` : ''}>${dayOpts}</select>` })}
           ${ui.field({ label: 'Jam', span: 1, control: h`<input type="time" data-bi-sched-field="time" value="${sched.time}" class="input">` })}

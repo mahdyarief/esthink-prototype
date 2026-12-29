@@ -41,7 +41,7 @@ App.page('esthink-whitelabel', async function (el, ctx) {
     if (loading) body = h`${body}<div style="height:460px"></div>`;
     else {
       body = h`${body}
-      <div style="display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start">
+      <div class="et-stack" style="display:grid;grid-template-columns:1.15fr .85fr;gap:16px;align-items:start">
         ${ui.sectionCard({ title: 'Pengaturan Brand', body: h`
           ${ui.field({ label: 'Organisasi', span: 2, control: h`<input value="${D.ORG.name}" disabled class="input">` })}
           ${ui.field({ label: 'Nama header', required: true, error: st.errors.header, span: 2, control: h`<input value="${c.header}" class="input" data-wl-field="header" placeholder="${D.ORG.name} Analytics">` })}

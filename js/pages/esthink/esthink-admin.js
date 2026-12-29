@@ -260,7 +260,7 @@
       AUTH_METHODS[f.auth].fields.forEach(function (fl) {
         parts.push(ui.field({ label: fl.label, span: 1, required: true, error: errs[fl.k], hint: fl.secret ? 'Disimpan terenkripsi dan tidak pernah ditampilkan kembali.' : undefined, control: h`<input type="${fl.secret ? 'password' : 'text'}" placeholder="${fl.placeholder}" value="${f[fl.k] || ''}" data-admin-field="${fl.k}" class="input">` }));
       });
-      return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${parts}</div>`;
+      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${parts}</div>`;
     }
     function wireModalForm(handle, opts) {
       if (!handle) return;
@@ -282,7 +282,7 @@
     }
     function tokenPanel(data, lanjutan) {
       return h`
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
           ${ui.statCell({ label: 'Collector', value: data.name, mono: false })}
           ${ui.statCell({ label: 'ID', value: data.id })}
         </div>
@@ -425,7 +425,7 @@
       return h`
         <div style="display:flex;gap:8px;margin-bottom:14px">${ui.sourceStatusBadge(effStatus(src, srcSt.collectors))}${q ? ui.qualityBadge(q) : h`<span class="badge badge-unknown">Quality N/A</span>`}</div>
         ${col && col.status === 'offline' ? h`<div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'down', body: h`<b>${col.name} tidak melapor sejak ${col.lastHeartbeat}.</b> Status perangkat ini tidak dapat dipastikan dan uji koneksi tidak dapat dijalankan sampai Collector kembali terhubung.` })}</div>` : ''}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
           ${ui.statCell({ label: 'Domain Pack', value: pack && pack.name, mono: false })}
           ${ui.statCell({ label: (pack && pack.site) || 'Site', value: src.site || (domainOf(src) === 'retail' ? 'Ditentukan per channel' : '—'), mono: false })}
           ${ui.statCell({ label: 'Collector', value: col ? col.name : 'Tanpa Collector (koneksi langsung)', mono: false })}
@@ -648,7 +648,7 @@
     }
     function importModalBody() {
       var f = impSt.form, spec = SOURCES_SPEC[impSt.modal], r = impSt.result;
-      var head = h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      var head = h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
         ${ui.field({ label: 'Outlet', required: true, control: h`<select class="select" data-admin-field="imp-outlet">${OUTLETS.map(function (o) { return h`<option value="${o.code}"${o.code === f.outlet ? ' selected' : ''}>${o.name} (${o.code})</option>`; })}</select>` })}
         ${ui.field({ label: 'Periode (tanggal transaksi)', required: true, control: h`<input type="date" value="${f.period || ''}" data-admin-field="imp-period" class="input">` })}
       </div>
@@ -660,7 +660,7 @@
       if (r) {
         head = h`${head}<div style="margin-top:4px">
           ${r.replaces ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: h`Periode ini sudah pernah diunggah pada batch <b>${r.replaces}</b>. Melanjutkan akan<b> menggantikan</b> batch tersebut, bukan menambah data baru.` })}</div>` : ''}
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+          <div class="et-stack" style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
             ${metaCell('Baris terbaca', FM.num(r.total), true)}
             ${metaCell('Valid', FM.num(r.accepted), true, 'var(--chart-2)')}
             ${metaCell('Ditolak', r.rejected ? FM.num(r.rejected) : '—', true, r.rejected ? 'var(--down)' : undefined)}
@@ -736,7 +736,7 @@
           </tr>`);
           if (open) {
             bodyRows.push(h`<tr><td colspan="9" style="background:var(--bg-overlay);padding:12px 16px">
-              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;font-size:11.5px">
+              <div class="et-stack" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;font-size:11.5px">
                 ${metaCell('Kunci idempotensi', b.source + '·' + b.outlet + '·' + b.period, true)}
                 ${metaCell('Baris diterima', FM.num(b.rows), true)}
                 ${metaCell('Baris ditolak', b.rejected ? FM.num(b.rejected) : '—', true)}
@@ -752,13 +752,13 @@
       var actions = isImportAdmin ? h`<div style="display:flex;gap:8px"><button type="button" class="btn-sm-outline" data-admin-action="open-import" data-source="kds">${App.icon('Upload', 13)} Import KDS</button><button type="button" class="btn-sm" data-admin-action="open-import" data-source="pos">${App.icon('Upload', 13)} Import POS</button></div>` : '';
       var body = h`
         <div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'info', body: h`<b>Tanpa integrasi langsung.</b> Tenant mengekspor data dari sistem POS/KDS miliknya, lalu mengunggahnya ke sini per outlet per hari. ESTHINK tidak menyimpan kredensial dan tidak mengakses sistem kasir maupun dapur. Satu batch dikunci oleh kombinasi <b>sumber + outlet + periode</b> — unggah ulang periode yang sama akan <b>menggantikan</b> batch sebelumnya, bukan menambah duplikat.` })}</div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px">
+        <div class="et-stack" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px">
           ${ui.kpiCard({ label: 'Batch diterapkan', value: kpi.applied, tone: 'up', icon: 'CheckCircle2' })}
           ${ui.kpiCard({ label: 'Sebagian ditolak', value: kpi.partial, tone: 'warn', icon: 'AlertTriangle' })}
           ${ui.kpiCard({ label: 'Batch ditolak', value: kpi.rejected, tone: 'down', icon: 'XCircle' })}
           ${ui.kpiCard({ label: 'Total baris masuk', value: FM.num(kpi.rowsTotal), tone: 'cyan', icon: 'FileSpreadsheet' })}
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">${specCards}</div>
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">${specCards}</div>
         ${ui.sectionCard({ title: 'Riwayat Import', sub: 'Setiap batch dapat ditarik kembali (rollback) bila datanya keliru', pad: false, body: historyBody, actions: h`<select aria-label="Filter sumber" class="select" data-admin-field="import-filter" style="width:190px;padding:5px 10px;cursor:pointer"><option value="all"${impSt.filterSource === 'all' ? ' selected' : ''}>Semua sumber</option><option value="pos"${impSt.filterSource === 'pos' ? ' selected' : ''}>POS</option><option value="kds"${impSt.filterSource === 'kds' ? ' selected' : ''}>KDS</option></select>` })}
         <div style="margin-top:12px;font-size:11.5px;color:var(--text-300);line-height:1.7">${App.icon('Clock', 12, { style: 'vertical-align:-2px;margin-right:5px' })}Data yang belum diunggah membuat KPI outlet terkait ditandai <b>PARTIAL</b>, bukan dihitung sebagai nol — supaya angka rendah karena data belum masuk tidak terbaca sebagai penurunan performa.</div>`;
       el.innerHTML = String(pageShell('Import Data (POS & KDS)', 'ESTHINK mengonsumsi berkas, bukan terhubung langsung ke sistem POS/KDS tenant', actions, body));
@@ -820,7 +820,7 @@
       var f = mapSt.form, errs = mapSt.errors;
       var zoneOpts = f.outletId ? (D.zonesForOutlet(f.outletId) || []) : [];
       var spOpts = f.outletId ? (D.servicePointsForOutlet(f.outletId) || []) : [];
-      return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
         ${ui.field({ label: 'Outlet', required: true, span: 2, error: errs.outletId, control: h`<select class="select" data-admin-field="map-outlet"><option value=""${!f.outletId ? ' selected' : ''}>— pilih outlet —</option>${OUTLETS.map(function (o) { return h`<option value="${o.id}"${o.id === f.outletId ? ' selected' : ''}>${o.name}</option>`; })}</select>` })}
         ${ui.field({ label: 'Zona', required: true, span: 1, error: errs.zoneId, hint: !f.outletId ? 'pilih outlet dulu' : undefined, control: h`<select class="select" data-admin-field="map-zone"${!f.outletId ? ' disabled' : ''}><option value=""${!f.zoneId ? ' selected' : ''}>— pilih zona —</option>${zoneOpts.map(function (z) { return h`<option value="${z.id}"${z.id === f.zoneId ? ' selected' : ''}>${z.name}</option>`; })}</select>` })}
         ${ui.field({ label: 'Service Point', span: 1, hint: 'opsional', control: h`<select class="select" data-admin-field="map-sp"${!f.outletId ? ' disabled' : ''}><option value=""${!f.spId ? ' selected' : ''}>— tidak ada —</option>${spOpts.map(function (s) { return h`<option value="${s.id}"${s.id === f.spId ? ' selected' : ''}>${s.name}</option>`; })}</select>` })}

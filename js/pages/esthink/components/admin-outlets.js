@@ -125,7 +125,7 @@
       var L = TARGET_LABEL[D.formatDomain(form.format)];
       fields.push(ui.field({ label: L.primary, span: 1, hint: 'FR-H05 — target internal outlet ini; boleh beda dari outlet sekohort', control: h`<input type="number" step="${L.step}" placeholder="${L.ph1}" value="${form.targetPrimary != null ? form.targetPrimary : ''}" data-admin-field="targetPrimary" class="input">` }));
       fields.push(ui.field({ label: L.secondary, span: 1, hint: 'kosongkan bila belum ditetapkan', control: h`<input type="number" placeholder="${L.ph2}" value="${form.targetSecondary != null ? form.targetSecondary : ''}" data-admin-field="targetSecondary" class="input">` }));
-      parts.push(h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">${fields}</div>`);
+      parts.push(h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">${fields}</div>`);
       if (modal && modal.mode === 'edit') {
         var editing = outlets.filter(function (o) { return o.id === modal.id; })[0];
         if (editing) {
@@ -296,7 +296,7 @@
       var replacing = passed.some(function (r) { return r.had; });
       var reasonMissing = replacing && !String(blState.reason || '').trim();
       return h`
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
           ${ui.field({ label: 'Tanggal mulai', required: true, span: 1, control: h`<input type="date" value="${blState.start}" max="${BL.yesterday()}" data-admin-field="bl-start" class="input">` })}
           ${ui.field({ label: 'Tanggal selesai (otomatis)', span: 1, control: h`<div style="${inputStyle()};display:flex;align-items:center;color:var(--text-300)">${BL.endOf(blState.start)}</div>` })}
         </div>
@@ -419,7 +419,7 @@
       fields.push(ui.field({ label: 'Jam operasional', required: true, error: e.hours, span: 1, hint: 'cth. 24 jam, 07:00–21:00, 3 shift', control: h`<input value="${f.hours || ''}" data-admin-field="hours" class="input">` }));
       fields.push(ui.field({ label: 'Zona waktu', span: 1, control: h`<select class="select" data-admin-field="tz">${TIMEZONES.map(function (t) { return h`<option${t === f.tz ? ' selected' : ''}>${t}</option>`; })}</select>` }));
       fields.push(ui.field({ label: p.capLabel + ' (' + p.capUnit + ')', required: true, error: e.capacity, span: 1, hint: p.capHint, control: h`<input type="number" min="0" value="${f.capacity}" data-admin-field="capacity" class="input">` }));
-      parts.push(h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">${fields}</div>`);
+      parts.push(h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">${fields}</div>`);
       return h`${parts}`;
     }
     function openSiteModal(mode, s) {

@@ -105,7 +105,7 @@
       var f = tplEdit.form;
       var u = store.templateUsage(tplEdit.cat);
       var parts = [];
-      parts.push(h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+      parts.push(h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
         ${ui.field({ label: 'Batas antrean (orang)', required: true, error: tplErr.queueThreshold, hint: 'Lebih dari angka ini = melewati batas', span: 1, control: h`<input type="number" min="1" value="${f.queueThreshold}" data-admin-field="tpl-queueThreshold" class="input">` })}
         ${ui.field({ label: 'Target waktu tunggu (menit)', required: true, error: tplErr.slaMin, hint: 'Dari SOP layanan client', span: 1, control: h`<input type="number" min="0.5" step="0.5" value="${f.slaMin}" data-admin-field="tpl-slaMin" class="input">` })}
         ${ui.field({ label: 'Durasi minimum (menit)', required: true, error: tplErr.minDurationMin, hint: 'Lonjakan lebih singkat diabaikan', span: 1, control: h`<input type="number" min="1" value="${f.minDurationMin}" data-admin-field="tpl-minDurationMin" class="input">` })}
@@ -254,7 +254,7 @@
       var parts = [];
       parts.push(h`<div style="font-size:11px;font-weight:600;color:var(--text-300);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">Identitas</div>`);
       parts.push(ui.field({ label: 'Nama', required: true, error: spErr.name, control: h`<input value="${f.name || ''}" data-admin-field="sp-name" class="input">` }));
-      parts.push(h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+      parts.push(h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
         ${ui.field({ label: 'Kategori', span: 1, hint: 'Menentukan tab Retail/F&B dan nilai default', control: h`<select class="select" data-admin-field="sp-category">${(D.SERVICE_POINT_CATEGORIES[domain()] || []).map(function (c) { return h`<option value="${c}"${c === f.category ? ' selected' : ''}>${D.SP_LABEL[c] || c}</option>`; })}</select>` })}
         ${ui.field({ label: 'Zona', span: 1, control: h`<select class="select" data-admin-field="sp-zoneId">${zones.map(function (z) { return h`<option value="${z.id}"${z.id === f.zoneId ? ' selected' : ''}>${z.name}</option>`; })}</select>` })}
       </div>`);
@@ -262,7 +262,7 @@
         <div style="font-size:11px;font-weight:600;color:var(--text-300);text-transform:uppercase;letter-spacing:.04em">Target layanan</div>
         <button type="button" class="btn-sm-ghost" data-admin-action="sp-template">${App.icon('RotateCcw', 12)} Pakai default ${D.SP_LABEL[f.category] || 'kategori'}</button>
       </div>`);
-      parts.push(h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+      parts.push(h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
         ${ui.field({ label: 'Batas antrean (orang)', required: true, error: spErr.queueThreshold, hint: 'Lebih dari angka ini = melewati batas', span: 1, control: h`<input type="number" min="1" value="${f.queueThreshold}" data-admin-field="sp-queueThreshold" class="input">` })}
         ${ui.field({ label: 'Target waktu tunggu (menit)', required: true, error: spErr.slaMin, hint: 'Dipakai bila kamera mengirim durasi tunggu', span: 1, control: h`<input type="number" min="0.5" step="0.5" value="${f.slaMin}" data-admin-field="sp-slaMin" class="input">` })}
         ${ui.field({ label: 'Durasi minimum (menit)', required: true, error: spErr.minDurationMin, hint: 'Lonjakan lebih singkat dari ini diabaikan', span: 1, control: h`<input type="number" min="1" value="${f.minDurationMin}" data-admin-field="sp-minDurationMin" class="input">` })}

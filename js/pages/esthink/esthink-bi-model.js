@@ -212,7 +212,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
         title: 'Relasi',
         sub: 'Semua tabel fakta terhubung ke Master outlet lewat outlet_id, dan ke kalender lewat tanggal.',
         style: 'gap:0;margin-bottom:10px',
-        body: h`<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center"><div style="display:grid;gap:6px">${relRows2}</div><div style="width:40px;border-top:2px dashed var(--border-base)"></div><div class="card px-[12px] py-[12px]" style="border-top:3px solid #10B981"><b style="font-size:12.5px">Master outlet</b><div style="font-size:11px;color:var(--text-300);margin-top:4px">Memberi dimensi Outlet, Region, dan Format ke semua tabel fakta. Tanggal diturunkan menjadi Bulan dan Hari otomatis.</div><div style="font-size:11px;color:var(--text-300);margin-top:6px">Target penjualan bersifat bulanan, jadi hanya bisa dipecah per Bulan, bukan per Tanggal.</div></div></div>`
+        body: h`<div class="et-stack" style="display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center"><div style="display:grid;gap:6px">${relRows2}</div><div class="bi-relation-link" style="width:40px;border-top:2px dashed var(--border-base)"></div><div class="card px-[12px] py-[12px]" style="border-top:3px solid #10B981"><b style="font-size:12.5px">Master outlet</b><div style="font-size:11px;color:var(--text-300);margin-top:4px">Memberi dimensi Outlet, Region, dan Format ke semua tabel fakta. Tanggal diturunkan menjadi Bulan dan Hari otomatis.</div><div style="font-size:11px;color:var(--text-300);margin-top:6px">Target penjualan bersifat bulanan, jadi hanya bisa dipecah per Bulan, bukan per Tanggal.</div></div></div>`
       });
     }
 

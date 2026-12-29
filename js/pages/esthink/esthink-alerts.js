@@ -828,7 +828,7 @@
           ${errors.conflict ? h`<div style="margin-top:10px">${ui.inlineNotice({ tone: 'down', body: h`<span>${errors.conflict}</span>` })}</div>` : ''}
         </div>`;
         var fields = h`<fieldset ${ro ? h`disabled` : ''} style="border:0;padding:0;margin:0;min-width:0">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+          <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
             ${ui.field({ label: 'Nama Rule', required: true, span: 2, error: errors.name, control: h`<input class="input" maxlength="80" data-e4-name value="${f.name}" placeholder="cth. Queue Overload">` })}
             ${ui.field({ label: 'Domain', required: true, span: 1, hint: 'Menentukan metric dan outlet yang bisa dipilih', control: h`<select class="select" data-e4-domain>${M.DOMAINS.map(function (d) { return h`<option value="${d}" ${f.domain === d ? h`selected` : ''}>${d}</option>`; })}</select>` })}
             ${ui.field({ label: 'Metric', required: true, span: 1, error: errors.metric, hint: metricDef ? metricDef.arti : undefined, control: h`<select class="select" data-e4-metric><option value="">Pilih metric…</option>${M.metricsForDomain(f.domain).map(function (mm) { return h`<option value="${mm.label}" ${f.metric === mm.label ? h`selected` : ''}>${mm.label}</option>`; })}</select>` })}

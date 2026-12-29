@@ -127,21 +127,21 @@ App.page('esthink-domainpack', async function (el, ctx) {
 
   function editBody(kind, draft, error) {
     if (kind === 'term') {
-      return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
         ${ui.field({ label: 'Canonical', span: 1, control: h`<input value="${draft.canonical}" disabled class="input" data-dp-field="canonical">` })}
         ${ui.field({ label: 'Alias tampilan', required: true, span: 1, error: error, control: h`<input value="${draft.alias}" class="input" data-dp-field="alias">` })}
         ${ui.field({ label: 'Catatan', span: 2, control: h`<input value="${draft.note}" class="input" data-dp-field="note">` })}
       </div>`;
     }
     if (kind === 'metric') {
-      return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
         ${ui.field({ label: 'KPI', span: 2, control: h`<input value="${draft.kpi}" disabled class="input" data-dp-field="kpi">` })}
         ${ui.field({ label: 'Formula', required: true, span: 2, error: error, control: h`<input value="${draft.formula}" class="input" data-dp-field="formula">` })}
         ${ui.field({ label: 'Versi', span: 1, control: h`<input value="${draft.version}" class="input" data-dp-field="version">` })}
         ${ui.field({ label: 'Caveat', span: 2, control: h`<textarea rows="2" class="textarea" style="resize:vertical" data-dp-field="caveat">${draft.caveat}</textarea>` })}
       </div>`;
     }
-    return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+    return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
       ${ui.field({ label: 'Nama Rule', span: 2, control: h`<input value="${draft.name}" disabled class="input" data-dp-field="name">` })}
       ${ui.field({ label: 'Trigger', required: true, span: 2, error: error, control: h`<input value="${draft.trigger}" class="input" data-dp-field="trigger">` })}
       ${ui.field({ label: 'Rekomendasi', span: 2, control: h`<textarea rows="2" class="textarea" style="resize:vertical" data-dp-field="recommendation">${draft.recommendation}</textarea>` })}
@@ -294,7 +294,7 @@ App.page('esthink-domainpack', async function (el, ctx) {
             <div style="font-size:11.5px;color:var(--text-300)">${dp.id} · terakhir diperbarui ${dp.updatedAt}</div>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div class="et-stack" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
           ${ui.statCell({ label: 'Versi Aktif', value: st.version, color: 'var(--cyan)' })}
           ${ui.statCell({ label: 'Contract Version', value: dp.contractVersion })}
           ${ui.statCell({ label: 'Status', value: h`<span class="badge ${dp.status === 'active' ? 'badge-up' : 'badge-warn'}">${dp.status === 'active' ? 'Active' : 'Locked'}</span>`, mono: false })}

@@ -216,7 +216,7 @@ App.page('esthink-x-hc-queue', async function (el, ctx) {
             return h`<div class="card" style="padding:12px 14px;border-top:3px solid ${border}">
               <div style="font-size:12.5px;font-weight:600;color:var(--text-100)">${p.poli}</div>
               <div style="font-size:10.5px;color:var(--text-300);margin-bottom:8px">${p.site}</div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <div><div style="font-size:10px;color:var(--text-300)">Antrean</div><div style="font-family:var(--font-mono);font-size:18px;font-weight:700">${p.queue}</div></div>
                 <div><div style="font-size:10px;color:var(--text-300)">Ruang tunggu</div><div style="font-family:var(--font-mono);font-size:18px;font-weight:700;color:${p.waitRoom > 85 ? 'var(--down)' : 'var(--text-100)'}">${p.waitRoom}%</div></div>
               </div>

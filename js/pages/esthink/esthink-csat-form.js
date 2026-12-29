@@ -17,7 +17,7 @@
   }
   function toFive(kind, r) { return kind === 'ten' ? Math.round((1 + (r - 1) * 4 / 9) * 10) / 10 : r; }
   function chipGroup(options, value) {
-    return h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px">${options.map(function (o) {
+    return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px">${options.map(function (o) {
       var on = value === o;
       return h`<button type="button" data-action="experience-chip" data-v="${o}" aria-pressed="${on ? 'true' : 'false'}" style="padding:9px;border-radius:10px;font-size:12.5px;cursor:pointer;border:1.5px solid ${on ? 'var(--cyan)' : 'var(--border-base)'};background:${on ? 'var(--cyan-dim)' : '#fff'};color:${on ? 'var(--cyan)' : 'var(--text-200)'};font-weight:${on ? 600 : 400}">${o}</button>`;
     })}</div>`;

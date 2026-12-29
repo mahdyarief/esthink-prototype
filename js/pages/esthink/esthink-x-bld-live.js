@@ -197,7 +197,7 @@ App.page('esthink-x-bld-live', async function (el, ctx) {
         <div style="display:grid;gap:8px">
           ${X.BLD_PARKING.map(function (p) {
             var c = Number(st.parkCap[p.area]) || 0, v = c > 0 ? p.used / c * 100 : 0;
-            return h`<div style="display:grid;grid-template-columns:150px 1fr 110px 130px;gap:10px;align-items:center;font-size:12px">
+            return h`<div class="et-stack" style="display:grid;grid-template-columns:150px 1fr 110px 130px;gap:10px;align-items:center;font-size:12px">
               <span>${p.area}</span>
               <div style="height:8px;background:var(--bg-overlay);border-radius:4px;overflow:hidden"><div style="width:${Math.min(100, v)}%;height:100%;background:${v > 85 ? 'var(--warn)' : 'var(--cyan)'}"></div></div>
               <span style="font-family:var(--font-mono);text-align:right">${X.num(p.used)} / ${c > 0 ? X.num(c) : 'N/A'}</span>

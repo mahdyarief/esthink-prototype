@@ -25,7 +25,7 @@ App.page('esthink-x-bh-overview', async function (el, ctx) {
     var netGrowth = (X.BH_PL.netIncome / X.BH_PL.prevNet - 1) * 100;
     var body = h`
       ${ui.inlineNotice({ tone: 'info', body: X.ERP_NOTICE + ' Periode November 2026 masih terbuka.' })}
-      <div style="display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:14px;margin:14px 0">
+      <div class="et-stack" style="display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:14px;margin:14px 0">
         ${ui.sectionCard({ title: 'Skor kesehatan bisnis', sub: 'Bobot disetujui CFO klien', body: h`
           <div style="text-align:center;padding:6px 0 10px">
             <div style="font-family:var(--font-mono);font-size:46px;font-weight:700;color:var(--${tone})" data-bh-score>${s}</div>
@@ -52,7 +52,7 @@ App.page('esthink-x-bh-overview', async function (el, ctx) {
         <div style="display:grid;gap:10px;font-size:12.5px" data-bh-weights>
           <div style="display:grid;gap:8px">
             ${weights.map(function (c, i) {
-              return h`<div style="display:grid;grid-template-columns:1fr 150px 150px;gap:10px;align-items:center" data-bh-weight-row>
+              return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 150px 150px;gap:10px;align-items:center" data-bh-weight-row>
                 <span>${c.label}</span>
                 <label>Bobot %<input type="number" min="0" max="100" step="1" class="input" style="width:110px" value="${c.weight}" data-bh-weight="${i}" aria-label="Bobot ${c.label} persen"></label>
                 <span style="color:var(--text-300);font-size:11.5px">Kontribusi skor: <strong style="font-family:var(--font-mono);color:var(--text-100)">${((Number(c.weight) || 0) * c.score / 100).toFixed(1).replace('.', ',')}</strong></span>

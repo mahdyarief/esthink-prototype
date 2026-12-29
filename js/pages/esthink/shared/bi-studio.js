@@ -92,29 +92,6 @@ import './intelligence-filters.js';
     };
   }
 
-  (function injectBiMobileCss() {
-    try {
-      if (document.getElementById('bi-studio-mobile-css')) return;
-      var style = document.createElement('style');
-      style.id = 'bi-studio-mobile-css';
-      style.textContent =
-        '@media (max-width:600px){' +
-        '.bi-prep-settings{grid-template-columns:minmax(0,1fr)!important}' +
-        '.bi-prep-settings>*{min-width:0!important;max-width:100%!important}' +
-        '.bi-prep-settings .input,.bi-prep-settings .select{width:100%!important;max-width:100%!important;box-sizing:border-box}' +
-        '.bi-mon-row{grid-template-columns:minmax(0,1fr)!important}' +
-        '.bi-mon-row>*{min-width:0!important}' +
-        '.bi-mon button,.bi-mon a,.bi-mon select,.bi-lineage button,.bi-lineage a,.bi-lineage select,.bi-lineage input,[data-bi-health-monitor],[data-bi-card-action="explore-menu"]{min-height:44px}' +
-        '.bi-lineage label,.bi-lineage input,.bi-lineage select{width:100%!important;min-width:0;box-sizing:border-box}' +
-        '[data-bi-card-action="explore-menu"]{min-width:44px}' +
-        '[data-bi-card]{grid-column:span 12 / span 12!important}' +
-        '[data-bi-card][data-bi-vis="kpi"]{grid-column:span 6 / span 6!important}' +
-        '[data-bi-card][data-bi-vis="kpi"] [data-bi-card-body]>div>div:first-child{font-size:20px!important;overflow-wrap:anywhere}' +
-        '}';
-      (document.head || document.documentElement).appendChild(style);
-    } catch (e) {}
-  })();
-
   // ── small shared UI (ported _ui.jsx) ──────────────────────────────────────
   var STEPS = [
     { n: 1, id: 'esthink-sources', label: 'Sumber Data', action: 'source.edit' },
@@ -167,7 +144,7 @@ import './intelligence-filters.js';
       return h`<span class="bi-step-far" style="display:contents">${lead}</span><span class="${s.n === current ? '' : 'bi-step-far'}" style="display:contents">${num}</span><button type="button" class="btn-sm-ghost${on || (s.n === 2 && current <= 2) ? '' : ' bi-step-far'}" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report || {}).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};padding:2px 6px;flex:none">${s.label}${hint}</button>`;
     });
     var go = next ? h`<a href="#/${next.id}${next.params ? '?' + new URLSearchParams(next.params).toString() : ''}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next="${next.id}" style="margin-left:auto;flex:none">Lanjut: ${next.label} ${App.icon('ArrowRight', 12)}</a>` : '';
-    return h`<nav style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;white-space:nowrap;margin-bottom:14px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio"><style>@media (max-width:700px){.bi-step-far{display:none!important}}</style><div style="display:flex;align-items:center;gap:3px;min-width:0;overflow-x:auto;flex:1 1 140px">${items}</div>${go}</nav>`;
+    return h`<nav class="bi-steps" style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;white-space:nowrap;margin-bottom:14px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio"><div style="display:flex;align-items:center;gap:3px;min-width:0;overflow-x:auto;flex:1 1 140px">${items}</div>${go}</nav>`;
   }
   function syncStudioLib() {
     try { return App.libSync('lib/biStudio.js'); } catch (e) { return B_ref; }
@@ -350,7 +327,7 @@ import './intelligence-filters.js';
   }
   /** Bungkus isi halaman supaya tombol dan tautan tombol minimal 44 px di layar kecil. */
   function touchScope(body) {
-    return h`<div data-esthink-page-scope><style>@media (max-width:600px){[data-esthink-page-scope] :is(button,a.btn-sm-outline){min-height:44px}[data-esthink-page-scope] button:has(>svg:only-child){min-width:44px}}</style>${body}</div>`;
+    return h`<div data-esthink-page-scope>${body}</div>`;
   }
   var KIND_ICON = { date: 'CalendarDays', text: 'Type', number: 'Hash', calc: 'Sigma' };
 
@@ -778,7 +755,7 @@ import './intelligence-filters.js';
     return { ...period, [input.hasAttribute('data-bi-from') ? 'from' : 'to']: input.value };
   }
   function periodInputs(B, range, fixed) {
-    return h`<span style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">Periode <input type="date"${fixed ? h` disabled` : ''} aria-label="Dari" data-bi-from value="${range.from || ''}" max="${range.to || B.BI_TODAY}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date"${fixed ? h` disabled` : ''} aria-label="Sampai" data-bi-to value="${range.to || ''}" min="${range.from || ''}" max="${B.BI_TODAY}" class="input" style="width:138px;padding:5px 8px"></span>`;
+    return h`<span class="bi-period" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">Periode <input type="date"${fixed ? h` disabled` : ''} aria-label="Dari" data-bi-from value="${range.from || ''}" max="${range.to || B.BI_TODAY}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date"${fixed ? h` disabled` : ''} aria-label="Sampai" data-bi-to value="${range.to || ''}" min="${range.from || ''}" max="${B.BI_TODAY}" class="input" style="width:138px;padding:5px 8px"></span>`;
   }
   function slicersHtml(B, draft, state, cbs, opts) {
     opts = opts || {};
@@ -795,7 +772,7 @@ import './intelligence-filters.js';
     var addControl = opts.readOnly ? '' : h`<select aria-label="Tambah slicer" data-bi-add-slicer class="select" style="width:130px;padding:5px 8px"><option value="">+ Slicer</option>${(opts.dims || B.BI_DIMS).filter(function (d) { return slicers.indexOf(d.id) < 0 && d.id !== siteDim && ['tanggal', 'bulan'].indexOf(d.id) < 0; }).map(function (d) { return h`<option value="${d.id}">${d.label}</option>`; })}</select>`;
     var fixed = opts.time === 'fixed';
     var compareControl = fixed || state.compare == null ? '' : h`<select aria-label="Pembanding periode" data-bi-compare class="select" style="width:180px;padding:5px 8px">${App.libSync('lib/intelFilter.js').COMPARISONS.map(function (c) { return h`<option value="${c.id}"${state.compare === c.id ? h` selected` : ''}>${c.label}</option>`; })}</select>`;
-    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}${periodInputs(B, fixed ? {} : state.range, fixed)}${compareControl}${extraControls}${addControl}
+    return h`<div class="bi-slicers" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}${periodInputs(B, fixed ? {} : state.range, fixed)}${compareControl}${extraControls}${addControl}
       ${fixed || opts.time === 'mixed' ? h`<small style="flex-basis:100%;color:var(--text-200)">${fixed ? 'Filter tanggal nonaktif. Data tidak memiliki kolom tanggal. Pertahankan tanggal saat agregasi untuk memfilter periode.' : 'Periode hanya berlaku untuk visual bertanggal. Visual tanpa tanggal menampilkan seluruh data.'}</small>` : ''}</div>`;
   }
 
@@ -809,7 +786,7 @@ import './intelligence-filters.js';
       var optsB = (o.options || []).map(function (opt) { return h`<option value="${opt.id}"${f.b === opt.id ? h` selected` : ''}>${opt.label}</option>`; });
       var optsOp = ['/', '-', '+', '*'].map(function (op) { return h`<option value="${op}"${f.op === op ? h` selected` : ''}>${op}</option>`; });
       var optsFmt = [['idr', 'Rupiah'], ['pct', 'Persen'], ['int', 'Angka bulat'], ['dec', 'Desimal']].map(function (pair) { return h`<option value="${pair[0]}"${f.fmt === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
-      return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama metrik turunan baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Metrik A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Metrik A metrik turunan baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi metrik turunan baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Metrik B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Metrik B metrik turunan baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala metrik turunan baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format metrik turunan baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Metrik baru'} = ${calcText(f, L)}</div>`;
+      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama metrik turunan baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Metrik A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Metrik A metrik turunan baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi metrik turunan baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Metrik B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Metrik B metrik turunan baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala metrik turunan baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format metrik turunan baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Metrik baru'} = ${calcText(f, L)}</div>`;
     }
     function footer() {
       return (!f.label.trim() ? h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save disabled>Simpan</button>` : h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save>Simpan</button>`);
@@ -1043,7 +1020,7 @@ import './intelligence-filters.js';
         <span role="status" aria-live="polite" style="font-size:11.5px;color:var(--text-300);margin-left:auto">${filtered.length} dari ${N.length} simpul</span>
       </div>`;
       var bodyHtml = filtered.length
-        ? h`<div style="display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px;overflow-x:auto">${colsHtml}</div>`
+        ? h`<div class="et-stack" style="display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:10px;overflow-x:auto">${colsHtml}</div>`
         : h`<div class="card px-[12px] py-[12px]" style="font-size:12px;color:var(--text-300)">Tidak ada simpul yang cocok dengan pencarian atau filter.</div>`;
       el.innerHTML = String(ui.esthinkPage({
         title: 'Lineage Explorer', domain: 'Analytics Studio',

@@ -176,7 +176,7 @@
 
       var body = h`
         ${!isAdmin ? h`<div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'info', body: h`Anda dapat <b>melihat</b> status lisensi & kuota. Penerbitan dan perpanjangan dikerjakan Estrada; dari sini Anda mengajukan permintaannya.` })}</div>` : ''}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
           ${ui.sectionCard({
             title: 'Module License',
             actions: App.icon('Package', 15, { style: 'color:#5821B6' }),
@@ -185,7 +185,7 @@
                 <span style="font-size:15px;font-weight:700;color:var(--text-100)">${D.DOMAIN_PACK.name}</span>
                 <span class="badge ${meta.badge}">${meta.label}</span>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
+              <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
                 ${ui.statCell({ label: 'Model', value: 'Yearly Subscription', mono: false })}
                 ${ui.statCell({ label: 'Nomor lisensi', value: lic ? lic.licenseNo : '—' })}
                 ${ui.statCell({ label: 'Deployment', value: lic ? LIC.deploymentLabel(lic.deployment) : '—', mono: false })}

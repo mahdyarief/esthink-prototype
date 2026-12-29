@@ -129,11 +129,11 @@
       ${error ? ui.sectionCard({ body: ui.errorState({ retryAction: 'experience-retry' }) }) : ''}
       ${!error && noData ? ui.sectionCard({ body: ui.emptyState({ icon: 'MessageSquare', title: 'Belum ada respons CSAT untuk outlet ini', hint: scope + ' belum memiliki survey aktif atau belum menerima respons pada periode ini. Aktifkan survey untuk mulai mengumpulkan sinyal pengalaman.', action: h`<div style="display:flex;gap:8px;justify-content:center"><button type="button" class="btn-sm-outline" data-action="experience-all-outlets">Lihat semua outlet</button><button type="button" class="btn-sm" data-action="experience-goto-survey">Kelola Survey</button></div>` }) }) : ''}
       ${!error && !noData ? h`
-        <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:16px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:16px">
           ${ui.sectionCard({ title: 'Tren CSAT & Volume Respons — 7 Hari', sub: 'garis: rata-rata CSAT (skala 1–5) · batang: jumlah respons', actions: ui.methodologyTip(D.METHODOLOGY.csat), body: h`${loading ? h`<div style="height:210px"></div>` : ''}${ready ? h`<div data-e3-chart1 style="min-height:210px"></div>` : ''}${window.EsthinkIntel.legend([['CSAT (1–5)', '#5821B6'], ['Respons', '#A78BFA']])}` })}
           ${ui.sectionCard({ title: 'Distribusi Rating', sub: 'jumlah respons per skor (1–5)', body: h`<div style="display:flex;flex-direction:column;gap:10px;margin-top:4px">${RATING_DIST.slice().reverse().map(function (r) { return h`<div style="display:flex;align-items:center;gap:10px"><div style="width:44px;flex-shrink:0;display:flex;align-items:center;gap:3px"><span style="font-size:12px;font-family:var(--font-mono);color:var(--text-200);font-weight:600">${r.rating}</span>${App.icon('Star', 11, { style: 'color:' + ratingColor(r.rating) })}</div><div style="flex:1;height:14px;background:var(--bg-overlay);border-radius:4px;overflow:hidden"><div style="width:${Math.round(r.count / maxDist * 100)}%;height:100%;background:${ratingColor(r.rating)};border-radius:4px;transition:width .4s"></div></div><span style="width:34px;text-align:right;font-size:11.5px;font-family:var(--font-mono);color:var(--text-100)">${r.count}</span></div>`; })}</div><div style="margin-top:12px;font-size:10.5px;color:var(--text-300)">Total ${RATING_DIST.reduce(function (s, r) { return s + r.count; }, 0).toLocaleString('id-ID')} respons · skor ≤ 3 ditindaklanjuti sebagai sinyal pengalaman.</div>` })}
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
           ${ui.sectionCard({ title: 'Korelasi CSAT ↔ Antrean / Wait', sub: 'rata-rata antrean harian vs skor CSAT', body: h`${loading ? h`<div style="height:190px"></div>` : ''}${ready ? h`<div data-e3-chart2 style="min-height:190px"></div>` : ''}<div style="display:flex;gap:16px;justify-content:center;margin-top:6px;margin-bottom:10px">${[['CSAT (1–5)', '#5821B6'], ['Antrean rata-rata', 'var(--warn)']].map(function (p) { return h`<div style="display:flex;align-items:center;gap:5px;font-size:10.5px"><div style="width:10px;height:3px;background:${p[1]};border-radius:2px"></div><span style="color:var(--text-300)">${p[0]}</span></div>`; })}</div>${ui.inlineNotice({ tone: 'info', body: h`Skor CSAT cenderung turun saat antrean/wait memanjang (mis. Kam–Jum). <b>Menunjukkan asosiasi, bukan sebab-akibat</b> — gunakan bersama data antrean &amp; staffing sebelum mengambil tindakan.` })}` })}
           ${ui.sectionCard({ title: 'Klasifikasi Komentar', sub: 'tema respons diberi label sentimen (FR-G08)', body: h`<div style="display:flex;flex-direction:column;gap:11px;margin-top:2px">${(D.CSAT_CATEGORIES || []).map(function (c) { return h`<div><div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px"><span style="display:flex;align-items:center;gap:7px"><span style="color:var(--text-200);font-weight:500">${c.cat}</span><span class="badge ${SENT_BADGE[c.sentiment]}" style="font-size:8.5px;padding:1px 5px">${c.sentiment}</span></span><span style="font-family:var(--font-mono);color:var(--text-300)">${c.count} · ${c.pct}%</span></div><div style="height:8px;background:var(--bg-overlay);border-radius:4px;overflow:hidden"><div style="width:${Math.round(c.count / maxCat * 100)}%;height:100%;background:${SENT_COLOR[c.sentiment]};border-radius:4px;transition:width .4s"></div></div></div>`; })}</div><div style="margin-top:14px">${ui.aiNarrative({ cites: 'CSAT_CATEGORIES · korelasi antrean minggu ini', body: h`<b>Queue/Wait (38%)</b> adalah pemicu negatif dominan, sejalan dengan antrean puncak di Checkout &amp; Order Counter. Menutup alert antrean berpotensi menaikkan CSAT — <b>perlu review</b> sebelum dieksekusi.` })}</div>` })}
         </div>
@@ -201,7 +201,7 @@
             </div>`;
         } else {
           questionsHtml = h`
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+            <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
               ${ui.field({ label: 'Tool Eksternal', span: 1, control: h`<select class="select" data-e3-exttool>${EXTERNAL_TOOLS.map(function (t) { return h`<option value="${t}" ${(s.externalTool || 'Google Forms') === t ? h`selected` : ''}>${t}</option>`; })}</select>` })}
               ${ui.field({ label: 'Metode Integrasi', span: 1, control: h`<select class="select" data-e3-intmethod>${INTEGRATION_METHODS.map(function (m) { return h`<option value="${m}" ${(s.integrationMethod || 'API') === m ? h`selected` : ''}>${m}</option>`; })}</select>` })}
             </div>
@@ -209,7 +209,7 @@
         }
         detail = h`
           ${ui.sectionCard({ title: s.name, sub: s.id + ' · ' + s.scale, style: 'margin-bottom:14px', body: h`
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+            <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
               ${ui.field({ label: 'Nama Survey', required: true, span: 2, control: h`<input class="input" data-e3-field="name" value="${s.name}">` })}
               ${ui.field({ label: 'Outlet', span: 2, control: h`<select class="select" data-e3-field="outletId">${OUTLETS.map(function (o) { return h`<option value="${o.id}" ${s.outletId === o.id ? h`selected` : ''}>${o.name}</option>`; })}</select>` })}
               ${ui.field({ label: 'Zona', span: 1, control: h`<select class="select" data-e3-field="zone"><option value="—" ${s.zone === '—' ? h`selected` : ''}>—</option>${(D.zonesForOutlet ? D.zonesForOutlet(s.outletId) : []).map(function (z) { return h`<option value="${z.name}" ${s.zone === z.name ? h`selected` : ''}>${z.name}</option>`; })}</select>` })}
@@ -282,7 +282,7 @@
       function formBody(err) {
         return h`
           ${ui.field({ label: 'Nama Survey', required: true, error: err || '', control: h`<input class="input" data-e3-new-name="" placeholder="cth. Kepuasan Checkout — Flagship" value="${form.name}">` })}
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
+          <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px">
             ${ui.field({ label: 'Sumber', span: 1, control: h`<select class="select" data-e3-new-source"><option value="native" ${form.source === 'native' ? h`selected` : ''}>ESTHINK Native Form</option><option value="external" ${form.source === 'external' ? h`selected` : ''}>Integrasi Eksternal</option></select>` })}
             ${ui.field({ label: 'Outlet', span: 1, control: h`<select class="select" data-e3-new-outlet">${OUTLETS.map(function (o) { return h`<option value="${o.id}" ${form.outletId === o.id ? h`selected` : ''}>${o.name}</option>`; })}</select>` })}
           </div>`;

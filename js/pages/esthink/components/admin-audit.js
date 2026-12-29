@@ -58,7 +58,7 @@
 
     function drawerBody(a) {
       return h`
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+        <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
           ${ui.statCell({ label: 'Aktor', value: a.actor, mono: false })}
           ${ui.statCell({ label: 'Role', value: a.role, mono: false })}
           ${ui.statCell({ label: 'Objek', value: a.object })}

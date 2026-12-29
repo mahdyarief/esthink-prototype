@@ -835,7 +835,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var wOpts = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return h`<option value="${n}"${v.w === n ? h` selected` : ''}>${n === 12 ? 'Penuh' : n + ' dari 12'}</option>`; });
     var hOpts = [[1, 'Pendek'], [2, 'Sedang'], [3, 'Tinggi'], [4, 'Sangat tinggi']].map(function (pair) { return h`<option value="${pair[0]}"${v.h === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
     var sortHtml = (!isText && v.type !== 'gauge')
-      ? h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">${ui.field({ label: 'Urutan', span: 1, id: 'bi-panel-sort', control: h`<select id="bi-panel-sort" aria-label="Urutan visual" data-bi-panel="sort" class="select">${[['none', 'Bawaan'], ['desc', 'Terbesar dulu'], ['asc', 'Terkecil dulu']].map(function (pair) { return h`<option value="${pair[0]}"${v.sort === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; })}</select>` })}${ui.field({ label: 'Top N', span: 1, id: 'bi-panel-topn', control: h`<select id="bi-panel-topn" aria-label="Top N visual" data-bi-panel="topN" class="select">${[0, 3, 5, 10].map(function (n) { return h`<option value="${n}"${String(v.topN || 0) === String(n) ? h` selected` : ''}>${n ? 'Top ' + n : 'Semua'}</option>`; })}</select>` })}</div>`
+      ? h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">${ui.field({ label: 'Urutan', span: 1, id: 'bi-panel-sort', control: h`<select id="bi-panel-sort" aria-label="Urutan visual" data-bi-panel="sort" class="select">${[['none', 'Bawaan'], ['desc', 'Terbesar dulu'], ['asc', 'Terkecil dulu']].map(function (pair) { return h`<option value="${pair[0]}"${v.sort === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; })}</select>` })}${ui.field({ label: 'Top N', span: 1, id: 'bi-panel-topn', control: h`<select id="bi-panel-topn" aria-label="Top N visual" data-bi-panel="topN" class="select">${[0, 3, 5, 10].map(function (n) { return h`<option value="${n}"${String(v.topN || 0) === String(n) ? h` selected` : ''}>${n ? 'Top ' + n : 'Semua'}</option>`; })}</select>` })}</div>`
       : '';
     var gaugeHtml = v.type === 'gauge'
       ? ui.field({ label: 'Batas maksimum gauge', span: 2, id: 'bi-panel-gauge-max', hint: 'Kosong = 100 untuk persen, atau otomatis dari nilainya.', control: h`<input id="bi-panel-gauge-max" aria-label="Batas maksimum gauge visual" type="number" data-bi-panel="gaugeMax" value="${v.gaugeMax == null ? '' : v.gaugeMax}" class="input">` })
@@ -852,7 +852,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       ${wells}${filterHtml}
       <div style="font-weight:700;margin:14px 0 6px">Format</div>
       ${ui.field({ label: 'Judul', id: 'bi-panel-title', control: h`<input id="bi-panel-title" aria-label="Judul visual" data-bi-panel="title" value="${v.title || ''}" placeholder="${SH.autoTitle(v, st.measures, st.calcs, B)}" class="input">` })}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">
+      <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">
         ${ui.field({ label: 'Lebar', span: 1, id: 'bi-panel-w', control: h`<select id="bi-panel-w" aria-label="Lebar visual" data-bi-panel="w" class="select">${wOpts}</select>` })}
         ${ui.field({ label: 'Tinggi', span: 1, id: 'bi-panel-h', control: h`<select id="bi-panel-h" aria-label="Tinggi visual" data-bi-panel="h" class="select">${hOpts}</select>` })}
       </div>
@@ -1159,7 +1159,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return h`${v.alert ? h`<button type="button" class="btn-sm-ghost" data-bi-alert-remove>Hapus alert</button>` : ''}<button type="button" class="btn-sm-outline" data-bi-alert-cancel>Batal</button><button type="button" class="btn-sm" data-bi-alert-save ${disabled ? h`disabled` : ''}>Simpan alert</button>`;
     }
     function body() {
-      return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">
+      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">
         ${ui.field({ label: 'Metrik', span: 1, id: 'bi-alert-measure', control: h`<input id="bi-alert-measure" aria-label="Metrik alert" value="${m.label}" readonly class="input">` })}
         ${ui.field({ label: 'Operator', span: 1, id: 'bi-alert-op', control: h`<select id="bi-alert-op" aria-label="Operator alert" data-bi-alert-op class="select">${['>', '>=', '<', '<='].map(function (op) { return h`<option value="${op}"${a.op === op ? h` selected` : ''}>${op}</option>`; })}</select>` })}
         ${ui.field({ label: 'Threshold (' + unit() + ')', span: 1, id: 'bi-alert-value', control: h`<input id="bi-alert-value" aria-label="Nilai ambang alert dalam ${unit()}" type="number" data-bi-alert-value value="${a.value}" class="input">` })}

@@ -81,20 +81,20 @@ App.page('esthink-connectors', async function (el) {
     var bar = SH.labelValue;
     return h`<div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><span class="badge" data-variant="secondary">${c.mode}</span>${c.status === 'ok' ? SH.pill('Sehat', 'ok') : SH.pill('Perlu perhatian', 'warn')}<span class="badge" data-variant="outline">${c.type}</span></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+      <div class="et-stack" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
         ${bar('Vendor', c.vendor)}${bar('Protokol', h`<span style="font-family:var(--font-mono);font-size:12px">${c.protocol}</span>`)}
         ${bar('Pemilik', c.owner)}${bar('Sinkron terakhir', h`<span style="font-family:var(--font-mono);font-size:12px">${c.lastSync}</span>`)}
         ${bar('Mapping Site', c.site)}${bar('Zona / Service Point', c.zone + ' · ' + c.sp)}
       </div>
       <div style="margin-bottom:14px">${ui.inlineNotice({ tone: 'info', body: h`${c.note}` })}</div>
       <h3 style="font-size:13px;font-weight:600;margin:0 0 8px">Rekonsiliasi vs SIMRS (per hari)</h3>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
+      <div class="et-stack" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
         ${bar('Jumlah tercatat (sumber)', c.visits == null ? 'N/A' : c.visits.toLocaleString('id-ID'))}
         ${bar('Jumlah di SIMRS', c.simrsVisits == null ? 'N/A' : c.simrsVisits.toLocaleString('id-ID'))}
         ${bar('Tingkat rekonsiliasi', p == null ? 'N/A' : h`<span style="color:${p >= 99.5 ? 'var(--chart-2)' : 'var(--chart-3)'}">${String(p.toFixed(1)).replace('.', ',') + '%'}${p >= 99.5 ? ' (≥ 99,5%)' : ' (di bawah target 99,5%)'}</span>`)}
       </div>
       <h3 style="font-size:13px;font-weight:600;margin:0 0 8px">Retry &amp; deduplikasi (simulasi)</h3>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px" data-conn-sim>
+      <div class="et-stack" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px" data-conn-sim>
         ${bar('Percobaan ulang (retry)', c.retries + ' kali (backoff otomatis)')}
         ${bar('Duplikat dibuang (dedup)', c.dedup.toLocaleString('id-ID') + ' event')}
         ${bar('Kunci dedup', 'ID event sumber + timestamp')}

@@ -99,7 +99,7 @@ App.page('esthink-x-mfg-live', async function (el, ctx) {
           ${lines.map(function (r) {
             var mes = mesOut(r.l, r.i), erp = erpOut(r.l, r.i), diff = erp - mes;
             var pctD = mes ? Math.abs(diff) / mes * 100 : 0, ok = pctD <= 0.5;
-            return h`<div style="display:grid;grid-template-columns:170px 130px 130px 150px 1fr;gap:10px;align-items:center;font-size:12px" data-mfg-reconcile="${r.l.line}">
+            return h`<div class="et-stack" style="display:grid;grid-template-columns:170px 130px 130px 150px 1fr;gap:10px;align-items:center;font-size:12px" data-mfg-reconcile="${r.l.line}">
               <span>${r.l.line}</span>
               <span>MES <strong style="font-family:var(--font-mono)">${X.num(mes)}</strong></span>
               <span>ERP <strong style="font-family:var(--font-mono)">${X.num(erp)}</strong></span>
