@@ -6,7 +6,7 @@
 App.page('esthink-bi-builder', async function (el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
-  el.innerHTML = String(h`<div role="status">Memuat model dan data report…</div>`);
+  el.innerHTML = String(h`<div role="status">Memuat model dan data dashboard…</div>`);
   var Report = await App.lib('lib/biReportBuilder.js');
   await App.load('js/pages/esthink/shared/bi-studio.js');
   var B = await App.lib('lib/biStudio.js');
@@ -67,10 +67,27 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     .bi-report-start small,.bi-report-start p{display:block;color:var(--text-200);margin:8px 0 14px;font-size:12px}
     .bi-report-start :is(th,td){padding:7px 0;border-bottom:1px solid var(--border-dim)}
     .bi-builder-layout>*,.bi-canvas-grid>*{min-width:0}
+    .bi-builder-head .bi-report-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
+    .bi-builder-head .bi-report-fields label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .bi-builder-head [data-bi-name]{font-weight:700}
+    .bi-builder-head [data-bi-desc]{height:36px;min-height:36px;padding-block:7px;line-height:20px;field-sizing:fixed;resize:vertical}
+    .bi-builder-head #bi-name-error:empty{display:none}
+    [data-bi-demo-toggle]{display:list-item;list-style:disclosure-closed inside}
+    [data-bi-demo-sim][open]>[data-bi-demo-toggle]{list-style-type:disclosure-open}
+    .bi-builder-layout .select{text-overflow:ellipsis}
+    .bi-canvas-grid [data-bi-widget-meta] .badge{height:auto;white-space:normal;max-width:100%}
+    .bi-canvas-grid>[data-bi-vis="kpi"] [data-bi-drag-handle]>span{flex-wrap:wrap;max-width:100%}
+    .bi-canvas-grid>[data-bi-vis="kpi"] [data-bi-drag-handle]>span>div{flex-basis:40px!important}
+    .bi-type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:4px}
+    .bi-type-grid button{flex-direction:column;justify-content:flex-start;height:auto;min-width:0;padding:6px 2px;gap:4px;font-size:10.5px;font-weight:500;line-height:1.25;white-space:normal;text-align:center}
+    .bi-canvas-grid>[data-bi-vis="kpi"]{padding-inline:10px}
+    .bi-canvas-grid [data-bi-vis="kpi"] [data-bi-card-body]{container-type:inline-size}
+    .bi-canvas-grid [data-bi-card][data-bi-vis="kpi"] [data-bi-card-body] div:has(>[style*="font-size:26px"]){height:auto!important;min-height:96px}
+    .bi-canvas-grid [data-bi-card][data-bi-vis="kpi"] [data-bi-card-body] [style*="font-size:26px"]{font-size:clamp(11px,16cqw,26px)!important;white-space:nowrap}
     @media(max-width:1050px){.bi-report-start{grid-template-columns:minmax(0,1fr)}}
-    @media(max-width:640px){.bi-report-fields{grid-template-columns:minmax(0,1fr)}.bi-report-start button{width:100%}
+    @media(max-width:640px){.bi-report-fields,.bi-builder-head .bi-report-fields{grid-template-columns:minmax(0,1fr)}.bi-report-start button{width:100%}
       .bi-builder-layout main{grid-row:1}.bi-builder-layout>aside:first-child{max-height:280px!important}
-      .bi-canvas-grid>[data-bi-card]{overflow:auto}.bi-builder-layout :is(select,input){max-width:100%}}
+      .bi-canvas-grid>[data-bi-card]{overflow:auto}.bi-builder-layout :is(select,input),.bi-builder-head :is(select,input){max-width:100%}}
   </style>`;
   var sel = draft.visuals && draft.visuals[0] ? draft.visuals[0].id : null;
   var q = '';
@@ -122,17 +139,22 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var fresh = ds && ds.origin === 'question' && typeof B.freshness === 'function' ? B.freshness(ds, st) : null;
     if (v.type === 'text') return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px"><span><b>Terakhir diperbarui:</b> ${fresh ? fresh.text : '—'}</span> · <span><b>Cakupan:</b> — (catatan teks)</span> · <span><b>Metode:</b> teks manual</span></div>`;
     if (vdata.denied) {
-      return h`<div data-bi-widget-meta="${v.id}" data-bi-widget-meta-denied="1" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px"><span><b>Terakhir diperbarui:</b> —</span> · <span><b>Cakupan:</b> widget tidak dapat diakses</span> · <span><b>Metode:</b> —</span></div>`;
+      return h`<div data-bi-widget-meta="${v.id}" data-bi-widget-meta-denied="1" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px"><span><b>Terakhir diperbarui:</b> —</span> · <span><b>Cakupan:</b> visual tidak dapat diakses</span> · <span><b>Metode:</b> —</span></div>`;
     }
     var labels = (v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).label; });
     var descs = (v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).desc; }).filter(Boolean);
     var rows = vdata.rows ? vdata.rows.length : 0;
     var fixed = vdata.coverage?.some(x => x.fixed);
     var freshPill = fresh && fresh.kind !== 'ok' ? SH.pill(fresh.kind === 'failed' ? 'Gagal memuat' : 'Data lama', fresh.kind === 'failed' ? 'bad' : 'warn') : '';
-    return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span><b>Terakhir diperbarui:</b> ${fresh ? fresh.text : fmtDateLong(range.to) + ' (simulasi)'}</span><span>·</span><span><b>Cakupan:</b> ${labels.length ? rows + ' baris hasil (simulasi)' : 'belum ada ukuran'}</span><span>·</span><span><b>Metode:</b> ${labels.length ? 'Metric Engine — ' + labels.join(', ') : '—'}${descs.length ? h` · ${descs[0]}` : ''}</span>${freshPill}${fixed ? SH.pill('Tanpa tanggal', 'neutral') : isPartialRange() ? SH.pill('Periode parsial', 'warn') : SH.pill('Periode lengkap', 'ok')}</div>`;
+    return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span><b>Terakhir diperbarui:</b> ${fresh ? fresh.text : fmtDateLong(range.to) + ' (simulasi)'}</span><span>·</span><span><b>Cakupan:</b> ${labels.length ? rows + ' baris hasil (simulasi)' : 'belum ada metrik'}</span><span>·</span><span><b>Metode:</b> ${labels.length ? 'Metric Engine — ' + labels.join(', ') : '—'}${descs.length ? h` · ${descs[0]}` : ''}</span>${freshPill}${fixed ? SH.pill('Tanpa tanggal', 'neutral') : isPartialRange() ? SH.pill('Periode parsial', 'warn') : SH.pill('Periode lengkap', 'ok')}</div>`;
   }
-  function shareScheduleHtml() {
-    return h`<div>${gapBPanelHtml()}${shareScheduleInner()}</div>`;
+  var demoOpen = false;
+  function demoSimHtml() {
+    return h`<details class="card px-[15px] py-[15px]" data-bi-demo-sim style="display:block;margin-top:14px"${demoOpen ? h` open` : ''}>
+      <summary data-bi-demo-toggle style="cursor:pointer;font-size:13px;font-weight:700">Simulasi untuk demo</summary>
+      <div style="font-size:12px;color:var(--text-300);line-height:1.6;margin-top:6px">Bagian ini hanya untuk panduan demo dan bukan bagian dari desain editor.</div>
+      ${gapBPanelHtml()}${shareScheduleInner()}
+    </details>`;
   }
   var GAPB_TYPES = [['kpi', 'Kartu KPI'], ['line', 'Garis'], ['bar', 'Batang'], ['stacked', 'Batang bertumpuk'], ['table', 'Tabel & pivot'], ['heatmap', 'Heatmap'], ['gauge', 'Gauge'], ['funnel', 'Funnel'], ['denah', 'Denah zona'], ['text', 'Teks/catatan']];
   var gapBState = { msg: '', edgeMsg: '', edgeRuns: 0, edgeKinds: {}, count: 0, added: 0 };
@@ -142,12 +164,12 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var edgeBtns = [['builder', 'Dashboard builder'], ['metric', 'Metric builder'], ['prep', 'Data preparation']].map(function (t) { return h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-edge="${t[0]}">${t[1]} di Edge</button>`; });
     var activeDs = dsOf();
     var liveModel = !!(activeDs && String(activeDs.mode || '').toLowerCase() === 'live');
-    var semanticLead = liveModel ? 'Tambahkan widget dari semantic layer (Metric Engine).' : 'Tambahkan widget dari semantic layer (Metric Engine saja — bukan query langsung ke sumber).';
-    return h`<div class="card px-[15px] py-[15px]" style="margin-top:14px" data-gapb-panel>
-      <div style="font-weight:700;font-size:13px;margin-bottom:4px">Penyusun dashboard (simulasi lokal)</div>
-      <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:10px">${semanticLead} Setiap widget menampilkan kesegaran, cakupan, dan metode; periode parsial diberi label. Ubah lebar widget pada panel visual, lalu simpan draf. Builder, metric builder, dan data preparation berjalan di Edge Box tanpa internet (simulasi 0 byte egress).</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" role="group" aria-label="Tambah widget">${typeBtns}</div>
-      <div style="font-size:12px;margin-top:8px">Widget pada kanvas: <b data-gapb-count>${gapBCount()}</b></div>
+    var semanticLead = liveModel ? 'Tambahkan visual dari semantic layer (Metric Engine).' : 'Tambahkan visual dari semantic layer (Metric Engine saja — bukan query langsung ke sumber).';
+    return h`<div style="margin-top:14px;border-top:1px solid var(--border-dim);padding-top:14px" data-gapb-panel>
+      <div style="font-weight:700;font-size:13px;margin-bottom:4px">Penyusun dashboard</div>
+      <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:10px">${semanticLead} Setiap visual menampilkan kesegaran, cakupan, dan metode; periode parsial diberi label. Ubah lebar visual pada panel visual, lalu simpan draf. Builder, metric builder, dan data preparation berjalan di Edge Box tanpa internet (simulasi 0 byte egress).</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" role="group" aria-label="Tambah visual">${typeBtns}</div>
+      <div style="font-size:12px;margin-top:8px">Visual pada kanvas: <b data-gapb-count>${gapBCount()}</b></div>
       <div role="status" aria-live="polite" data-gapb-out style="font-size:12px;margin-top:6px;min-height:18px">${gapBState.msg}</div>
       <div style="margin-top:12px;border-top:1px solid var(--border-dim);padding-top:10px">
         <div style="font-weight:700;font-size:12px;margin-bottom:6px">Tanpa internet (simulasi)</div>
@@ -198,7 +220,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     gapBState.count = gapBCount();
     gapBState.added += 1;
-    gapBState.msg = 'Widget ' + type + ' ditambahkan (simulasi) · total ' + gapBState.count + ' widget pada kanvas · ditambahkan sesi ini: ' + gapBState.added + '. Widget hanya membaca Metric Engine.';
+    gapBState.msg = 'Visual ' + type + ' ditambahkan (simulasi) · total ' + gapBState.count + ' visual pada kanvas · ditambahkan sesi ini: ' + gapBState.added + '. Visual hanya membaca Metric Engine.';
     render();
     App.success('gap-b-widget-added');
     if (gapBState.added >= 6) App.success('gap-b-six-widgets');
@@ -221,7 +243,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var total = rows.reduce(function (sum, r) { return sum + r.nilai; }, 0);
     var pickedSum = picked.reduce(function (sum, r) { return sum + r.nilai; }, 0);
     var ratio = total ? pickedSum / total * 100 : 0;
-    gapBState.edgeMsg = label + ' di Edge (simulasi lokal): ' + picked.length + ' dari ' + rows.length + ' baris terfilter (' + picked.map(function (r) { return r.id + '=' + r.nilai; }).join(', ') + ') · total terfilter ' + pickedSum + ' dari total ' + total + ' · rasio ' + ratio.toFixed(1).replace('.', ',') + '% · 0 byte egress · langkah Edge sesi ini: ' + gapBState.edgeRuns + '.';
+    gapBState.edgeMsg = label + ' di Edge (simulasi): ' + picked.length + ' dari ' + rows.length + ' baris terfilter (' + picked.map(function (r) { return r.id + '=' + r.nilai; }).join(', ') + ') · total terfilter ' + pickedSum + ' dari total ' + total + ' · rasio ' + ratio.toFixed(1).replace('.', ',') + '% · 0 byte egress · langkah Edge sesi ini: ' + gapBState.edgeRuns + '.';
     render();
     App.success('gap-b-edge-' + kind);
     if (gapBState.edgeKinds.builder && gapBState.edgeKinds.metric && gapBState.edgeKinds.prep) App.success('gap-b-edge-parity');
@@ -233,10 +255,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return h`<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:12px"><span>${t}</span>${canSee ? SH.pill('Terlihat oleh penerima', 'ok') : SH.pill('Tidak terlihat', 'warn')}</div>`;
     });
     var roleChecks = SHARE_ROLES.map(function (r) {
-      return h`<label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" class="input" style="width:auto;flex:none" data-bi-share-role="${r}"${shareRolesLocal.indexOf(r) >= 0 ? ' checked' : ''}> ${r}</label>`;
+      return h`<label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" class="input" style="width:16px;flex:none" data-bi-share-role="${r}"${shareRolesLocal.indexOf(r) >= 0 ? ' checked' : ''}> ${r}</label>`;
     });
     var recipOpts = SHARE_ROLES.map(function (r) { return h`<option value="${r}"${recipientRole === r ? ' selected' : ''}>${r}</option>`; });
-    return h`<div class="card px-[15px] py-[15px]" style="margin-top:14px" data-bi-share-panel>
+    return h`<div style="margin-top:14px;border-top:1px solid var(--border-dim);padding-top:14px" data-bi-share-panel>
       <div style="font-weight:700;font-size:13px;margin-bottom:4px">Berbagi dan salinan (pratinjau)</div>
       <div style="font-size:11.5px;color:var(--text-300);line-height:1.6;margin-bottom:12px">Simulasi. Pratinjau ini tidak mengubah menu global dan tidak membuat tautan publik. Penerima hanya melihat isi ini setelah masuk (login) sesuai perannya sendiri; mode tampil berjalan di Cloud &amp; Edge (simulasi).</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
@@ -418,10 +440,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     versionDrawer = ui.drawer.open({
       title: 'Riwayat versi', sub: draft.name + ' · ' + B.MAX_VERSIONS + ' versi terbit terakhir disimpan', width: 460,
       onClose: function () { versionDrawer = null; restoreTriggerFocus('[data-bi-versions]'); },
-      body: !list.length ? ui.emptyState({ icon: 'History', title: 'Belum ada versi terbit', hint: 'Versi dibuat setiap kali dashboard dipublikasikan.' })
+      body: !list.length ? ui.emptyState({ icon: 'History', title: 'Belum ada versi terbit', hint: 'Versi dibuat setiap kali dashboard diterbitkan.' })
         : h`<div role="alert" data-bi-version-msg style="font-size:12.5px;color:var(--down);margin-bottom:10px"></div><div style="display:flex;flex-direction:column;gap:10px">${list.map(function (v, i) {
           return h`<div class="card px-[13px] py-[13px]" data-bi-version="${v.no}"><div style="display:flex;gap:8px;align-items:center;font-size:13px"><b>Versi ${v.no}</b>${!i && live ? SH.pill('Sedang terbit', 'ok') : ''}</div>
-            <div style="font-size:11.5px;color:var(--text-300);margin-top:2px">${v.at} · ${v.by} · ${v.isi.visuals.length} widget</div>
+            <div style="font-size:11.5px;color:var(--text-300);margin-top:2px">${v.at} · ${v.by} · ${v.isi.visuals.length} visual</div>
             ${v.note ? h`<div style="font-size:12.5px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere">${v.note}</div>` : ''}
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-version-view="${v.no}" aria-label="Pratinjau versi ${v.no}">${App.icon('Eye', 12)} Pratinjau</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-version-restore="${v.no}" aria-label="Pulihkan versi ${v.no} sebagai draf">${App.icon('History', 12)} Pulihkan sebagai draf</button></div></div>`;
         })}</div>`
@@ -459,7 +481,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     markDirty();
     versionDrawer.close();
     render();
-    ui.toast('success', 'Versi ' + v.no + ' dipulihkan sebagai draf. Versi terbit tidak berubah sampai Anda mempublikasikan. Urungkan untuk membatalkan.');
+    ui.toast('success', 'Versi ' + v.no + ' dipulihkan sebagai draf. Versi terbit tidak berubah sampai Anda menerbitkan. Urungkan untuk membatalkan.');
   }
   function contentForSave(found, opts) {
     opts = opts || {};
@@ -483,7 +505,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (!draft.name.trim()) {
       var name = el.querySelector('[data-bi-name]');
       if (name) name.focus();
-      ui.toast('error', 'Isi nama report sebelum menyimpan.');
+      ui.toast('error', 'Isi nama dashboard sebelum menyimpan.');
       return false;
     }
     if (publish) {
@@ -554,7 +576,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         var span = document.createElement('span');
         span.className = 'badge badge-info';
         span.setAttribute('data-bi-draft-pill', '');
-        span.textContent = 'Draf belum dipublikasikan';
+        span.textContent = 'Draf belum diterbitkan';
         var firstBtn = host.querySelector('button');
         if (firstBtn) host.insertBefore(span, firstBtn); else host.appendChild(span);
       }
@@ -586,7 +608,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       ui.toast('error', 'Peran akun aktif tidak dapat membuat atau menyimpan dashboard.');
       return false;
     }
-    if (!draft.name.trim()) { setAutosaveStatus('Draf belum disimpan. Isi nama report.'); return false; }
+    if (!draft.name.trim()) { setAutosaveStatus('Draf belum disimpan. Isi nama dashboard.'); return false; }
     var nextDash = persistDraft();
     if (!nextDash) {
       setAutosaveStatus('Gagal menyimpan draf — periksa ruang penyimpanan lalu coba lagi.');
@@ -662,7 +684,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (!v) return;
     var max = typeDef(v.type).wells[well];
     if (!max) return;
-    if ((well === 'values') === isDim(field)) { ui.toast('info', well === 'values' ? 'Nilai hanya menerima ukuran' : 'Sumbu dan Legenda hanya menerima dimensi'); return; }
+    if ((well === 'values') === isDim(field)) { ui.toast('info', well === 'values' ? 'Nilai hanya menerima metrik' : 'Sumbu dan Legenda hanya menerima dimensi'); return; }
     patchVisual(vid, function (x) { var o = {}; o[well] = x[well].filter(function (f) { return f !== field; }).concat([field]).slice(-max); return o; });
   }
   function isFull() {
@@ -718,7 +740,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       });
     } finally { suppress = false; }
     if (!ok) {
-      setAutosaveStatus((publish ? 'Publikasi gagal disimpan' : 'Draf gagal disimpan') + ' — periksa ruang penyimpanan lalu coba lagi.');
+      setAutosaveStatus((publish ? 'Terbitan gagal disimpan' : 'Draf gagal disimpan') + ' — periksa ruang penyimpanan lalu coba lagi.');
       updateDirtyPill();
       return false;
     }
@@ -730,10 +752,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         refreshShareRoles(draft.share && draft.share.roles);
         shareEdited = false;
         dirty = false; pub = null;
-        setAutosaveStatus('Dashboard dipublikasikan, tetapi aturan alert gagal disimpan.');
+        setAutosaveStatus('Dashboard terbit, tetapi aturan alert gagal disimpan.');
         updateDirtyPill();
         updateDraftPill();
-        ui.toast('error', 'Dashboard dipublikasikan, tetapi aturan alert gagal disimpan: ' + syncRes.error);
+        ui.toast('error', 'Dashboard terbit, tetapi aturan alert gagal disimpan: ' + syncRes.error);
         render();
         return false;
       }
@@ -767,7 +789,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       return true;
     }
     var isPinned = nextDash.pinned === true;
-    ui.toast('success', isPinned ? '"' + nextDash.name + '" dipublikasikan · tampil di menu Intelligence › ' + B.dashDomain(nextDash) : '"' + nextDash.name + '" dipublikasikan · bisa dibuka di Analytics Studio › Dashboard');
+    ui.toast('success', isPinned ? '"' + nextDash.name + '" terbit · tampil di menu Intelligence › ' + B.dashDomain(nextDash) : '"' + nextDash.name + '" terbit · bisa dibuka di Analytics Studio › Dashboard');
     if (skipMsg) ui.toast('info', skipMsg);
     ctx.navigate(isPinned ? 'esthink-pinned' : 'esthink-bi-dash', { open: nextDash.id });
     return true;
@@ -777,21 +799,24 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var td = typeDef(v.type);
     var max = td.wells[w];
     if (!max) return '';
-    var label = v.type === 'scatter' && w === 'values' ? 'Nilai (X lalu Y)' : v.type === 'funnel' && w === 'values' ? 'Nilai (beberapa ukuran = tahap, bila tanpa Sumbu)' : WELL_LABEL[w];
+    var label = v.type === 'scatter' && w === 'values' ? 'Nilai (X lalu Y)' : v.type === 'funnel' && w === 'values' ? 'Nilai (beberapa metrik = tahap, bila tanpa Sumbu)' : WELL_LABEL[w];
     var items = (v[w] || []).map(function (fid) {
       return h`<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;background:var(--bg-overlay);border-radius:4px;padding:4px 6px"><span>${nameOf(fid)}</span><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px" aria-label="Lepas ${nameOf(fid)}" data-bi-well-remove="${w}" data-bi-well-field="${fid}">${App.icon('X', 11)}</button></div>`;
     });
     return h`<div style="margin-bottom:10px"><div style="font-size:10.5px;color:var(--text-300);font-weight:700;margin-bottom:4px">${label} <span style="font-weight:400">· maks ${max}</span></div><div data-bi-well="${w}" style="min-height:34px;border:1px dashed var(--border-base);border-radius:6px;padding:4px;display:flex;flex-direction:column;gap:3px">${items.length ? items : h`<div style="font-size:11px;color:var(--text-300);padding:5px 4px">Seret field ke sini</div>`}</div></div>`;
   }
 
+  /** Pilihan jenis visual bernama. Dengan `current` mengganti jenis visual terpilih, tanpa itu menambah visual baru. */
+  function typeGridHtml(current) {
+    return h`<div class="bi-type-grid">${(B.BI_VISUALS || []).map(function (t) {
+      var on = t.id === current, name = current ? t.label : 'Tambah ' + t.label;
+      return h`<button type="button" title="${name}" aria-label="${name}" class="btn-sm-ghost" data-variant="ghost" data-size="sm" ${current ? h`data-bi-type="${t.id}" aria-pressed="${on ? 'true' : 'false'}"` : h`data-bi-add-type="${t.id}"`} style="${on ? 'background:rgba(99,102,241,.14);color:#4F46E5' : ''}">${App.icon(SH.iconFor(t.id), 16)}<span>${t.label.split(' (')[0]}</span></button>`;
+    })}</div>`;
+  }
+
   function visualPanelHtml(st, v, F) {
-    var td = typeDef(v.type);
     var nameOf = function (id) { var d = (B.BI_DIMS || []).find(function (x) { return x.id === id; }); return d ? d.label : SH.measureOf(id, st.measures, st.calcs).label; };
     var isText = v.type === 'text';
-    var typeGrid = (B.BI_VISUALS || []).map(function (t) {
-      var on = t.id === v.type;
-      return h`<button type="button" title="${t.label}" aria-label="${t.label}" aria-pressed="${on ? 'true' : 'false'}" data-bi-type="${t.id}" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:6px;justify-content:center;${on ? 'background:rgba(99,102,241,.14);color:#4F46E5' : ''}">${App.icon(SH.iconFor(t.id), 15)}</button>`;
-    });
     var wells = ['axis', 'legend', 'values'].map(function (w) { return wellHtml(st, v, w, nameOf); });
     var fdim = panelFdim[v.id] || Object.keys(v.filters || {})[0] || '';
     var cur = v.filters && v.filters[fdim] ? v.filters[fdim] : [];
@@ -800,14 +825,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (!isText) {
       var fOpts = [h`<option value="">Pilih dimensi…</option>`].concat((F.dims || B.BI_DIMS).filter(function (d) { return d.id !== 'tanggal'; }).map(function (d) { return h`<option value="${d.id}"${fdim === d.id ? h` selected` : ''}>${d.label}</option>`; }));
       var checks = vals.map(function (x) {
-        return h`<label style="display:flex;gap:6px;align-items:center;padding:2px 4px"><input type="checkbox" data-bi-filter-val="${x}"${cur.indexOf(x) >= 0 ? h` checked` : ''} class="input" style="width:auto;flex:none"> ${B.dimLabel(fdim, x)}</label>`;
+        return h`<label style="display:flex;gap:6px;align-items:center;padding:2px 4px"><input type="checkbox" data-bi-filter-val="${x}"${cur.indexOf(x) >= 0 ? h` checked` : ''} class="input" style="width:16px;flex:none"> ${B.dimLabel(fdim, x)}</label>`;
       });
       var activeLines = Object.keys(v.filters || {}).filter(function (k) { return v.filters[k] && v.filters[k].length; }).map(function (k) {
         return h`<div style="font-size:11px;color:var(--text-300);margin-top:4px">${SH.dimName(B, k)}: ${v.filters[k].map(function (x) { return B.dimLabel(k, x); }).join(', ')}</div>`;
       });
       filterHtml = h`<div style="font-weight:700;margin:14px 0 6px">Filter visual ini</div><select aria-label="Dimensi filter" data-bi-filter-dim class="select" style="padding:5px 8px;margin-bottom:6px">${fOpts}</select>${fdim ? h`<div style="max-height:130px;overflow:auto;border:1px solid var(--border-dim);border-radius:6px;padding:4px">${checks}</div>` : ''}${activeLines}`;
     }
-    var wOpts = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return h`<option value="${n}"${v.w === n ? h` selected` : ''}>${n === 12 ? 'Penuh' : n + ' dari 12 kolom'}</option>`; });
+    var wOpts = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return h`<option value="${n}"${v.w === n ? h` selected` : ''}>${n === 12 ? 'Penuh' : n + ' dari 12'}</option>`; });
     var hOpts = [[1, 'Pendek'], [2, 'Sedang'], [3, 'Tinggi'], [4, 'Sangat tinggi']].map(function (pair) { return h`<option value="${pair[0]}"${v.h === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
     var sortHtml = (!isText && v.type !== 'gauge')
       ? h`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 8px">${ui.field({ label: 'Urutan', span: 1, id: 'bi-panel-sort', control: h`<select id="bi-panel-sort" aria-label="Urutan visual" data-bi-panel="sort" class="select">${[['none', 'Bawaan'], ['desc', 'Terbesar dulu'], ['asc', 'Terkecil dulu']].map(function (pair) { return h`<option value="${pair[0]}"${v.sort === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; })}</select>` })}${ui.field({ label: 'Top N', span: 1, id: 'bi-panel-topn', control: h`<select id="bi-panel-topn" aria-label="Top N visual" data-bi-panel="topN" class="select">${[0, 3, 5, 10].map(function (n) { return h`<option value="${n}"${String(v.topN || 0) === String(n) ? h` selected` : ''}>${n ? 'Top ' + n : 'Semua'}</option>`; })}</select>` })}</div>`
@@ -822,8 +847,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     return h`<div style="font-size:12px">
       <div style="display:flex;align-items:center;margin-bottom:6px"><span style="font-weight:700;flex:1">Jenis visual</span><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:2px 6px;font-size:11px" data-bi-panel-done title="Lepas pilihan untuk menambah visual baru">Selesai</button></div>
-      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-bottom:12px">${typeGrid}</div>
-      <div style="font-size:11px;color:var(--text-300);margin-top:-6px;margin-bottom:10px">${td.label}</div>
+      <div style="margin-bottom:12px">${typeGridHtml(v.type)}</div>
       ${isText ? ui.field({ label: 'Isi catatan', id: 'bi-panel-text', control: h`<textarea id="bi-panel-text" aria-label="Isi catatan teks visual" data-bi-panel="text" placeholder="Konteks, definisi, atau cara membaca dashboard ini." class="textarea" style="min-height:120px;line-height:1.5">${v.text || ''}</textarea>` }) : ''}
       ${wells}${filterHtml}
       <div style="font-weight:700;margin:14px 0 6px">Format</div>
@@ -833,7 +857,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         ${ui.field({ label: 'Tinggi', span: 1, id: 'bi-panel-h', control: h`<select id="bi-panel-h" aria-label="Tinggi visual" data-bi-panel="h" class="select">${hOpts}</select>` })}
       </div>
       ${sortHtml}${gaugeHtml}
-      ${!isText && v.type !== 'gauge' ? h`<label style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="checkbox" data-bi-panel="labels"${v.labels ? h` checked` : ''} class="input" style="width:auto;flex:none" aria-label="Tampilkan label data pada visual"> Tampilkan label data</label>` : ''}
+      ${!isText && v.type !== 'gauge' ? h`<label style="display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="checkbox" data-bi-panel="labels"${v.labels ? h` checked` : ''} class="input" style="width:16px;flex:none" aria-label="Tampilkan label data pada visual"> Tampilkan label data</label>` : ''}
       ${alertHtml}
     </div>`;
   }
@@ -857,8 +881,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
 
   function reportIdentity() {
     return h`<div class="bi-report-fields">
-      ${ui.field({ span: 1, label: 'Nama report', required: true, id: 'bi-name', control: h`<input id="bi-name" required data-bi-name class="input" value="${draft.name}" aria-describedby="bi-name-error"><span id="bi-name-error" role="alert" style="color:var(--down)">${draft.name.trim() ? '' : 'Isi nama report sebelum menyimpan.'}</span>` })}
-      ${ui.field({ span: 1, label: 'Deskripsi (opsional)', id: 'bi-desc', control: h`<textarea id="bi-desc" data-bi-desc class="textarea" rows="2">${draft.desc || ''}</textarea>` })}
+      ${ui.field({ span: 1, label: 'Nama dashboard', required: true, id: 'bi-name', control: h`<input id="bi-name" required data-bi-name class="input" value="${draft.name}" aria-describedby="bi-name-error"><span id="bi-name-error" role="alert" style="color:var(--down)">${draft.name.trim() ? '' : 'Isi nama dashboard sebelum menyimpan.'}</span>` })}
+      ${ui.field({ span: 1, label: 'Deskripsi (opsional)', id: 'bi-desc', control: h`<textarea id="bi-desc" data-bi-desc class="textarea" rows="2" placeholder="Tambahkan deskripsi (opsional)">${draft.desc || ''}</textarea>` })}
     </div>`;
   }
 
@@ -900,11 +924,11 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         <small>Menampilkan ${Math.min(5, rows.length)} dari ${rows.length} baris · ${dim ? 'Grafik batang' : 'Kartu KPI'} di editor</small>`;
     return ui.esthinkPage({
       title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
-      subtitle: 'Buat report baru dari model data. Contoh bisa diubah dan belum disimpan.',
+      subtitle: 'Buat dashboard baru dari model data. Contoh bisa diubah dan belum disimpan.',
       actions: h`<button type="button" class="btn-sm-outline" data-bi-reset>${App.icon('RefreshCw', 13)} Reset contoh</button>`,
       body: h`${SH.stepBar(4)}<div class="bi-report-start">
         <div class="card px-[15px] py-[15px]">
-          <h3>1. Identitas report</h3>${reportIdentity()}
+          <h3>1. Identitas dashboard</h3>${reportIdentity()}
           <h3>2. Data untuk visual pertama</h3>
           <div class="bi-report-fields">
             ${ui.field({ span: 1, label: 'Sumber data (model)', id: 'bi-first-model', hint: 'Saat model berubah, tabel, dimensi, dan metrik dipilih ulang.', control: h`<select id="bi-first-model" data-bi-first="model" data-bi-dataset class="select">${SH.datasetOptions(st.datasets.filter(d => modelAccessOf(st, d.id) === 'ok'), ds.id)}</select>` })}
@@ -917,7 +941,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
           <h3>3. Pratinjau data contoh</h3>
           <small>${B.coverageLabel(result?.coverage)}</small>
           ${preview}
-          <p>Draf akan disimpan di browser ini. Di editor, atur visual dan filter lalu pilih <b>Publikasikan</b> untuk menampilkan report di Dashboard.</p>
+          <p>Draf akan disimpan di browser ini. Di editor, atur visual dan filter lalu pilih <b>Terbitkan</b> untuk menampilkannya di halaman Dashboard.</p>
           <button class="btn-sm" type="button" data-bi-create${error || !metric ? h` disabled` : ''}>${App.icon('Save', 14)} Buat draf & buka editor</button>
           <span role="alert" data-bi-autosave-status></span>
         </section>
@@ -989,15 +1013,15 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var dsOpts = SH.datasetOptions(st.datasets.filter(d => modelAccessOf(st, d.id) === 'ok'), ds.id);
     var leftPanel = h`<aside class="card px-[10px] py-[10px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto">
       <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">Data</div>
-      <select aria-label="Model data" data-bi-dataset value="${ds.id}" ${draft.visuals.length ? h`disabled` : ''} title="${draft.visuals.length ? 'Kosongkan kanvas dulu untuk mengganti model data' : 'Model data yang dipakai report ini'}" class="select" style="padding:5px 8px;margin-bottom:4px">${dsOpts}</select>
+      <select aria-label="Model data" data-bi-dataset value="${ds.id}" ${draft.visuals.length ? h`disabled` : ''} title="${draft.visuals.length ? 'Kosongkan kanvas dulu untuk mengganti model data' : 'Model data yang dipakai dashboard ini'}" class="select" style="padding:5px 8px;margin-bottom:4px">${dsOpts}</select>
       <div style="font-size:10.5px;color:var(--text-300);margin-bottom:8px">v${ds.version} · ${ds.tables.length} tabel${draft.visuals.length ? ' · model terkunci selama kanvas terisi' : ''}</div>
       <div style="display:flex;align-items:center;gap:6px;background:var(--bg-overlay);border-radius:6px;padding:0 8px;margin-bottom:6px">${App.icon('Search', 12)}<input aria-label="Cari field" data-bi-q value="${q}" placeholder="Cari field…" style="border:none;background:transparent;padding:6px 0;font-size:12px;width:100%;box-shadow:none" class="input"></div>
       <p style="font-size:12px">Ketuk field untuk menambahkannya ke visual terpilih.</p>
       ${!shown.length ? h`<p role="status">Field tidak ditemukan. Hapus pencarian atau coba nama lain.</p>` : ''}
       ${groupHtml('DIMENSI', shown.filter(function (f) { return f.kind === 'text' || f.kind === 'date'; }), selV)}
-      ${groupHtml('METRIK · NILAI', shown.filter(function (f) { return f.kind === 'number'; }), selV)}
-      ${groupHtml('METRIK HITUNG', shown.filter(function (f) { return f.kind === 'calc'; }), selV)}
-      <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="width:100%;justify-content:center" data-bi-new-calc>${App.icon('Sigma', 12)} Ukuran hitung baru</button>
+      ${groupHtml('METRIK', shown.filter(function (f) { return f.kind === 'number'; }), selV)}
+      ${groupHtml('METRIK TURUNAN', shown.filter(function (f) { return f.kind === 'calc'; }), selV)}
+      <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="width:100%;justify-content:center" data-bi-new-calc>${App.icon('Sigma', 12)} Metrik turunan baru</button>
     </aside>`;
 
     var cardSpecs = [];
@@ -1034,23 +1058,20 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (built.html) { widgetMetas.push({ vid: v.id, meta: meta }); return built.html; }
       return meta;
     });
-    var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px] bi-add-card" style="grid-column:span 3;min-height:120px;display:grid;place-items:center;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)"><div style="text-align:center;font-size:12px">${App.icon('Plus', 18)}<br>Visual baru<br><span style="font-size:10.5px">atau seret field ke area kosong</span></div></button>`;
+    var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px] bi-add-card" style="grid-column:span 3;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-size:12px;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)">${App.icon('Plus', 18)}<span>Visual baru</span><span style="font-size:10.5px">atau seret field ke area kosong</span></button>`;
+    var head = h`<div class="card px-[10px] py-[10px] bi-builder-head" style="margin-bottom:12px;display:flex;flex-direction:column;gap:8px">
+      ${reportIdentity()}
+      ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { time: B.reportTime(draft, st), siteDim: ds.siteDim, dims: F.dims })}
+    </div>`;
     var canvas = h`<main style="min-width:0">
-      <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;gap:10px;align-items:center;flex-wrap:wrap">
-        <div style="width:100%">${reportIdentity()}</div>
-        ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { time: B.reportTime(draft, st), siteDim: ds.siteDim, dims: F.dims })}
-      </div>
       ${cross ? SH.crossTag(B, cross, 'Difilter dari visual: ') : ''}
-      ${!cards.length ? ui.inlineNotice({ tone: 'info', body: 'Kanvas masih kosong. Tambah visual, lalu pilih dimensi dan metrik di panel Data sebelum publikasi.' }) : ''}
+      ${!cards.length ? ui.inlineNotice({ tone: 'info', body: 'Kanvas masih kosong. Tambah visual, lalu pilih dimensi dan metrik di panel Data sebelum menerbitkan.' }) : ''}
       <div data-bi-canvas class="bi-canvas-grid" style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px;min-height:300px;padding:6px;border-radius:10px;border:1px dashed var(--border-base)">${cards}${addCard}</div>
     </main>`;
 
     var rightPanel;
     if (!selV) {
-      var gridBtns = (B.BI_VISUALS || []).map(function (t) {
-        return h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" title="Tambah ${t.label}" aria-label="Tambah ${t.label}" data-bi-add-type="${t.id}" style="justify-content:center;padding:8px">${App.icon(SH.iconFor(t.id), 16)}</button>`;
-      });
-      rightPanel = h`<aside class="card px-[12px] py-[12px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto"><div style="font-size:12px;color:var(--text-300);line-height:1.6"><div style="font-weight:700;color:var(--text-100);margin-bottom:6px">Visualisasi</div>Pilih visual di kanvas untuk mengatur jenis, field, filter, format, dan alert-nya. Atau tambah visual baru:<div style="margin-top:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${gridBtns}</div></div></aside>`;
+      rightPanel = h`<aside class="card px-[12px] py-[12px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto"><div style="font-size:12px;color:var(--text-300);line-height:1.6"><div style="font-weight:700;color:var(--text-100);margin-bottom:6px">Visualisasi</div>Pilih visual di kanvas untuk mengatur jenis, field, filter, format, dan alert-nya. Atau tambah visual baru:<div style="margin-top:12px">${typeGridHtml()}</div></div></aside>`;
     } else {
       rightPanel = h`<aside class="card px-[12px] py-[12px]" style="position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto">${visualPanelHtml(st, selV, F)}</aside>`;
     }
@@ -1060,12 +1081,12 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var hasDraft = !!(curDash && curDash.draft);
     var scope = SH.scopeOf();
     var scopeBadge = !scope.all ? h`<span class="badge badge-warn" data-bi-scope-limited title="Data dibatasi ke outlet akun aktif">${App.icon('Filter', 11)} Data terbatas: ${(scope.names && scope.names.length ? scope.names : (scope.outlets || [])).join(', ') || 'outlet akun'}</span>` : '';
-    var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum dipublikasikan</span>` : ''}${undoButton(h`data-bi-undo`, 'Undo2', 'Urungkan', 'Ctrl+Z', past)}${undoButton(h`data-bi-redo`, 'Redo2', 'Ulangi', 'Ctrl+Shift+Z', future)}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-versions>${App.icon('History', 13)} Riwayat versi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${App.icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${App.icon('Eye', 13)} Publikasikan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
+    var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum diterbitkan</span>` : ''}${undoButton(h`data-bi-undo`, 'Undo2', 'Urungkan', 'Ctrl+Z', past)}${undoButton(h`data-bi-redo`, 'Redo2', 'Ulangi', 'Ctrl+Shift+Z', future)}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-versions>${App.icon('History', 13)} Riwayat versi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${App.icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${App.icon('Eye', 13)} Terbitkan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
     el.innerHTML = String(ui.esthinkPage({
       title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
-      subtitle: 'Pilih visual, lalu ketuk dimensi (Sumbu) dan metrik (Nilai) di panel Data. Perubahan draf tersimpan otomatis. Publikasikan untuk memperbarui Dashboard.',
+      subtitle: 'Pilih visual, lalu ketuk dimensi dan metrik di panel Data. Draf tersimpan otomatis.',
       actions: actions,
-      body: h`<div><style>.bi-builder-layout{width:100%}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}</style>${reportStyle}${SH.stepBar(4)}<div class="bi-builder-layout" style="display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start">${leftPanel}${canvas}${rightPanel}</div>${shareScheduleHtml()}</div>`
+      body: h`<div style="container-type:inline-size"><style>.bi-builder-layout{width:100%;display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start}.bi-builder-layout>aside .select{width:100%;min-width:0}@container (max-width:1100px){.bi-builder-layout{grid-template-columns:200px minmax(0,1fr) 230px}}@container (max-width:1000px){.bi-canvas-grid>[data-bi-vis="kpi"][style*="span 2;"]{grid-column:span 3!important}}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}.page-hdr>div:first-child{flex:1 1 320px}</style>${reportStyle}${SH.stepBar(4)}${head}<div class="bi-builder-layout">${leftPanel}${canvas}${rightPanel}</div>${demoSimHtml()}</div>`
     }));
     widgetMetas.forEach(function (wm) {
       var cardEl = el.querySelector('[data-bi-card="' + wm.vid + '"]');
@@ -1103,7 +1124,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       options: F.measures.concat(F.calcs),
       onSave: function (c) {
         if (!canCreateDashboard()) {
-          ui.toast('error', 'Peran akun aktif tidak dapat menambah ukuran hitung.');
+          ui.toast('error', 'Peran akun aktif tidak dapat menambah metrik turunan.');
           return;
         }
         var ok = false;
@@ -1111,7 +1132,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         try {
           ok = studio.update(function (s) { return Object.assign({}, s, { calcs: s.calcs.concat([Object.assign({ id: B.uid('calc') }, c)]) }); });
         } finally { suppress = false; }
-        if (ok) ui.toast('success', 'Ukuran "' + c.label + '" ditambahkan ke model');
+        if (ok) ui.toast('success', 'Metrik turunan "' + c.label + '" ditambahkan ke model');
         render();
       }
     });
@@ -1139,12 +1160,12 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     function body() {
       return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">
-        ${ui.field({ label: 'Ukuran', span: 1, id: 'bi-alert-measure', control: h`<input id="bi-alert-measure" aria-label="Ukuran alert" value="${m.label}" readonly class="input">` })}
+        ${ui.field({ label: 'Metrik', span: 1, id: 'bi-alert-measure', control: h`<input id="bi-alert-measure" aria-label="Metrik alert" value="${m.label}" readonly class="input">` })}
         ${ui.field({ label: 'Operator', span: 1, id: 'bi-alert-op', control: h`<select id="bi-alert-op" aria-label="Operator alert" data-bi-alert-op class="select">${['>', '>=', '<', '<='].map(function (op) { return h`<option value="${op}"${a.op === op ? h` selected` : ''}>${op}</option>`; })}</select>` })}
         ${ui.field({ label: 'Threshold (' + unit() + ')', span: 1, id: 'bi-alert-value', control: h`<input id="bi-alert-value" aria-label="Nilai ambang alert dalam ${unit()}" type="number" data-bi-alert-value value="${a.value}" class="input">` })}
         ${ui.field({ label: 'Dicek per', span: 1, id: 'bi-alert-per', control: h`<select id="bi-alert-per" aria-label="Alert dicek per dimensi" data-bi-alert-per class="select">${perOpts()}</select>` })}
         ${ui.field({ label: 'Severity', span: 2, id: 'bi-alert-sev', control: h`<select id="bi-alert-sev" aria-label="Tingkat keparahan alert" data-bi-alert-sev class="select">${['Critical', 'Warning', 'Info'].map(function (s2) { return h`<option value="${s2}"${a.sev === s2 ? h` selected` : ''}>${s2}</option>`; })}</select>` })}
-      </div>${uncBlocked ? h`<div data-bi-alert-uncertified style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Alert tidak dapat disimpan karena metrik belum Certified: ' + uncNames.join(', ') + '. Sertifikasi metrik di Metric Builder terlebih dahulu.' })}</div>` : ''}${alertErr ? h`<div role="alert" data-bi-alert-error style="margin-top:8px;font-size:12px;color:var(--down)">${alertErr}</div>` : ''}${ui.inlineNotice({ tone: 'info', body: 'Alert disimpan ke draf dashboard ini. Aturan baru aktif di Alert Rules setelah dashboard dipublikasikan; evaluasi berkala tetap simulasi.' })}`;
+      </div>${uncBlocked ? h`<div data-bi-alert-uncertified style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Alert tidak dapat disimpan karena metrik belum Certified: ' + uncNames.join(', ') + '. Sertifikasi metrik di Metric Builder terlebih dahulu.' })}</div>` : ''}${alertErr ? h`<div role="alert" data-bi-alert-error style="margin-top:8px;font-size:12px;color:var(--down)">${alertErr}</div>` : ''}${ui.inlineNotice({ tone: 'info', body: 'Alert disimpan ke draf dashboard ini. Aturan baru aktif di Alert Rules setelah dashboard diterbitkan; evaluasi berkala tetap simulasi.' })}`;
     }
     function revertAlert(prevAlert, wasDirty, steps) {
       draft = Object.assign({}, draft, { visuals: (draft.visuals || []).map(function (x) { return x.id === vid ? Object.assign({}, x, { alert: prevAlert }) : x; }) });
@@ -1185,7 +1206,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         return false;
       }
       alertFor = null;
-      ui.toast('success', 'Alert disimpan ke draf. Publikasikan dashboard agar aturan aktif di Alert Rules.');
+      ui.toast('success', 'Alert disimpan ke draf. Terbitkan dashboard agar aturan aktif di Alert Rules.');
       render();
       return true;
     }
@@ -1199,7 +1220,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         patchVisual(vid, { alert: null });
         var removed = autosave();
         alertFor = null; handle.close();
-        if (removed) ui.toast('success', 'Alert dihapus dari draf. Publikasikan dashboard agar aturan di Alert Rules ikut terhapus.');
+        if (removed) ui.toast('success', 'Alert dihapus dari draf. Terbitkan dashboard agar aturan di Alert Rules ikut terhapus.');
         render();
       }
       else if (e.target.closest('[data-bi-alert-save]')) { if (saveAlert()) handle.close(); }
@@ -1226,14 +1247,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var ds = dsOf();
     var st = studio.get();
     var draftMeasures = typeof B.draftMeasuresOf === 'function' ? B.draftMeasuresOf(st, draft) : [];
-    var draftWarn = draftMeasures.length ? ui.inlineNotice({ tone: 'warn', body: h`Dashboard ini memakai metrik berstatus Draft: ${draftMeasures.map(function (m) { return m.name; }).join(', ')}. Publikasi tetap boleh, tetapi angka belum resmi sampai metrik disertifikasi.` }) : '';
-    var handle = ui.modal.open({ title: 'Publikasikan dashboard', sub: draft.name, width: 520, onClose: function(){ pub=null; restoreTriggerFocus('[data-bi-publish]'); },
-      body: h`<div style="font-size:12.5px;color:var(--text-200);line-height:1.6;margin-bottom:12px">Dashboard yang dipublikasikan selalu tersimpan di <b>Analytics Studio › Dashboard</b>. Pilih apakah dashboard ini juga tampil sebagai menu di Intelligence.</div>
-        <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border-base);border-radius:8px;cursor:pointer"><input type="checkbox" data-bi-pub-pin${pub.pin ? h` checked` : ''} class="input" style="width:auto;flex:none;margin-top:3px"><span style="font-size:12.5px"><b>Tampilkan di menu Intelligence › ${B.dashDomain(draft)}</b><div style="font-size:11.5px;color:var(--text-300);margin-top:2px">Domain mengikuti model data yang dipakai (${ds.name}). Bisa dilepas kapan saja dari halaman dashboard di Studio.</div></span></label>
+    var draftWarn = draftMeasures.length ? ui.inlineNotice({ tone: 'warn', body: h`Dashboard ini memakai metrik berstatus Draft: ${draftMeasures.map(function (m) { return m.name; }).join(', ')}. Tetap boleh diterbitkan, tetapi angka belum resmi sampai metrik disertifikasi.` }) : '';
+    var handle = ui.modal.open({ title: 'Terbitkan dashboard', sub: draft.name, width: 520, onClose: function(){ pub=null; restoreTriggerFocus('[data-bi-publish]'); },
+      body: h`<div style="font-size:12.5px;color:var(--text-200);line-height:1.6;margin-bottom:12px">Dashboard yang terbit selalu tersimpan di <b>Analytics Studio › Dashboard</b>. Pilih apakah dashboard ini juga tampil sebagai menu di Intelligence.</div>
+        <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border-base);border-radius:8px;cursor:pointer"><input type="checkbox" data-bi-pub-pin${pub.pin ? h` checked` : ''} class="input" style="width:16px;flex:none;margin-top:3px"><span style="font-size:12.5px"><b>Tampilkan di menu Intelligence › ${B.dashDomain(draft)}</b><div style="font-size:11.5px;color:var(--text-300);margin-top:2px">Domain mengikuti model data yang dipakai (${ds.name}). Bisa dilepas kapan saja dari halaman dashboard di Studio.</div></span></label>
         ${draftWarn ? h`<div style="margin-top:12px" data-bi-pub-draft-warn>${draftWarn}</div>` : ''}
         <div style="margin-top:12px">${ui.field({ label: 'Catatan perubahan', hint: 'opsional, maks. 200 karakter', id: 'bi-pub-note', control: h`<textarea id="bi-pub-note" rows="2" maxlength="200" class="textarea" style="resize:vertical" data-bi-pub-note>${pub.note || ''}</textarea>` })}</div>
         <div style="margin-top:12px">${ui.inlineNotice({ tone: 'info', body: 'Yang melihatnya tetap mengikuti pengaturan Bagikan (per role) dan akses site tiap user.' })}</div>`,
-      footer: h`<button type="button" class="btn-sm-outline" data-bi-pub-cancel>Batal</button><button type="button" class="btn-sm" data-bi-pub-ok>${App.icon('Eye', 13)} Publikasikan</button>` });
+      footer: h`<button type="button" class="btn-sm-outline" data-bi-pub-cancel>Batal</button><button type="button" class="btn-sm" data-bi-pub-ok>${App.icon('Eye', 13)} Terbitkan</button>` });
     handle.el.addEventListener('input', function (e) { if (e.target.matches('[data-bi-pub-note]')) pub.note = e.target.value; });
     handle.el.addEventListener('change', function (e) {
       var t = e.target.closest && e.target.closest('[data-bi-pub-pin]');
@@ -1268,6 +1289,9 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       } else if (t.closest('[data-bi-create]')) save(false);
       return;
     }
+    // Dicatat saat klik, bukan lewat event toggle yang datang terlambat bila render menyusul.
+    var demoToggle = t.closest('[data-bi-demo-toggle]');
+    if (demoToggle) { demoOpen = !demoToggle.parentElement.open; return; }
     var gapAdd = t.closest && t.closest('[data-gapb-add]');
     if (gapAdd) { gapBAdd(gapAdd.getAttribute('data-gapb-add')); return; }
     var gapEdge = t.closest && t.closest('[data-gapb-edge]');
@@ -1400,7 +1424,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (t.matches('[data-bi-name],[data-bi-desc]')) {
       var key = t.matches('[data-bi-name]') ? 'name' : 'desc';
       draft[key] = t.value;
-      if (key === 'name') el.querySelector('#bi-name-error').textContent = t.value.trim() ? '' : 'Isi nama report sebelum menyimpan.';
+      if (key === 'name') el.querySelector('#bi-name-error').textContent = t.value.trim() ? '' : 'Isi nama dashboard sebelum menyimpan.';
       if (starting) choice[key === 'name' ? 'editedName' : 'editedDesc'] = true;
       else markDirty(key);
       return;

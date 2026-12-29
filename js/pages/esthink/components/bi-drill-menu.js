@@ -110,7 +110,7 @@
       var takMuat = Object.keys(query.filters).filter(function (d) { return query.filters[d].length !== 1; });
       // Yang berbeda dari kartunya disebutkan, supaya angka yang tidak sama tidak dikira salah.
       var semuaNilai = data.cut && !pick ? 'Semua ' + SH.dimName(B, query.dims[0]) + ', bukan hanya ' + data.rows.length + ' yang tampil' : '';
-      var beda = [semuaNilai, query.measures.length > B.MAX_EXPLORE_MEASURES ? B.MAX_EXPLORE_MEASURES + ' ukuran pertama dari ' + query.measures.length : '',
+      var beda = [semuaNilai, query.measures.length > B.MAX_EXPLORE_MEASURES ? B.MAX_EXPLORE_MEASURES + ' metrik pertama dari ' + query.measures.length : '',
         query.dims.length > 2 ? '2 dimensi pertama dari ' + query.dims.length : ''].filter(Boolean).join(' · ');
       akhir = [
         { icon: 'Table2', label: 'Lihat baris data', hint: semuaNilai, run: function () { showRows(o, query, data.clash); } },

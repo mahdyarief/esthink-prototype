@@ -161,8 +161,8 @@
   {
     "id": "platform-connectors-dashboards",
     "title": "Platform, konektor, dan dashboard",
-    "goal": "Pratinjau domain pack dan kuota modul, verifikasi konektor SIMRS, polling gateway read-only, tambah widget dari Metric Engine, cek paritas Edge builder, lalu hitung margin dan biaya SDM per jam.",
-    "outcome": "Kuota modul menolak site keempat tanpa add-on lalu menerima dengan satu add-on, konektor terverifikasi, enam widget tersedia, dan margin F&B versus Retail dibandingkan.",
+    "goal": "Pratinjau domain pack dan kuota modul, verifikasi konektor SIMRS, polling gateway read-only, tambah visual dari Metric Engine, cek paritas Edge builder, lalu hitung margin dan biaya SDM per jam.",
+    "outcome": "Kuota modul menolak site keempat tanpa add-on lalu menerima dengan satu add-on, konektor terverifikasi, enam visual tersedia, dan margin F&B versus Retail dibandingkan.",
     "actor": "Pengguna perusahaan KRI (store@kri.test)",
     "prerequisites": "Masuk sebagai store@kri.test. Pratinjau modul dan gateway adalah simulasi lokal read-only; kuota awal semua modul 3 dari 3.",
     "chapters": [

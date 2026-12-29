@@ -116,21 +116,13 @@ import './intelligence-filters.js';
 
   // ── small shared UI (ported _ui.jsx) ──────────────────────────────────────
   var STEPS = [
-    { n: 1, id: 'esthink-sources', label: 'Sumber Data', icon: 'Database' },
-    {
-      n: 2, label: 'Siapkan data', icon: 'FileSearch', options: [
-        { id: 'esthink-bi-question', label: 'Question', icon: 'FileSearch' },
-        { id: 'esthink-bi-prep', label: 'Data Preparation', icon: 'Filter' }
-      ]
-    },
-    {
-      n: 3, label: 'Model & Metrik', icon: 'Layers', options: [
-        { id: 'esthink-bi-model', label: 'Model Data', icon: 'Layers' },
-        { id: 'esthink-bi-metric', label: 'Metric Builder', icon: 'Sigma' }
-      ]
-    },
-    { n: 4, id: 'esthink-bi-builder', params: { newReport: 1 }, label: 'Report Builder', icon: 'PenTool' },
-    { n: 5, id: 'esthink-bi-dash', label: 'Dashboard', icon: 'LayoutDashboard' }
+    { n: 1, id: 'esthink-sources', label: 'Sumber Data', action: 'source.edit' },
+    { n: 2, id: 'esthink-bi-question', label: 'Question', action: 'question.create' },
+    { n: 2, id: 'esthink-bi-prep', label: 'Data Preparation', action: 'prep.view' },
+    { n: 3, id: 'esthink-bi-model', label: 'Model Data', action: 'model.edit' },
+    { n: 3, id: 'esthink-bi-metric', label: 'Metric Builder', action: 'metric.create' },
+    { n: 4, id: 'esthink-bi-builder', label: 'Report Builder', action: 'dashboard.create' },
+    { n: 5, id: 'esthink-bi-dash', label: 'Dashboard' }
   ];
   (function wireReportBuilderStep() {
     try {
@@ -150,23 +142,20 @@ import './intelligence-filters.js';
     var c = { ok: 'badge-up', warn: 'badge-warn', bad: 'badge-down', neutral: 'badge-unknown', info: 'badge-info' }[tone || 'neutral'] || 'badge-unknown';
     return h`<span class="badge ${c}">${text}</span>`;
   }
-  function stepBar(current, report) {
-    var items = STEPS.map(function (s, i) {
-      var on = s.n === current;
-      var num = h`<span style="width:18px;height:18px;border-radius:9px;display:grid;place-items:center;font-size:10px;background:${on ? 'var(--cyan)' : 'var(--bg-overlay)'};color:${on ? '#fff' : 'var(--text-300)'}">${s.n}</span>`;
-      var parts = [];
-      if (s.options) {
-        parts.push(h`<span style="display:inline-flex;align-items:center;gap:5px;color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};font-size:12px">${App.icon(s.icon, 13)}${s.label}</span>`);
-        s.options.forEach(function (t) {
-          parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${App.icon(t.icon, 12)}${t.label}</button>`);
-        });
-      } else {
-        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${App.icon(s.icon, 13)}${s.label}</button>`);
-      }
-      var ch = i < STEPS.length - 1 ? App.icon('ChevronRight', 13) : '';
-      return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${num}${parts}${ch}</div>`;
+  /** Alur Studio dalam satu baris. `next` = { id, label, params } menaruh tombol lanjut di ujung kanan bar. */
+  function stepBar(current, report, next) {
+    var here = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
+    var shown = STEPS.filter(function (s) { return !s.action || can(s.action); });
+    var items = shown.map(function (s, i) {
+      // Langkah 2 dan 3 punya dua halaman: yang disorot halaman yang sedang dibuka.
+      var on = s.n === current && (s.id === here || !shown.some(function (x) { return x.n === current && x.id === here; }) && shown.filter(function (x) { return x.n === current; })[0] === s);
+      var first = !i || shown[i - 1].n !== s.n;
+      var lead = !i ? '' : first ? App.icon('ChevronRight', 12) : h`<span aria-hidden="true" style="color:var(--text-300)">·</span>`;
+      var num = first ? h`<span aria-hidden="true" style="flex:none;width:17px;height:17px;border-radius:9px;display:grid;place-items:center;font-size:10px;background:${s.n === current ? 'var(--cyan)' : 'var(--bg-overlay)'};color:${s.n === current ? '#fff' : 'var(--text-300)'}">${s.n}</span>` : '';
+      return h`<span class="${s.n === current ? '' : 'bi-step-far'}" style="display:contents">${lead}${num}</span><button type="button" class="btn-sm-ghost${on ? '' : ' bi-step-far'}" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report || {}).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};padding:2px 6px;flex:none">${s.label}</button>`;
     });
-    return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:14px;padding:8px 10px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio">${items}</div>`;
+    var go = next ? h`<a href="#/${next.id}${next.params ? '?' + new URLSearchParams(next.params).toString() : ''}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next="${next.id}" style="margin-left:auto;flex:none">Lanjut: ${next.label} ${App.icon('ArrowRight', 12)}</a>` : '';
+    return h`<nav style="display:flex;align-items:center;gap:3px;overflow-x:auto;white-space:nowrap;margin-bottom:14px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio"><style>@media (max-width:700px){.bi-step-far{display:none!important}}</style>${items}${go}</nav>`;
   }
   function syncStudioLib() {
     try { return App.libSync('lib/biStudio.js'); } catch (e) { return B_ref; }
@@ -252,7 +241,7 @@ import './intelligence-filters.js';
       return u.kind === 'dashboard' || u.kind === 'question' || u.kind === 'metric';
     });
   }
-  /** what: 'Metrik' atau 'Ukuran hitung'. */
+  /** what: 'Metrik' atau 'Metrik turunan'. */
   function usageMessage(what, label, users) {
     var parts = [['dashboard', 'Dashboard'], ['question', 'Question'], ['metric', 'Metrik turunan']].map(function (k) {
       var names = users.filter(function (u) { return u.kind === k[0]; }).map(function (u) { return u.name; });
@@ -294,7 +283,7 @@ import './intelligence-filters.js';
   /** Isi dashboard baru yang masih kosong untuk satu model data. */
   function blankReport(B, st, datasetId) {
     var ds = (st.datasets || []).find(function (d) { return d.id === datasetId; }) || st.datasets[0];
-    return { id: B.uid('dash'), name: 'Report baru', kind: 'custom', domain: ds ? (ds.domain || 'Retail & F&B') : 'Retail & F&B', dataset: ds ? ds.id : 'ds-kinerja', owner: currentAuthName(),
+    return { id: B.uid('dash'), name: 'Dashboard baru', kind: 'custom', domain: ds ? (ds.domain || 'Retail & F&B') : 'Retail & F&B', dataset: ds ? ds.id : 'ds-kinerja', owner: currentAuthName(),
       updated: '25 Nov 2026', share: { roles: ['Organization Admin'] }, schedule: null, slicers: [ds ? ds.siteDim : 'outlet', 'tanggal'], range: ds ? ds.range : App.clone(B.DEFAULT_RANGE), visuals: [] };
   }
   function closestCardId(t) {
@@ -538,10 +527,10 @@ import './intelligence-filters.js';
   function visualBody(B, visual, ctx, opts) {
     opts = opts || {};
     var data = opts.data || visualData(B, visual, ctx);
-    if (data.mixed) return { html: hint('Pisahkan ukuran bertanggal dan tanpa tanggal ke visual berbeda agar periodenya sesuai.'), notes: [] };
+    if (data.mixed) return { html: hint('Pisahkan metrik bertanggal dan tanpa tanggal ke visual berbeda agar periodenya sesuai.'), notes: [] };
     if (data.coverage?.some(x => x.fixed)) ctx = { ...ctx, compare: null };
     var rows = data.rows, notes = data.notes;
-    if (data.denied) return { html: hint('Anda tidak memiliki akses ke data widget ini'), notes: [], denied: true };
+    if (data.denied) return { html: hint('Anda tidak memiliki akses ke data visual ini'), notes: [], denied: true };
     var M = function (id) { return measureOf(id, ctx.measureDefs, ctx.calcDefs); };
     var height = opts.compact ? Math.min(H[visual.h] || 250, 200) : (H[visual.h] || 250);
     var axis = (visual.axis || [])[0], legend = (visual.legend || [])[0];
@@ -554,7 +543,7 @@ import './intelligence-filters.js';
     if (visual.type === 'text') {
       return { html: h`<div style="min-height:${Math.min(height, 60)}px;font-size:12.5px;line-height:1.65;color:var(--text-200);white-space:pre-wrap">${visual.text || h`<span style="color:var(--text-300)">Tulis isi catatan di panel kanan.</span>`}</div>`, notes: notes };
     }
-    if (!visual.values || !visual.values.length) return { html: hint(h`Seret ukuran ke <b>Nilai</b> untuk mulai.`), notes: notes };
+    if (!visual.values || !visual.values.length) return { html: hint(h`Seret metrik ke <b>Nilai</b> untuk mulai.`), notes: notes };
     var missingVal = (visual.values || []).some(function (id) { return !valueDefExists(ctx, id); });
     if (missingVal) return { html: hint('Metrik sudah dihapus.'), notes: notes };
     if ((B.NO_AXIS_NEEDED || []).indexOf(visual.type) < 0 && !axis) return { html: hint(h`Seret dimensi ke <b>Sumbu</b>.`), notes: notes };
@@ -589,7 +578,7 @@ import './intelligence-filters.js';
       spec.pickValues = rows.map(function (r) { return r[axis]; });
     } else if (visual.type === 'scatter') {
       var m1 = visual.values[1] ? M(visual.values[1]) : null;
-      if (!m1) return { html: hint(h`Scatter butuh dua ukuran di <b>Nilai</b> (sumbu X dan Y).`), notes: notes };
+      if (!m1) return { html: hint(h`Scatter butuh dua metrik di <b>Nilai</b> (sumbu X dan Y).`), notes: notes };
       spec.chartType = 'scatter';
       spec.series = [{ name: m0.label, data: rows.map(function (r) { return { x: r[m0.id], y: r[m1.id] }; }) }];
       spec.fmt = m1.fmt; spec.fmtX = m0.fmt;
@@ -808,13 +797,13 @@ import './intelligence-filters.js';
       var optsB = (o.options || []).map(function (opt) { return h`<option value="${opt.id}"${f.b === opt.id ? h` selected` : ''}>${opt.label}</option>`; });
       var optsOp = ['/', '-', '+', '*'].map(function (op) { return h`<option value="${op}"${f.op === op ? h` selected` : ''}>${op}</option>`; });
       var optsFmt = [['idr', 'Rupiah'], ['pct', 'Persen'], ['int', 'Angka bulat'], ['dec', 'Desimal']].map(function (pair) { return h`<option value="${pair[0]}"${f.fmt === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
-      return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama ukuran hitung baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Ukuran A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Ukuran A ukuran hitung baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi ukuran hitung baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Ukuran B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Ukuran B ukuran hitung baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala ukuran hitung baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format ukuran hitung baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Ukuran baru'} = ${calcText(f, L)}</div>`;
+      return h`<div style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama metrik turunan baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Metrik A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Metrik A metrik turunan baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi metrik turunan baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Metrik B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Metrik B metrik turunan baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala metrik turunan baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format metrik turunan baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Metrik baru'} = ${calcText(f, L)}</div>`;
     }
     function footer() {
       return (!f.label.trim() ? h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save disabled>Simpan</button>` : h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save>Simpan</button>`);
     }
     var handle = ui.modal.open({
-      title: 'Ukuran hitung baru', sub: 'Gabungkan dua ukuran dengan satu operasi', width: 560, onClose: (o.onClose||null),
+      title: 'Metrik turunan baru', sub: 'Gabungkan dua metrik dengan satu operasi', width: 560, onClose: (o.onClose||null),
       body: body(), footer: footer()
     });
     handle.el.addEventListener('input', function (e) {
@@ -855,7 +844,7 @@ import './intelligence-filters.js';
     var body = visualBody(B, ev, ctx, { data: data, pickAttr: !!o3.onPick, highlight: o3.cross || null });
     var denied = !!body.denied;
     var I = o3.iconFor ? o3.iconFor(v.type) : 'Hash';
-    var title = denied ? 'Widget tanpa akses' : (v.title || autoTitle(v, ctx.measureDefs, ctx.calcDefs, B));
+    var title = denied ? 'Visual tanpa akses' : (v.title || autoTitle(v, ctx.measureDefs, ctx.calcDefs, B));
     var tools = o3.readOnly || o3.selected;
     var drills = o3.path || [];
     var curDimLabel = dimName(B, o3.curDim || (v.axis || [])[0] || '');
@@ -865,7 +854,7 @@ import './intelligence-filters.js';
     headerBits.push(App.icon(I, 13));
     var hasDraftMetric = !denied && (v.values || []).some(function (id) { return valueStatusOf(ctx, id) === 'Draft'; });
     headerBits.push(h`<div style="font-weight:700;font-size:12.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title}</div>`);
-    if (hasDraftMetric) headerBits.push(h`<span class="badge badge-warn" data-bi-widget-draft="1" title="Widget memakai metrik berstatus Draft">Draft</span>`);
+    if (hasDraftMetric) headerBits.push(h`<span class="badge badge-warn" data-bi-widget-draft="1" title="Visual memakai metrik berstatus Draft">Draft</span>`);
     if (v.alert && !denied) headerBits.push(pill('Alert ' + v.alert.op + ' ' + v.alert.value, 'bad'));
     if (!denied && o3.exploreMenu && v.type !== 'text') {
       headerBits.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:3px" aria-haspopup="menu" title="Telusuri: rinci, lihat baris data, atau buka di Explore" aria-label="Telusuri ${title}" data-bi-card-action="explore-menu">${App.icon('Search', 12)}</button>`);
@@ -948,7 +937,7 @@ import './intelligence-filters.js';
         var mDef = (st.measures || []).find(function (m) { return m && m.id === rest; });
         if (mDef) {
           var dsM = (st.datasets || []).find(function (d) { return d && (d.tables || []).indexOf(mDef.table) >= 0; });
-          if (dsM) return { href: '#/esthink-bi-model?open=' + encodeURIComponent(dsM.id), label: 'Buka Model Data' };
+          if (dsM) return { href: '#/esthink-bi-model?open=' + encodeURIComponent(dsM.id) + '&tab=metrik', label: 'Buka Model Data' };
         }
         return { href: '#/esthink-bi-metric', label: 'Buka Metric Builder' };
       }
@@ -1038,7 +1027,7 @@ import './intelligence-filters.js';
         <select aria-label="Filter status simpul" data-bi-lineage-status class="select" style="width:145px;padding:5px 8px">${statusOpts}</select>
         ${(lineageQ || kindFilter !== 'semua' || statusFilter !== 'semua') ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-lineage-reset>Reset</button>` : ''}
         ${canLineageExport ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-lineage-export>${App.icon('Download', 12)} Ekspor lineage (CSV)</button>` : ''}
-        <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Langkah berikutnya: Dashboard">${App.icon('ArrowRight', 12)} Langkah berikutnya: Dashboard</a>
+        <a href="#/esthink-bi-dash" class="btn-sm" data-bi-next-step="esthink-bi-dash" aria-label="Lanjut: Dashboard">Lanjut: Dashboard ${App.icon('ArrowRight', 12)}</a>
         <span role="status" aria-live="polite" style="font-size:11.5px;color:var(--text-300);margin-left:auto">${filtered.length} dari ${N.length} simpul</span>
       </div>`;
       var bodyHtml = filtered.length

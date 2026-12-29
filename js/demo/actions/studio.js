@@ -29,9 +29,14 @@
     var el = document.querySelector(sel);
     if (el && !!el.checked !== want) await a.click(sel);
   };
+  // Panel simulasi di Report Builder tertutup saat halaman dibuka.
+  var openSim = async function (a) {
+    await a.wait('[data-bi-demo-toggle]');
+    if (!document.querySelector('[data-bi-demo-sim][open]')) await a.click('[data-bi-demo-toggle]');
+  };
   var step = function (expect, act, read) { return { expect: expect, act: act, read: read }; };
   var metricCardByLabel = function (label) {
-    var cards = document.querySelectorAll('.bi-metric-card-grid .card');
+    var cards = document.querySelectorAll('tbody[data-bi-metric-id]');
     for (var i = 0; i < cards.length; i++) {
       var b = cards[i].querySelector('b');
       if (b && (b.textContent || '').trim() === label) return cards[i];
@@ -52,11 +57,12 @@
   var nodeTxt = function (sel) { return txt('[data-bi-node]' + sel + ' small'); };
   // Pesan hasil di Data Preparation, bila memuat semua potongan yang diminta.
   var noticeHas = function (needles) { return ok('[data-bi-prep-notice]', needles); };
-  // Lapisan tujuan membedakan alur ini dari pipeline bawaan yang juga Terbit versi 1.
+  // Nama pipeline terpilih membedakan alur ini dari pipeline bawaan yang juga Terbit versi 1.
   var published = function (layer) {
     return function () {
       var t = txt('[data-bi-prep-version]');
-      return /^Terbit · versi 1 /.test(t) && t.indexOf('DB Analitik, ' + layer) >= 0 ? t : '';
+      var sel = document.querySelector('[data-bi-prep-pipe]'), name = sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+      return /^Terbit · versi 1 /.test(t) && name.indexOf(layer) >= 0 ? t : '';
     };
   };
   var litNodes = function () {
@@ -97,7 +103,10 @@
           async function (a) { await a.click('[data-bi-prep-test]'); },
           function () { return noticeHas(['Tabel tujuan tidak diubah', 'baris dibaca', 'baris keluar']); })
         : step('Satu langkah Filter baris baru muncul di alur dan terpilih',
-          async function (a) { await a.click('[data-bi-prep-addstep="filter"]'); },
+          async function (a) {
+            await a.click('[popovertarget="bi-prep-add"]');
+            await a.click('[data-bi-prep-addstep="filter"]');
+          },
           function () {
             var t = nodeTxt('[data-kind="filter"][aria-pressed="true"]');
             return t ? 'Langkah Filter baris muncul di alur dengan keterangan: ' + t + '.' : '';
@@ -110,6 +119,7 @@
         async function (a) {
           await a.wait('[data-bi-prep-pipe]');
           if (document.querySelector('[data-bi-flow-narrow]')) throw new Error('Menyusun alur memerlukan layar minimal 1024 px. Buka bab ini di layar yang lebih lebar.');
+          await a.click('[popovertarget="bi-prep-new"]');
           await a.click('[data-bi-prep-from="cabang-ods"]');
         },
         function () {
@@ -132,7 +142,10 @@
         async function (a) { await a.click('[data-bi-prep-run]'); },
         function () { return noticeHas(['350 baris keluaran', 'DB Analitik']); }),
       step('Alur ringkasan muncul dan langkah Tujuan menampilkan 150 baris',
-        async function (a) { await a.click('[data-bi-prep-from="ods-sales"]'); },
+        async function (a) {
+          await a.click('[popovertarget="bi-prep-new"]');
+          await a.click('[data-bi-prep-from="ods-sales"]');
+        },
         function () {
           var s = nodeTxt('[data-kind="source"]'), t = nodeTxt('[data-kind="target"]');
           return s === '350 baris' && t === '150 baris' ? 'Sumber: ' + s + ', Tujuan: ' + t + '.' : '';
@@ -150,10 +163,11 @@
           if (!opt) throw new Error('Model ODS ke Mart Sales tidak ada di pilihan model.');
           await a.select('[data-bi-dataset]', opt.value);
           await a.fill('[data-bi-name]', 'Sales Cabang');
-          await a.click('[data-bi-add-type="kpi"]');
-          // Enter pada field sama dengan klik dua kali.
-          var field = await a.wait('[data-bi-field][title^="Pendapatan cabang"]');
-          field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          var metric = Array.from((await a.wait('[data-bi-first="metric"]')).options).find(function (o) { return o.textContent.trim().indexOf('Pendapatan cabang') === 0; });
+          if (!metric) throw new Error('Metrik Pendapatan cabang tidak ada di model.');
+          await a.select('[data-bi-first="metric"]', metric.value);
+          await a.click('[data-bi-create]');
+          await a.click('[data-bi-type="kpi"]');
           await a.click('[data-bi-save-draft]');
         },
         function () {
@@ -182,6 +196,7 @@
     'studio-metric': [
       step('Metrik Pendapatan per Pengunjung Uji tersimpan sebagai Draft',
         async function (a) {
+          if (!document.querySelector('[data-bi-metric-field="label"]')) await a.click('[data-bi-metric-new]');
           await a.fill('[data-bi-metric-field="label"]', 'Pendapatan per Pengunjung Uji');
           await a.click('[data-bi-metric-save]');
         },
@@ -190,6 +205,7 @@
         }),
       step('Metrik berubah menjadi Reviewed; pembuat tidak melihat tombol Sertifikasi',
         async function (a) {
+          if (!document.querySelector('[data-bi-metric-review^="m-"]')) await a.click('[data-bi-metric-open^="m-"]');
           await a.click('[data-bi-metric-review^="m-"]');
         },
         function () {
@@ -203,6 +219,7 @@
         }),
       step('Metrik contoh Konversi dikembalikan ke Draft lalu ditandai Reviewed',
         async function (a) {
+          if (!document.querySelector('[data-bi-metric-todraft="konversi"]')) await a.click('[data-bi-metric-open="konversi"]');
           await a.click('[data-bi-metric-todraft="konversi"]');
           await a.click('[data-va3-confirm-ok]');
           await a.click('[data-bi-metric-review="konversi"]');
@@ -212,11 +229,12 @@
         }),
       step('Metrik contoh Konversi disertifikasi oleh akun yang berhak',
         async function (a) {
+          if (!document.querySelector('[data-bi-metric-certify="konversi"]')) await a.click('[data-bi-metric-open="konversi"]');
           await a.click('[data-bi-metric-certify="konversi"]');
         },
         function () {
           var card = document.querySelector('[data-bi-metric-status="konversi"]');
-          var box = card && card.closest('.card');
+          var box = card && card.closest('[data-bi-metric-id]');
           var t = box ? (box.textContent || '').replace(/\s+/g, ' ') : '';
           return metricStatusById('konversi') === 'Certified' && t.indexOf('Dapat dipakai di rule/alert') >= 0
             ? 'Metrik contoh Konversi: status Certified.'
@@ -256,7 +274,7 @@
     // ---- J3: studio-share-schedule ----
     'studio-share-schedule': [
       step('Pengaturan berbagi diterapkan ke draf lokal',
-        async function (a) { await a.click('[data-bi-share-apply]'); },
+        async function (a) { await openSim(a); await a.click('[data-bi-share-apply]'); },
         function () { return ok('[data-bi-share-msg]', ['diterapkan']); }),
       null,
       step('Jadwal dashboard mingguan Senin 08:00 tersimpan untuk satu penerima',
@@ -278,7 +296,7 @@
         }),
       null,
       step('Salinan dashboard dibuat dan menjadi draf yang sedang diedit',
-        async function (a) { await a.click('[data-bi-clone-dash]'); },
+        async function (a) { await openSim(a); await a.click('[data-bi-clone-dash]'); },
         function () {
           return bodyTxt().indexOf('Anda sedang mengedit salinan') >= 0
             ? 'Salinan dibuat: Anda mengedit salinan, dashboard asal tetap utuh.'
@@ -354,11 +372,12 @@
 
     // ---- B: gap-b-widgets ----
     'gap-b-widgets': [
-      step('Widget kpi ditambahkan: ditambahkan sesi ini: 1 dari Metric Engine',
-        async function (a) { await a.click('[data-gapb-add="kpi"]'); },
-        function () { return ok('[data-gapb-out]', ['Widget kpi ditambahkan', 'Metric Engine', 'ditambahkan sesi ini: 1']); }),
-      step('Lima widget lagi ditambahkan sampai ditambahkan sesi ini: 6',
+      step('Visual kpi ditambahkan: ditambahkan sesi ini: 1 dari Metric Engine',
+        async function (a) { await openSim(a); await a.click('[data-gapb-add="kpi"]'); },
+        function () { return ok('[data-gapb-out]', ['Visual kpi ditambahkan', 'Metric Engine', 'ditambahkan sesi ini: 1']); }),
+      step('Lima visual lagi ditambahkan sampai ditambahkan sesi ini: 6',
         async function (a) {
+          await openSim(a);
           await a.click('[data-gapb-add="line"]');
           await a.click('[data-gapb-add="bar"]');
           await a.click('[data-gapb-add="stacked"]');
@@ -372,17 +391,17 @@
     // ---- B: gap-b-edge ----
     'gap-b-edge': [
       step('Edge dashboard builder: 2 dari 4 baris terfilter, rasio 72,7%, 0 byte egress',
-        async function (a) { await a.click('[data-gapb-edge="builder"]'); },
+        async function (a) { await openSim(a); await a.click('[data-gapb-edge="builder"]'); },
         function () {
           return ok('[data-gapb-edge-out]', ['2 dari 4 baris terfilter', 'A=1200, C=2000', 'total terfilter 3200 dari total 4400', 'rasio 72,7%', '0 byte egress']);
         }),
       step('Edge metric builder: 3 dari 4 baris terfilter, rasio 90,9%, 0 byte egress',
-        async function (a) { await a.click('[data-gapb-edge="metric"]'); },
+        async function (a) { await openSim(a); await a.click('[data-gapb-edge="metric"]'); },
         function () {
           return ok('[data-gapb-edge-out]', ['3 dari 4 baris terfilter', 'A=1200, B=800, C=2000', 'total terfilter 4000 dari total 4400', 'rasio 90,9%', '0 byte egress']);
         }),
       step('Edge data preparation: 2 dari 4 baris terfilter, rasio 27,3%, 0 byte egress',
-        async function (a) { await a.click('[data-gapb-edge="prep"]'); },
+        async function (a) { await openSim(a); await a.click('[data-gapb-edge="prep"]'); },
         function () {
           return ok('[data-gapb-edge-out]', ['2 dari 4 baris terfilter', 'B=800, D=400', 'total terfilter 1200 dari total 4400', 'rasio 27,3%', '0 byte egress']);
         }),

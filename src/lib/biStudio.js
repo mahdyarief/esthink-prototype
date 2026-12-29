@@ -2520,7 +2520,7 @@ const dimLabelOf = id => (BI_DIMS.find(d => d.id === id) || { label: 'tidak dike
 // ── Widget baru ke dashboard yang sudah ada ───────────────────────────────────
 const MAX_WIDGETS = 12;
 /** Alasan dashboard tidak bisa ditambah widget lagi; kosong bila masih muat. */
-const widgetLimit = exports.widgetLimit = dash => (dash.visuals || []).length >= MAX_WIDGETS ? `Maksimal ${MAX_WIDGETS} widget per dashboard (batas performa).` : '';
+const widgetLimit = exports.widgetLimit = dash => (dash.visuals || []).length >= MAX_WIDGETS ? `Maksimal ${MAX_WIDGETS} visual per dashboard (batas performa).` : '';
 /** Tambah satu widget ke draf dashboard. → { dash } atau { error } dengan alasan yang bisa ditampilkan. */
 exports.addWidget = (dash, visual, dsId) => {
   if (!canEditDashboard(dash)) return { error: 'Anda tidak bisa mengedit dashboard ini.' };
@@ -2961,7 +2961,7 @@ function parseSqlSelectList(tokens, baseId, baseT, tableLabel) {
         if (sqlColumnInTable(ident.name, baseT)) return sqlFail(`Kolom "${ident.name}" tidak dapat dipakai sebagai dimensi atau ukuran.`);
         return sqlFail(`Kolom "${ident.name}" tidak dikenal pada tabel ${tableLabel}.`);
       }
-      if (resv.kind === 'measure') return sqlFail(`Kolom ukuran "${ident.name}" harus memakai fungsi agregasi (SUM/AVG/COUNT/MIN/MAX).`);
+      if (resv.kind === 'measure') return sqlFail(`Kolom metrik "${ident.name}" harus memakai fungsi agregasi (SUM/AVG/COUNT/MIN/MAX).`);
       if (dims.indexOf(resv.dimId) < 0) dims.push(resv.dimId);
       plainCols.push({
         raw: String(resv.col || ident.name).split('.').pop().toLowerCase(),
