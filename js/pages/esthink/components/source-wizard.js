@@ -11,12 +11,17 @@
   var TARGET_WSTEPS = ['Koneksi', 'Pilih skema', 'Ringkasan'];
   var SCHEMAS = [['raw', W0.LAYER_LABEL.raw, 'Salinan data asli, tanpa kolom data pribadi'], ['ods', W0.LAYER_LABEL.ods, 'Data gabungan yang sudah dibersihkan'], ['mart', W0.LAYER_LABEL.mart, 'Tabel siap pakai untuk model dan dashboard']];
   var CANDIDATE_TABLES = {
-    postgres: ['public.penjualan_harian', 'public.absensi_harian', 'public.master_produk', 'public.promo'],
     mysql: ['erp.sales_order', 'erp.inventory_snapshot', 'erp.master_toko'],
     mssql: ['dbo.FactSales', 'dbo.DimStore', 'dbo.DimDate'],
     file: ['Sheet1', 'Sheet2'],
     esopt: ['Building · energy_meter_daily', 'Building · iaq_zone_hourly', 'IT · device_availability_daily', 'Fleet · trip_daily']
   };
+  // Hasil pembacaan skema PostgreSQL (information_schema) untuk prototipe.
+  var PG_SCHEMAS = [
+    { name: 'public', tables: ['penjualan_harian', 'absensi_harian', 'master_produk', 'promo'] },
+    { name: 'penjualan', tables: ['faktur_penjualan', 'retur_penjualan', 'target_outlet'] },
+    { name: 'keuangan', tables: ['jurnal_umum', 'neraca_saldo'] }
+  ];
   var SIM_LABEL = { ok: 'Sehat', down: 'Koneksi gagal', tunnel: 'Tunnel SSH putus', timeout: 'Query timeout', stale: 'Data lama' };
   var SIM_OPTIONS = [['ok', 'Sehat'], ['down', 'Koneksi gagal'], ['tunnel', 'Tunnel SSH putus'], ['timeout', 'Query timeout'], ['stale', 'Data lama']];
   var SIM_TONE = { ok: 'ok', down: 'bad', tunnel: 'warn', timeout: 'warn', stale: 'warn' };
@@ -169,8 +174,24 @@
     return '';
   }
 
+  function discoverPostgresSchemas(f) {
+    var wanted = String((f && f.schemaFilter) || '').split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
+    return PG_SCHEMAS.filter(function (sc) { return !wanted.length || wanted.indexOf(sc.name) >= 0; }).map(function (sc) {
+      return { name: sc.name, tables: sc.tables.map(function (t) { return sc.name + '.' + t; }) };
+    });
+  }
+  function schemaTableList(schemas) {
+    return (schemas || []).reduce(function (acc, sc) { return acc.concat(sc.tables); }, []);
+  }
+
   // Pilihan tabel jenis lain tetap diingat, tetapi hanya tabel milik jenis ini yang dipakai.
   function chosenTables(wiz) {
+    if (wiz.connector === 'postgres') {
+      if (wiz.schemaLoad !== 'done') return [];
+      var all = schemaTableList(wiz.schemas);
+      if (wiz.schemaScope === 'all') return all;
+      return wiz.form.tables.filter(function (t) { return all.indexOf(t) >= 0; });
+    }
     var known = CANDIDATE_TABLES[wiz.connector] || [];
     return wiz.form.tables.filter(function (t) { return known.indexOf(t) >= 0; });
   }
@@ -236,7 +257,7 @@
           ` : ''}`;
       }
       var roleBits = isDb && wiz.connector !== 'postgres' ? ui.field({ label: isMssql ? 'Pengguna impersonation default' : 'Peran (opsional, diperlukan untuk impersonation koneksi)', span: 1, hint: isMssql ? 'Pengguna untuk menjalankan kueri sistem bila pengguna koneksi tidak dapat di-impersonate.' : 'Menimpa peran bawaan pengguna database.', control: h`<input data-source-field="wiz-dbRole" value="${f.dbRole || ''}" placeholder="user" class="input" autocomplete="off">` }) : '';
-      var schemaFilterBits = isDb && !target && (wiz.connector === 'postgres' || isMssql) ? ui.field({ label: 'Skema (filter skema)', span: 1, hint: 'Opsional. Pisahkan dengan koma; kosongkan untuk semua skema.', control: h`<input data-source-field="wiz-schemaFilter" value="${f.schemaFilter || ''}" placeholder="${isMssql ? 'dbo' : 'public'}" class="input" autocomplete="off">` }) : '';
+      var schemaFilterBits = isDb && !target && (wiz.connector === 'postgres' || isMssql) ? ui.field({ label: 'Skema (filter skema)', span: 1, hint: wiz.connector === 'postgres' ? 'Opsional. Batasi skema yang dibaca saat memilih tabel; pisahkan dengan koma. Kosongkan untuk semua skema.' : 'Opsional. Pisahkan dengan koma; kosongkan untuk semua skema.', control: h`<input data-source-field="wiz-schemaFilter" value="${f.schemaFilter || ''}" placeholder="${isMssql ? 'dbo' : 'public'}" class="input" autocomplete="off">` }) : '';
 
       var authBits = '';
       if (isDb) {
@@ -363,6 +384,47 @@
     }
 
     if (wiz.step === 3) {
+      if (wiz.connector === 'postgres') {
+        if (wiz.schemaLoad !== 'done') {
+          return h`${bar}<div role="status" data-wiz-schema-loading style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-200);min-height:60px">${App.icon('Loader2', 14)} Membaca skema dan tabel dari database…</div>`;
+        }
+        var schemas = wiz.schemas || [];
+        if (!schemas.length) {
+          return h`${bar}<div data-wiz-schema-empty>${ui.inlineNotice({ tone: 'warn', body: 'Tidak ada skema yang cocok dengan filter skema "' + String(f.schemaFilter || '').trim() + '". Kembali ke langkah Koneksi untuk memperbaiki filter atau kosongkan filter agar semua skema dibaca.' })}</div>`;
+        }
+        var allKnown = schemaTableList(schemas), totalTables = allKnown.length;
+        var scopeBtn = function (key, label) {
+          var on = wiz.schemaScope === key;
+          return h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-act="wiz-scope" data-scope="${key}" aria-pressed="${on ? 'true' : 'false'}" style="border:1px solid var(--border-base);background:${on ? 'rgba(88,33,182,.10)' : 'transparent'};color:${on ? 'var(--cyan)' : 'var(--text-200)'};font-weight:${on ? 700 : 500}">${label}</button>`;
+        };
+        var head = h`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div style="font-size:12px;color:var(--text-300)">${schemas.length} skema · ${totalTables} tabel terbaca dari database.</div>
+          <div role="group" aria-label="Cakupan skema" style="display:flex;gap:6px;flex-wrap:wrap">${scopeBtn('all', 'Semua skema')}${scopeBtn('selected', 'Pilih tabel')}</div>
+        </div>`;
+        if (wiz.schemaScope === 'all') {
+          return h`${bar}${head}<div data-wiz-schema-all>
+            <div style="display:grid;gap:6px;margin-bottom:10px">${schemas.map(function (sc) {
+              return h`<div style="border:1px solid var(--border-dim);border-radius:8px;padding:8px 10px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b style="font-family:var(--font-mono);font-size:12px">${sc.name}</b><span style="font-size:11px;color:var(--text-300)">${sc.tables.length} tabel</span></div>
+                <div style="font-size:11px;color:var(--text-300);font-family:var(--font-mono);overflow-wrap:anywhere;margin-top:3px">${sc.tables.map(function (t) { return t.slice(sc.name.length + 1); }).join(', ')}</div>
+              </div>`;
+            })}</div>
+            <div style="font-size:12px;color:var(--text-300)">Semua ${totalTables} tabel dari ${schemas.length} skema akan dipakai. Kolom dan tipe data terbaca otomatis.</div>
+          </div>`;
+        }
+        return h`${bar}${head}<div data-wiz-schema-selected>
+          <div style="font-size:12px;color:var(--text-300);margin-bottom:8px">Centang skema untuk memilih semua tabelnya, atau centang tabel tertentu. Kolom dan tipe data terbaca otomatis.</div>
+          ${schemas.map(function (sc) {
+            return h`<div data-wiz-schema-group="${sc.name}" style="border-bottom:1px solid var(--border-dim);padding:6px 0 8px;margin-bottom:4px">
+              <label style="display:flex;gap:8px;align-items:center;min-height:36px;font-size:12.5px;font-weight:600"><input type="checkbox" data-source-schema-all="${sc.name}" class="input" style="width:16px;height:16px;flex:none"><span style="font-family:var(--font-mono)">${sc.name}</span><span style="font-weight:400;font-size:11px;color:var(--text-300)">${sc.tables.length} tabel</span></label>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 8px;padding-left:24px">${sc.tables.map(function (t) {
+                var on = f.tables.indexOf(t) >= 0;
+                return h`<label style="display:flex;gap:8px;align-items:center;padding:6px 4px;font-size:12px"><input type="checkbox" data-source-table="${t}"${on ? ' checked' : ''} class="input" style="width:16px;height:16px;flex:none"><span style="font-family:var(--font-mono);overflow-wrap:anywhere">${t.slice(sc.name.length + 1)}</span></label>`;
+              })}</div>
+            </div>`;
+          })}
+        </div>`;
+      }
       var rows = (CANDIDATE_TABLES[wiz.connector] || []).map(function (t) {
         var on = f.tables.indexOf(t) >= 0;
         return h`<label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--border-dim);font-size:12.5px"><input type="checkbox" data-source-table="${t}"${on ? ' checked' : ''} class="input" style="width:16px;height:16px;flex:none"><span style="font-family:var(--font-mono)">${t}</span></label>`;
@@ -463,6 +525,10 @@
       sim: 'ok'
     };
     if (isDb) src.options = dbOptions(wiz);
+    if (wiz.connector === 'postgres') {
+      src.schemaScope = wiz.schemaScope;
+      src.schemaList = (wiz.schemas || []).map(function (x) { return x.name; });
+    }
     if (f.mode === 'Live') src.cacheSec = Number(f.cacheSec) || 60;
     return src;
   }
@@ -487,13 +553,50 @@
     };
     applySample(form, connector);
     if (isDbType(connector) && connector !== 'mssql') ensureAuthProvider(form, connector);
-    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '' };
-    var handle = null, timer = null, closed = false;
+    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '', schemaLoad: 'idle', schemaKey: '', schemaScope: 'all', schemas: null };
+    var handle = null, timer = null, schemaTimer = null, schemaSeq = 0, closed = false;
     var dbType = isDbType(connector) ? connector : 'postgres', portTouched = false;
 
     function clearTimer() { if (timer) { clearTimeout(timer); timer = null; } }
-    function renderBody() { if (handle) handle.setBody(wizardBody(wiz, B)); }
+    function clearSchemaTimer() { if (schemaTimer) { clearTimeout(schemaTimer); schemaTimer = null; } }
+    function syncSchemaGroups() {
+      if (!handle || !handle.el || wiz.step !== 3 || wiz.connector !== 'postgres' || wiz.schemaLoad !== 'done' || wiz.schemaScope !== 'selected') return;
+      var boxes = handle.el.querySelectorAll('[data-source-schema-all]');
+      for (var i = 0; i < boxes.length; i++) {
+        var name = boxes[i].getAttribute('data-source-schema-all');
+        var sc = (wiz.schemas || []).filter(function (x) { return x.name === name; })[0];
+        if (!sc) continue;
+        var on = sc.tables.filter(function (t) { return form.tables.indexOf(t) >= 0; }).length;
+        boxes[i].checked = on > 0 && on === sc.tables.length;
+        boxes[i].indeterminate = on > 0 && on < sc.tables.length;
+      }
+    }
+    function renderBody() { if (handle) { handle.setBody(wizardBody(wiz, B)); syncSchemaGroups(); } }
     function renderFooter() { if (handle) handle.setFooter(wizardFooter(wiz)); }
+
+    function startSchemaLoad() {
+      clearSchemaTimer();
+      var seq = ++schemaSeq;
+      wiz.schemaLoad = 'loading';
+      wiz.schemas = null;
+      schemaTimer = setTimeout(function () {
+        schemaTimer = null;
+        if (closed || !handle || seq !== schemaSeq) return;
+        var list = discoverPostgresSchemas(form);
+        wiz.schemas = list;
+        wiz.schemaLoad = 'done';
+        form.tables = schemaTableList(list);
+        if (wiz.step === 3) { renderBody(); renderFooter(); }
+      }, 600);
+    }
+    function prepareSchemaStep() {
+      if (wiz.step !== 3 || isTarget(wiz) || wiz.connector !== 'postgres') return;
+      var key = [form.host, form.port, form.db, form.schemaFilter].map(function (v) { return String(v || '').trim(); }).join('|');
+      if (wiz.schemaLoad === 'done' && wiz.schemaKey === key) return;
+      wiz.schemaKey = key;
+      wiz.schemaScope = 'all';
+      startSchemaLoad();
+    }
 
     function cancelTest() {
       clearTimer();
@@ -517,6 +620,9 @@
       }
       wiz.connector = key;
       wiz.saveError = '';
+      clearSchemaTimer();
+      schemaSeq += 1;
+      wiz.schemaLoad = 'idle'; wiz.schemaKey = ''; wiz.schemaScope = 'all'; wiz.schemas = null;
       cancelTest();
     }
 
@@ -551,6 +657,7 @@
         clearTimer();
         wiz.saveError = '';
         wiz.step += 1;
+        prepareSchemaStep();
         renderBody(); renderFooter(); refreshWizHeader(handle, wiz);
         return;
       }
@@ -591,11 +698,14 @@
       onClose: function () {
         closed = true;
         clearTimer();
+        clearSchemaTimer();
+        schemaSeq += 1;
         clearSecrets(form);
         handle = null;
         if (typeof opts.onClose === 'function') opts.onClose();
       }
     });
+    if (wiz.step === 3) { prepareSchemaStep(); renderBody(); renderFooter(); refreshWizHeader(handle, wiz); }
 
     handle.el.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-source-act]') : null;
@@ -611,7 +721,11 @@
         var cardEl = handle.el.querySelector('[data-source-act="wiz-connector"][data-connector="' + card + '"]');
         if (cardEl) cardEl.focus();
       } else if (act === 'wiz-next') wizardNext();
-      else if (act === 'wiz-back') { clearTimer(); wiz.saveError = ''; wiz.step -= 1; renderBody(); renderFooter(); refreshWizHeader(handle, wiz); }
+      else if (act === 'wiz-back') { clearTimer(); clearSchemaTimer(); schemaSeq += 1; wiz.saveError = ''; wiz.step -= 1; renderBody(); renderFooter(); refreshWizHeader(handle, wiz); }
+      else if (act === 'wiz-scope') {
+        var scope = b.getAttribute('data-scope') === 'selected' ? 'selected' : 'all';
+        if (scope !== wiz.schemaScope) { wiz.schemaScope = scope; renderBody(); renderFooter(); }
+      }
       else if (act === 'wiz-test') runWizTest();
     });
 
@@ -683,10 +797,21 @@
         renderFooter();
         return;
       }
+      var scAll = e.target.closest ? e.target.closest('[data-source-schema-all]') : null;
+      if (scAll && !closed) {
+        var sname = scAll.getAttribute('data-source-schema-all');
+        var schema = (wiz.schemas || []).filter(function (x) { return x.name === sname; })[0];
+        if (!schema) return;
+        var rest = form.tables.filter(function (t) { return schema.tables.indexOf(t) < 0; });
+        form.tables = scAll.checked ? rest.concat(schema.tables) : rest;
+        renderBody(); renderFooter();
+        return;
+      }
       var cb = e.target.closest ? e.target.closest('[data-source-table]') : null;
       if (cb && !closed) {
         var v = cb.getAttribute('data-source-table');
         form.tables = cb.checked ? form.tables.concat([v]) : form.tables.filter(function (x) { return x !== v; });
+        syncSchemaGroups();
         renderFooter();
       }
     });

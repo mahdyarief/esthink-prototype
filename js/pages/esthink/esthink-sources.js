@@ -53,6 +53,7 @@ App.page('esthink-sources', async function (el, ctx) {
     return h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
       ${cell('Konektor', c ? c.name : src.connector)}
       ${cell('Koneksi', src.detail)}
+      ${src.schemaScope ? cell('Cakupan skema', (src.schemaScope === 'all' ? 'Semua skema' : 'Tabel terpilih') + ((src.schemaList || []).length ? ' · ' + src.schemaList.join(', ') : '')) : ''}
       ${cell('Mode & jadwal', modeTxt)}
       ${cell('SSH', sshTxt)}
       ${cell('Status', SH.pill(meta.label, meta.tone))}
