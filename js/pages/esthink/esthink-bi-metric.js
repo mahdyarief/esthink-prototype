@@ -287,7 +287,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     };
     var formCard = !formOpen ? '' : ui.sectionCard({
       title: model ? 'Metrik baru · ' + model.name : 'Metrik baru',
-      style: 'margin-bottom:14px',
+      style: 'gap:0;margin-bottom:10px',
       actions: h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-close>Tutup</button>`,
       body: h`<div class="bi-metric-form-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;align-items:start">
         ${fld('label', 'Nama metrik', h`<input ${attrs('label', 'Nama')} value="${draft.label}" placeholder="cth. Pendapatan per staf" class="input">`)}
@@ -299,7 +299,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       </div>
       <div style="font-size:12px;margin-bottom:12px"><div style="font-weight:600;margin-bottom:4px">Catatan metode (dibuat otomatis)</div><div data-bi-metric-method-note style="background:var(--bg-overlay);border-radius:6px;padding:8px 10px;color:var(--text-200);white-space:pre-wrap;overflow-wrap:anywhere">${autoNote(draft, st)}</div></div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--text-300);margin-bottom:6px">${fixed ? 'Contoh hasil memakai seluruh data karena model tanpa tanggal.' : h`${SH.periodInputs(B, period, false)}<span>dipakai untuk menghitung contoh hasil di bawah.</span>`}</div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div data-bi-metric-form-status role="status" aria-live="polite" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${formStatus(st, fv)}</div><button type="button" class="btn-sm" data-bi-metric-save data-bi-save-btn style="margin-left:auto">${App.icon('Plus', 12)} Simpan sebagai Draft</button></div>`
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:11px;color:var(--text-300);font-weight:600">Pratinjau</span><span data-bi-metric-form-status role="status" aria-live="polite" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${formStatus(st, fv)}</span></div><button type="button" class="btn-sm" data-bi-metric-save data-bi-save-btn>${App.icon('Plus', 12)} Simpan sebagai Draft</button></div>`
     });
 
     var scope = SH.scopeOf();
@@ -387,6 +387,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       return h`<tbody data-bi-metric-kind="${isMeasureCard ? 'measure' : 'metric'}" data-bi-metric-id="${c.id}">${row}<tr><td colspan="5"><div data-bi-metric-detail="${c.id}" style="max-width:760px;padding:4px 0 6px">${originLine}<div style="font-size:11px;color:var(--text-200);margin-bottom:8px">${eligibility}</div>${signLine}${denomLine}${probLine}${modelNote}${noteArea}<div data-bi-metric-history="${c.id}" style="font-size:11px;color:var(--text-300);margin-bottom:8px">${hist.length ? hist : 'Jejak: belum ada perubahan.'}</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${actions}</div></div></td></tr></tbody>`;
     });
     var listCard = ui.sectionCard({
+      style: 'gap:0',
       title: 'Metrik turunan',
       sub: (shownMetrics.length !== allMetrics.length ? shownMetrics.length + ' dari ' : '') + allMetrics.length + ' metrik · ' + (counts.Certified || 0) + ' Certified · ' + (counts.Reviewed || 0) + ' Reviewed · ' + (counts.Draft || 0) + ' Draft',
       body: h`<div class="bi-metric-toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
@@ -405,13 +406,13 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var edgeCard = ui.sectionCard({
       title: 'Paritas Edge (simulasi)',
       sub: 'Metric builder berjalan di Edge Box tanpa internet — 0 byte egress pada langkah ini (simulasi).',
-      style: 'margin-top:14px',
+      style: 'gap:0;margin-top:10px',
       body: h`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-gapb-edge-metric>${App.icon('WifiOff', 12)} Jalankan di Edge Box (simulasi)</button><span role="status" aria-live="polite" data-gapb-edge-out style="font-size:12px">${edgeMsg}</span></div>`
     });
     var auditCard = ui.sectionCard({
       title: 'Jejak aktivitas sesi ini',
       sub: 'Daftar ini reset saat halaman ditutup. Riwayat status tiap metrik ada di detail baris metrik.',
-      style: 'margin-top:14px',
+      style: 'gap:0;margin-top:10px',
       body: h`<div data-bi-metric-audit style="font-size:12px;color:var(--text-200);display:grid;gap:4px">${auditLog.length ? auditLog.map(function (a) { return h`<div>· ${a.at} — ${a.text}</div>`; }) : h`<div>Belum ada aktivitas pada sesi ini. Buat, tinjau, sertifikasi, kembalikan, atau hapus metrik akan tercatat di sini.</div>`}</div>`
     });
 
@@ -426,8 +427,8 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       domain: 'Analytics Studio · Langkah 3',
       subtitle: 'Buat metrik turunan, validasi pembagi dan satuannya, lengkapi catatan metode, lalu Reviewed sebelum Certified',
       actions: h`${SH.can('dashboard.create') && options?.length ? h`<label style="font-size:12px">Metrik laporan baru <select data-bi-report-metric class="select" style="max-width:210px">${selOpts(savedMetric || draft.a)}</select></label>` : ''}
-        ${canCreate() ? h`<button type="button" class="btn-sm" data-bi-metric-new aria-expanded="${formOpen ? 'true' : 'false'}">${App.icon('Plus', 12)} Metrik turunan baru</button>` : ''}`,
-      body: h`<div><style>.bi-metric-form-grid .field{min-width:0}.bi-metric-form-grid .input,.bi-metric-form-grid .select{width:100%;min-width:0;max-width:100%}.bi-metric-table tbody tr td{vertical-align:middle}@media (max-width:600px){.bi-metric-form-grid{grid-template-columns:minmax(0,1fr)!important}.bi-metric-toolbar .input,.bi-metric-toolbar .select{width:100%!important;max-width:100%!important;flex:1 1 100%}.bi-metric-table,.bi-metric-table tbody{display:block;width:100%}.bi-metric-table tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.bi-metric-table td{display:block;min-width:0}.bi-metric-table td:nth-child(-n+2),.bi-metric-table td[colspan]{width:100%}.bi-metric-table thead{display:none}.bi-metric-table tbody{border-bottom:1px solid var(--border-dim);padding:6px 0}.bi-metric-table td{border:0!important;padding:2px 0!important;white-space:normal!important;overflow-wrap:anywhere}}</style>${SH.stepBar(3, reportParams(), SH.can('dashboard.create') ? { id: 'esthink-bi-builder', label: 'Report Builder', params: reportParams() } : null)}<div style="font-size:11.5px;color:var(--text-300);margin-bottom:10px">Metrik baru berstatus Draft dan baru boleh dipakai resmi setelah Reviewed lalu Certified.${(!scope || scope.all === false) ? h` Akun ini dibatasi pada ${((scope && (scope.names && scope.names.length ? scope.names : scope.outlets)) || []).join(', ') || 'tidak ada outlet'}.` : ''}</div>${formCard}${listCard}${edgeCard}${auditCard}</div>`
+        ${canCreate() ? h`<button type="button" class="btn-sm" data-bi-metric-new aria-expanded="${formOpen ? 'true' : 'false'}">${App.icon(formOpen ? 'X' : 'Plus', 12)} ${formOpen ? 'Tutup formulir' : 'Metrik turunan baru'}</button>` : ''}`,
+      body: h`<div><style>.bi-metric-form-grid .field{min-width:0}.bi-metric-form-grid .input,.bi-metric-form-grid .select{width:100%;min-width:0;max-width:100%}.bi-metric-table tbody tr td{vertical-align:middle}@media (max-width:600px){.bi-metric-form-grid{grid-template-columns:minmax(0,1fr)!important}.bi-metric-toolbar .input,.bi-metric-toolbar .select{width:100%!important;max-width:100%!important;flex:1 1 100%}.bi-metric-table,.bi-metric-table tbody{display:block;width:100%}.bi-metric-table tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.bi-metric-table td{display:block;min-width:0}.bi-metric-table td:nth-child(-n+2),.bi-metric-table td[colspan]{width:100%}.bi-metric-table thead{display:none}.bi-metric-table tbody{border-bottom:1px solid var(--border-dim);padding:6px 0}.bi-metric-table td{border:0!important;padding:2px 0!important;white-space:normal!important;overflow-wrap:anywhere}}</style>${SH.stepBar(3, reportParams(), SH.can('dashboard.create') ? { id: 'esthink-bi-builder', label: 'Report Builder', params: reportParams() } : null)}${(!scope || scope.all === false) ? h`<div style="font-size:11.5px;color:var(--text-300);margin:0 0 10px">Akun ini dibatasi pada ${((scope && (scope.names && scope.names.length ? scope.names : scope.outlets)) || []).join(', ') || 'tidak ada outlet'}.</div>` : ''}${formCard}${listCard}${edgeCard}${auditCard}</div>`
     }));
     var restore = null;
     if (activeSearch) { restore = '[data-bi-metric-search]'; }

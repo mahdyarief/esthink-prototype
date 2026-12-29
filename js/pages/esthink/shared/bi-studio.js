@@ -105,6 +105,7 @@ import './intelligence-filters.js';
         '.bi-mon-row{grid-template-columns:minmax(0,1fr)!important}' +
         '.bi-mon-row>*{min-width:0!important}' +
         '.bi-mon button,.bi-mon a,.bi-mon select,.bi-lineage button,.bi-lineage a,.bi-lineage select,.bi-lineage input,[data-bi-health-monitor],[data-bi-card-action="explore-menu"]{min-height:44px}' +
+        '.bi-lineage label,.bi-lineage input,.bi-lineage select{width:100%!important;min-width:0;box-sizing:border-box}' +
         '[data-bi-card-action="explore-menu"]{min-width:44px}' +
         '[data-bi-card]{grid-column:span 12 / span 12!important}' +
         '[data-bi-card][data-bi-vis="kpi"]{grid-column:span 6 / span 6!important}' +
@@ -155,7 +156,7 @@ import './intelligence-filters.js';
       return h`<span class="bi-step-far" style="display:contents">${lead}</span><span class="${s.n === current ? '' : 'bi-step-far'}" style="display:contents">${num}</span><button type="button" class="btn-sm-ghost${on ? '' : ' bi-step-far'}" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report || {}).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};padding:2px 6px;flex:none">${s.label}</button>`;
     });
     var go = next ? h`<a href="#/${next.id}${next.params ? '?' + new URLSearchParams(next.params).toString() : ''}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next="${next.id}" style="margin-left:auto;flex:none">Lanjut: ${next.label} ${App.icon('ArrowRight', 12)}</a>` : '';
-    return h`<nav style="display:flex;align-items:center;gap:3px;overflow-x:auto;white-space:nowrap;margin-bottom:14px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio"><style>@media (max-width:700px){.bi-step-far{display:none!important}}</style>${items}${go}</nav>`;
+    return h`<nav style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;white-space:nowrap;margin-bottom:14px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio"><style>@media (max-width:700px){.bi-step-far{display:none!important}}</style><div style="display:flex;align-items:center;gap:3px;min-width:0;overflow-x:auto;flex:1 1 140px">${items}</div>${go}</nav>`;
   }
   function syncStudioLib() {
     try { return App.libSync('lib/biStudio.js'); } catch (e) { return B_ref; }

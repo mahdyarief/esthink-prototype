@@ -150,7 +150,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   }
   var demoOpen = false;
   function demoSimHtml() {
-    return h`<details class="card px-[15px] py-[15px]" data-bi-demo-sim style="display:block;margin-top:14px"${demoOpen ? h` open` : ''}>
+    return h`<details class="card px-[14px] py-[12px]" data-bi-demo-sim style="display:block;margin-top:14px"${demoOpen ? h` open` : ''}>
       <summary data-bi-demo-toggle style="cursor:pointer;font-size:13px;font-weight:700">Simulasi untuk demo</summary>
       <div style="font-size:12px;color:var(--text-300);line-height:1.6;margin-top:6px">Bagian ini hanya untuk panduan demo dan bukan bagian dari desain editor.</div>
       ${gapBPanelHtml()}${shareScheduleInner()}
@@ -927,7 +927,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       subtitle: 'Buat dashboard baru dari model data. Contoh bisa diubah dan belum disimpan.',
       actions: h`<button type="button" class="btn-sm-outline" data-bi-reset>${App.icon('RefreshCw', 13)} Reset contoh</button>`,
       body: h`${SH.stepBar(4)}<div class="bi-report-start">
-        <div class="card px-[15px] py-[15px]">
+        <div class="card px-[14px] py-[12px]">
           <h3>1. Identitas dashboard</h3>${reportIdentity()}
           <h3>2. Data untuk visual pertama</h3>
           <div class="bi-report-fields">
@@ -937,7 +937,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
             ${select('metric', 'Metrik', first.metrics, metric && metric.id, 'Angka yang dihitung untuk setiap kelompok.')}
           </div>
         </div>
-        <section class="card px-[15px] py-[15px]" aria-live="polite" data-bi-preview>
+        <section class="card px-[14px] py-[12px]" aria-live="polite" data-bi-preview>
           <h3>3. Pratinjau data contoh</h3>
           <small>${B.coverageLabel(result?.coverage)}</small>
           ${preview}
@@ -1058,7 +1058,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (built.html) { widgetMetas.push({ vid: v.id, meta: meta }); return built.html; }
       return meta;
     });
-    var addCard = h`<button type="button" data-bi-add-visual class="card px-[15px] py-[15px] bi-add-card" style="grid-column:span 3;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-size:12px;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)">${App.icon('Plus', 18)}<span>Visual baru</span><span style="font-size:10.5px">atau seret field ke area kosong</span></button>`;
+    var addCard = h`<button type="button" data-bi-add-visual class="card px-[14px] py-[12px] bi-add-card" style="grid-column:span 3;min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-size:12px;cursor:pointer;color:var(--text-300);border:1px dashed var(--border-base)">${App.icon('Plus', 18)}<span>Visual baru</span><span style="font-size:10.5px">atau seret field ke area kosong</span></button>`;
     var head = h`<div class="card px-[10px] py-[10px] bi-builder-head" style="margin-bottom:12px;display:flex;flex-direction:column;gap:8px">
       ${reportIdentity()}
       ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { time: B.reportTime(draft, st), siteDim: ds.siteDim, dims: F.dims })}

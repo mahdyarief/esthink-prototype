@@ -10,6 +10,14 @@ import './bi-drill-menu.js';
   function mount(el, ctx, intel, P) {
     var B = ctx._B, SH = ctx._SH;
     var destroyed = false, destroys = [], pendingMounts = [], tvTimer = null;
+    // Gaya lokal terisolasi: hanya Analytics Studio (intel=false) yang mendapat
+    // kelas bi-dash-studio; pinned dashboard (intel=true) tidak terpengaruh.
+    var dashScopeClass = intel ? 'bi-dash-intel' : 'bi-dash-studio';
+    try { el.classList.add(dashScopeClass); } catch (e) {}
+    var dashStyle = document.createElement('style');
+    dashStyle.id = 'bi-dash-viewer-local-' + (intel ? 'intel' : 'studio');
+    dashStyle.textContent = '.bi-dash-studio button,.bi-dash-studio a.btn-sm-outline{min-height:40px}.bi-dash-studio .bi-dash-toprow{grid-template-columns:2fr 1fr}.bi-dash-studio .bi-dash-toprow>*{min-width:0}@media (max-width:600px){.bi-dash-studio button,.bi-dash-studio a.btn-sm-outline,.bi-dash-studio a.btn-sm{min-height:44px}.bi-dash-studio .page-hdr{gap:10px}.bi-dash-studio [data-bi-card]{min-width:0}.bi-dash-studio [data-bi-card] [data-bi-card-body]{min-height:96px}.bi-dash-studio .bi-dash-toprow{grid-template-columns:1fr!important}}';
+    try { document.head.appendChild(dashStyle); } catch (e) {}
     var studio = SH.createStudio(B, function () { if (!suppress) render(); });
     var suppress = false;
     var openId = ctx.params && ctx.params.open ? ctx.params.open : null;
@@ -265,7 +273,7 @@ import './bi-drill-menu.js';
         body: h`<div>${SH.stepBar(5)}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" role="group" aria-label="Filter domain">${chipBtns}</div>
           ${archiveChip ? h`<div style="margin-bottom:12px">${archiveChip}</div>` : ''}
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-bottom:16px">${cards}${empty}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:16px">${cards}${empty}</div>
         </div>`
       }));
     }
@@ -617,7 +625,7 @@ import './bi-drill-menu.js';
         ${summaryBody}
       </div>`;
       var alertPanel = breachCard || alertBlockedCard;
-      var topRow = revoked ? '' : h`<div style="display:grid;grid-template-columns:${alertPanel ? '2fr 1fr' : '1fr'};gap:10px;margin-bottom:10px">${summaryCard}${alertPanel}</div>`;
+      var topRow = revoked ? '' : h`<div class="bi-dash-toprow" style="display:grid;grid-template-columns:${alertPanel ? '2fr 1fr' : '1fr'};gap:10px;margin-bottom:10px">${summaryCard}${alertPanel}</div>`;
       var slicerCard = (revoked || !ds) ? '' : h`<div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: effectiveSite, slicerVals: slicerVals, compare: compare }, {}, { time: time, siteDim: ds.siteDim, dims: F.dims, readOnly: true })}${!isQ ? h`<span style="margin-left:auto;min-width:0;max-width:100%">${viewAsHtml(ds)}</span>` : ''}</div>`;
 
       el.innerHTML = String(ui.esthinkPage({
@@ -1054,6 +1062,8 @@ import './bi-drill-menu.js';
       el.removeEventListener('click', onClick);
       el.removeEventListener('change', onChange);
       delete window.__biExportCsv;
+      try { el.classList.remove(dashScopeClass); } catch (e) {}
+      try { if (dashStyle && dashStyle.parentNode) dashStyle.parentNode.removeChild(dashStyle); } catch (e) {}
     };
   }
 

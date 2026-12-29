@@ -1,5 +1,4 @@
-// esthink-bi-lineage.js — ESTHINK Analytics Studio “Lineage Explorer” (navId esthink-bi-lineage).
-// Replaces HEAD StudioPlus.jsx StudioLineage.
+// Port of BiLineage.jsx default export; lineage explorer in shared/bi-studio.js (mountLineage).
 App.page('esthink-bi-lineage', async function (el, ctx) {
   'use strict';
   await App.load('js/pages/esthink/shared/bi-studio.js');

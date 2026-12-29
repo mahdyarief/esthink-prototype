@@ -20,7 +20,6 @@ App.page('esthink-bi-question', async function (el, ctx) {
   var modelModal = null;
   var filterEdit = null; // dimensi yang nilainya sedang dipilih
   var showSql = false;
-  var previewSort = null; // { id, desc }: urutan tampilan pratinjau, tidak ikut tersimpan
 
   function emptyPreview() {
     return { state: 'idle', rows: [], notes: [], truncated: false, error: null, dims: [], measures: [], total: 0, freshnessText: '', outdated: false, sourceSim: 'ok' };
@@ -223,15 +222,21 @@ App.page('esthink-bi-question', async function (el, ctx) {
       example.dims.forEach(function (id) { if (!colForDim(id)) later.push('kelompok ' + dimLabel(id)); });
       Object.keys(draft.filters || {}).forEach(function (id) {
         // Nilai filter outlet berupa nama, sedangkan kolomnya berisi ID.
-        if (colForDim(id) && id !== 'outlet') where.push(colForDim(id) + ' IN (' + draft.filters[id].map(quote).join(', ') + ')');
-        else later.push('filter ' + dimLabel(id));
+        if (colForDim(id) && id !== 'outlet') where.push(colForDim(id) + ((draft.exclude || []).indexOf(id) >= 0 ? ' NOT IN (' : ' IN (') + draft.filters[id].map(quote).join(', ') + ')');
+        else later.push('filter ' + dimLabel(id) + ((draft.exclude || []).indexOf(id) >= 0 ? ' (bukan)' : ''));
       });
       example.measures.forEach(function (id) { var m = measureInfo(st, id); if (m.filterZone) later.push(m.label + ' hanya zona ' + m.filterZone); });
       if (where.length) sql += ' WHERE ' + where.join(' AND ');
     }
     if (pickedDims.length) sql += ' GROUP BY ' + pickedDims.map(function (d) { return d.col; }).join(', ');
     if (!full) sql += ' LIMIT 100';
-    else if (later.length) sql += '\n-- Diterapkan saat dijalankan, belum tertulis di atas: ' + later.join('; ');
+    if (full && draft.order) {
+      var om = example.measures.indexOf(draft.order.id) >= 0 && measureInfo(st, draft.order.id);
+      var oc = om ? String(om.agg || 'sum').toUpperCase() + '(' + om.col + ')' : colForDim(draft.order.id);
+      if (oc) sql += ' ORDER BY ' + oc + (draft.order.desc ? ' DESC' : ' ASC'); else later.push('urutan ' + dimLabel(draft.order.id));
+    }
+    if (full && draft.limit) sql += ' LIMIT ' + draft.limit;
+    if (full && later.length) sql += '\n-- Diterapkan saat dijalankan, belum tertulis di atas: ' + later.join('; ');
     return sql;
   }
 
@@ -274,6 +279,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var vals = Array.isArray(f[k]) ? f[k].map(String).sort() : [];
         if (vals.length) out.filters[k] = vals;
       });
+      out.exclude = (q.exclude || []).filter(function (k) { return out.filters[k]; }).sort();
     }
     return out;
   }
@@ -330,18 +336,13 @@ App.page('esthink-bi-question', async function (el, ctx) {
       if (!preview.rows.length) {
         parts.push(h`<div role="status" style="font-size:12.5px;color:var(--text-300)">Tidak ada hasil. ${B.coverageLabel(preview.coverage)}. Hapus beberapa filter atau pilih tabel lain, lalu jalankan kembali.</div>`);
       } else {
-        var sorted = preview.rows;
-        if (previewSort) {
-          var sid = previewSort.id, cmp = measures.indexOf(sid) >= 0 ? function (a, b) { return a - b; } : (B.dimSort ? B.dimSort(sid) : function (a, b) { return String(a).localeCompare(String(b)); });
-          sorted = preview.rows.slice().sort(function (a, b) {
-            if (a[sid] == null || b[sid] == null) return (a[sid] == null) - (b[sid] == null); // kosong selalu di akhir
-            return (previewSort.desc ? -1 : 1) * cmp(a[sid], b[sid]);
-          });
-        }
-        var shown = sorted.slice(0, 50);
+        var shown = preview.rows.slice(0, 50);
+        var ord = draft.kind === 'builder' && !preview.outdated ? draft.order : null;
         var sortHead = function (id, label, right) {
-          var on = previewSort && previewSort.id === id;
-          return h`<th aria-sort="${on ? (previewSort.desc ? 'descending' : 'ascending') : 'none'}"${right ? h` style="text-align:right"` : ''}><button type="button" data-q-sort="${id}" title="Urutkan" style="all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center">${label}${on ? App.icon(previewSort.desc ? 'ArrowDown' : 'ArrowUp', 11) : ''}</button></th>`;
+          var on = ord && ord.id === id, style = right ? h` style="text-align:right"` : '';
+          // Tanpa tombol bila bukan penyusun (urutan SQL ditulis di ORDER BY), tabel sudah usang, atau kolomnya sudah dilepas dari kueri.
+          if (draft.kind !== 'builder' || preview.outdated || draft.dims.concat(draft.measures).indexOf(id) < 0) return h`<th${style}>${label}</th>`;
+          return h`<th aria-sort="${on ? (ord.desc ? 'descending' : 'ascending') : 'none'}"${style}><button type="button" data-q-sort="${id}" title="Urutkan" style="all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center">${label}${on ? App.icon(ord.desc ? 'ArrowDown' : 'ArrowUp', 11) : ''}</button></th>`;
         };
         var head = dims.map(function (id) {
           var d = (B.BI_DIMS || []).find(function (x) { return x.id === id; });
@@ -367,7 +368,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         parts.push(h`<div style="font-size:11px;color:var(--warn);margin-top:5px">${preview.notes.join('; ')}</div>`);
       }
     }
-    return h`<section data-q-preview data-state="${s}"${preview.outdated ? h` data-outdated="true"` : ''} aria-live="polite" style="margin-top:14px;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)"><div style="font-weight:700;font-size:12.5px;margin-bottom:8px">3. Pratinjau <span style="font-weight:400;color:var(--text-300)">· simulasi atas data contoh</span></div>${parts}</section>`;
+    return h`<section data-q-preview data-state="${s}"${preview.outdated ? h` data-outdated="true"` : ''} aria-live="polite" style="margin-top:8px;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)"><div style="font-weight:700;font-size:12.5px;margin-bottom:8px">3. Pratinjau <span style="font-weight:400;color:var(--text-300)">· simulasi atas data contoh</span></div>${parts}</section>`;
   }
   function draftSnapshot() {
     return {
@@ -375,10 +376,11 @@ App.page('esthink-bi-question', async function (el, ctx) {
       range: draft.range || B.DEFAULT_RANGE,
       sourceId: draft.sourceId, table: draft.table, base: draft.base,
       dims: (draft.dims || []).slice(), measures: (draft.measures || []).slice(),
-      filters: App.clone(draft.filters || {}), sql: draft.sql || ''
+      filters: App.clone(draft.filters || {}), exclude: (draft.exclude || []).slice(), order: draft.order || null, limit: draft.limit || null, sql: draft.sql || ''
     };
   }
-  function runPreview() {
+  /** focusAfter: pemilih yang difokuskan lagi setelah hasil tampil (dipakai saat mengurutkan lewat kepala kolom). */
+  function runPreview(focusAfter, scrollLeft) {
     if (!draft || !draft.base || !draft.table) {
       preview = Object.assign(emptyPreview(), { state: 'error', error: 'Pilih sumber dan tabel terlebih dahulu.' });
       replacePreview();
@@ -399,11 +401,10 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var sim = (src && src.sim) || 'ok';
     cancelPreviewTimer();
     var seq = previewSeq;
-    previewSort = null;
     preview = Object.assign(emptyPreview(), { state: 'loading' });
     replacePreview();
     var panel = el.querySelector('[data-q-preview]');
-    if (panel) panel.scrollIntoView({ block: 'nearest' });
+    if (panel) panel.scrollIntoView({ block: window.matchMedia('(max-width:900px)').matches && !focusAfter ? 'center' : 'nearest' });
     previewTimer = setTimeout(function () {
       previewTimer = null;
       if (disposed || seq !== previewSeq) return;
@@ -453,6 +454,9 @@ App.page('esthink-bi-question', async function (el, ctx) {
         outdated: false, sourceSim: sim
       };
       replacePreview();
+      // Fokus hanya dikembalikan bila pemakai belum pindah ke kolom lain selama menunggu.
+      var back = focusAfter && document.activeElement === document.body && el.querySelector(focusAfter);
+      if (back) { back.closest('div').scrollLeft = scrollLeft || 0; back.focus({ preventScroll: true }); }
       if (parsedFields && rows.length) App.success('gap-i-s13-sql-ran');
     }, 600);
   }
@@ -513,7 +517,14 @@ App.page('esthink-bi-question', async function (el, ctx) {
     </div>`;
   }
   function periodHtml() {
-    return h`<div style="font-size:12.5px">${B.timeMode([draft.base]) === 'fixed' ? 'Seluruh data tanpa tanggal' : SH.periodInputs(B, draft.range || B.DEFAULT_RANGE, false)}</div>`;
+    return h`<div class="q-period" style="font-size:12.5px">${B.timeMode([draft.base]) === 'fixed' ? 'Seluruh data tanpa tanggal' : SH.periodInputs(B, draft.range || B.DEFAULT_RANGE, false)}</div>`;
+  }
+  function sqlText(st) {
+    return sampleSql(currentTableInfo(st), st, { dims: draft.dims, measures: draft.measures }, true);
+  }
+  function fieldLabel(st, id) {
+    var dim = B.BI_DIMS.find(function (d) { return d.id === id; });
+    return dim ? dim.label : measureInfo(st, id).label;
   }
   function selectionText(st) {
     if (!draft.measures.length) return 'Pilih minimal satu metrik untuk menjalankan dan menyimpan Question.';
@@ -526,7 +537,9 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var fixed = B.timeMode([draft.base]) === 'fixed';
     return labels.join(', ') + (groups.length ? ' per ' + groups.join(' dan ') : ' · satu baris ringkasan') +
       (count ? ' · ' + count + ' filter aktif' : '') + ' · ' +
-      (fixed ? 'Seluruh data tanpa tanggal' : 'Periode ' + B.periodLabel(draft.range || B.DEFAULT_RANGE));
+      (fixed ? 'Seluruh data tanpa tanggal' : 'Periode ' + B.periodLabel(draft.range || B.DEFAULT_RANGE)) +
+      (draft.order ? ' · urut ' + fieldLabel(st, draft.order.id) + (draft.order.desc ? ' terbesar dulu' : ' terkecil dulu') : '') +
+      (draft.limit ? ' · ' + draft.limit + ' baris teratas' : '');
   }
   // Disusun seperti notebook: dibaca dari atas ke bawah (saring, hitung, kelompokkan), tiap pilihan jadi satu pil.
   function builderHtml(st, baseId, baseT, measures) {
@@ -547,9 +560,10 @@ App.page('esthink-bi-question', async function (el, ctx) {
       return opts.length ? h`<details class="q-add" data-q-add-menu="${kind}"><summary class="btn-sm-ghost" data-variant="ghost" data-size="sm">${App.icon('Plus', 12)} ${label}</summary><div class="q-add-list">${opts.map(function (o) { return h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-q-add="${kind}" data-id="${o.id}">${o.label}</button>`; })}</div></details>` : '';
     };
     var filters = draft.filters || {};
+    var isNot = function (id) { return (draft.exclude || []).indexOf(id) >= 0; };
     var filterPills = Object.keys(filters).map(function (id) {
       var vals = filters[id];
-      return pill('filter', dimName(id) + ' adalah ' + (vals.length <= 2 ? vals.map(function (v) { return B.dimLabel(id, v); }).join(', ') : vals.length + ' nilai'), 'filter', id);
+      return pill('filter', dimName(id) + (isNot(id) ? ' bukan ' : ' adalah ') + (vals.length <= 2 ? vals.map(function (v) { return B.dimLabel(id, v); }).join(', ') : vals.length + ' nilai'), 'filter', id);
     });
     // Tanggal dan bulan sudah diatur lewat periode, jadi tidak ditawarkan lagi sebagai filter.
     var canFilter = dims.filter(function (d) { return d.id !== 'tanggal' && d.id !== 'bulan' && !filters[d.id] && d.id !== filterEdit && dimValuesForTable(baseT, d.id).length; });
@@ -557,7 +571,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (filterEdit && dims.some(function (d) { return d.id === filterEdit; })) {
       var picked = (filters[filterEdit] || []).map(String);
       editor = h`<div class="q-editor" data-q-filter-editor role="group" aria-label="Nilai filter ${dimName(filterEdit)}">
-        <div style="font-weight:600">${dimName(filterEdit)} adalah salah satu dari:</div>
+        <div style="font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${dimName(filterEdit)} <select class="select" style="width:auto" data-q-filter-op aria-label="Cara menyaring ${dimName(filterEdit)}"><option value="in">adalah salah satu dari</option><option value="not"${isNot(filterEdit) ? h` selected` : ''}>bukan salah satu dari</option></select></div>
         <div class="q-options" style="max-height:176px;overflow:auto">${dimValuesForTable(baseT, filterEdit).map(function (v) {
           var sv = String(v);
           return h`<label class="q-choice"><input type="checkbox" class="input" style="width:15px;height:15px;flex:none;margin:0" data-q-filter-val="${sv}"${picked.indexOf(sv) >= 0 ? h` checked` : ''}> <span>${B.dimLabel(filterEdit, v)}</span></label>`;
@@ -570,9 +584,10 @@ App.page('esthink-bi-question', async function (el, ctx) {
     };
     return h`<div data-q-panel="builder">
       <style>
-        [data-q-panel] .q-step{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px 16px;padding:14px 0;border-top:1px solid var(--border-dim);font-size:13px}
+        [data-q-panel] .q-step{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:8px 16px;padding:9px 0;border-top:1px solid var(--border-dim);font-size:13px}
+        [data-q-panel] .q-step>div:first-child{min-width:0;overflow-wrap:anywhere}
         [data-q-panel] .q-step:first-of-type{border-top:0;padding-top:2px}
-        @media (max-width:640px){[data-q-panel] .q-step{grid-template-columns:minmax(0,1fr)}}
+        @container (max-width:640px){[data-q-panel] .q-step{grid-template-columns:minmax(0,1fr)}}
         [data-q-panel] .q-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
         [data-q-panel] .q-pill{--tone:var(--cyan);display:inline-flex;align-items:center;border-radius:999px;font-size:12.5px;font-weight:600;background:color-mix(in srgb,var(--tone) 11%,transparent);border:1px solid color-mix(in srgb,var(--tone) 38%,transparent)}
         [data-q-panel] .q-pill[data-tone=metric]{--tone:var(--up)}
@@ -596,12 +611,16 @@ App.page('esthink-bi-question', async function (el, ctx) {
       ${step('Saring', 'Data mana yang ikut dihitung.', h`<div class="q-pills">${periodHtml()}${filterPills}${adder('filter', 'Tambah filter', canFilter)}</div>${editor}`)}
       ${step('Hitung', 'Angka yang ingin dilihat, minimal satu.', h`<div class="q-pills">${draft.measures.map(function (id) { return pill('metric', measureInfo(st, id).label, 'measure', id); })}${adder('measure', 'Tambah metrik', measures.filter(function (m) { return draft.measures.indexOf(m.id) < 0; }).map(function (m) { return { id: m.id, label: m.label + ' (' + String(m.agg || 'sum').toUpperCase() + ' · ' + m.col + ')' }; }))}</div>`)}
       ${step('Kelompokkan menurut', 'Satu baris per kombinasi. Kosongkan untuk satu angka total.', h`<div class="q-pills">${draft.dims.map(function (id) { return pill('group', dimName(id), 'dim', id); })}${adder('dim', 'Tambah kelompok', dims.filter(function (d) { return draft.dims.indexOf(d.id) < 0; }))}</div>`)}
+      ${step('Urutkan dan batasi', 'Opsional. Misalnya 10 outlet teratas.', h`<div class="q-pills">
+        <select class="select" style="width:auto" data-q-order aria-label="Urutkan menurut"><option value="">Urutan bawaan</option>${draft.dims.concat(draft.measures).map(function (id) { return h`<option value="${id}"${draft.order && draft.order.id === id ? h` selected` : ''}>${fieldLabel(st, id)}</option>`; })}</select>
+        <select class="select" style="width:auto" data-q-order-dir aria-label="Arah urutan"${draft.order ? '' : h` disabled`}><option value="asc">Terkecil dulu</option><option value="desc"${draft.order && draft.order.desc ? h` selected` : ''}>Terbesar dulu</option></select>
+        <label style="display:inline-flex;gap:6px;align-items:center;font-size:12.5px">Batas baris <input type="number" class="input" style="width:96px" min="1" max="${B.MAX_QUESTION_ROWS}" step="1" data-q-limit value="${draft.limit || ''}" placeholder="Semua"></label>
+      </div>`)}
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--border-dim);padding-top:14px">
         <div role="status" data-q-summary style="font-size:13px;font-weight:600">${selectionText(st)}</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-q-sql-view aria-expanded="${showSql ? 'true' : 'false'}">${App.icon('Terminal', 13)} ${showSql ? 'Sembunyikan SQL' : 'Lihat SQL'}</button>
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-run${draft.measures.length ? '' : h` disabled`}>${App.icon('Play', 13)} Jalankan pratinjau</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-q-sql-view aria-expanded="${showSql ? 'true' : 'false'}">${App.icon('Terminal', 13)} ${showSql ? 'Sembunyikan SQL' : 'Lihat SQL'}</button></div>
       </div>
-      ${showSql ? h`<pre data-q-sql-text style="margin:10px 0 0;padding:10px 12px;border:1px solid var(--border-dim);border-radius:var(--radius);background:var(--bg-elevated);font-family:var(--font-mono);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere">${sampleSql(currentTableInfo(st), st, { dims: draft.dims, measures: draft.measures }, true)}</pre>` : ''}
+      ${showSql ? h`<pre data-q-sql-text style="margin:10px 0 0;padding:10px 12px;border:1px solid var(--border-dim);border-radius:var(--radius);background:var(--bg-elevated);font-family:var(--font-mono);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere">${sqlText(st)}</pre>` : ''}
     </div>`;
   }
   function sqlHtml() {
@@ -611,7 +630,6 @@ App.page('esthink-bi-question', async function (el, ctx) {
       <div style="margin-bottom:12px">${periodHtml()}</div>
       ${ui.field({ label: 'Query SQL', id: 'q-sql', hint: 'Satu pernyataan SELECT. SQL dibaca di browser dan dihitung dari data contoh, tidak dikirim ke database.', span: 1, control: h`<textarea id="q-sql" data-q-sql rows="7" aria-label="Query SQL"${blocked ? h` readonly aria-readonly="true"` : ''} class="textarea" style="width:100%;font-family:var(--font-mono);font-size:12px;line-height:1.55">${draft.sql || ''}</textarea>` })}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
-        <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-run${blocked ? h` disabled` : ''}>${App.icon('Play', 13)} Jalankan pratinjau</button>
         <span style="font-size:11px;color:var(--text-300)">Contoh query terisi otomatis dari tabel terpilih.</span>
       </div>
     </div>`;
@@ -649,36 +667,72 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var actions = h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-back>${App.icon('ArrowLeft', 13)} Daftar</button>`;
     var saveBody = h`<div>
       ${messageHtml(saveMsg, saveMsgTone)}
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:10px 14px;margin-bottom:12px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:10px 14px;margin-bottom:12px">
             ${ui.field({ label: 'Nama Question', required: true, id: 'q-name', span: 1, control: h`<input id="q-name" data-q-name class="input" value="${draft.name || ''}" placeholder="mis. Penjualan harian per outlet" aria-label="Nama Question">` })}
-            ${ui.field({ label: 'Deskripsi (opsional)', id: 'q-desc', span: 1, control: h`<input id="q-desc" data-q-desc class="input" value="${draft.desc || ''}" placeholder="Opsional" aria-label="Deskripsi Question">` })}
+            ${ui.field({ label: 'Deskripsi (opsional)', id: 'q-desc', span: 1, control: h`<textarea id="q-desc" data-q-desc class="textarea" rows="2" style="width:100%;min-height:0;resize:vertical" placeholder="Opsional" aria-label="Deskripsi Question">${draft.desc || ''}</textarea>` })}
       </div>
-      <div style="font-size:12.5px;color:var(--text-200);line-height:1.6;margin-bottom:10px"><div><b>Simpan Question</b>: menyimpan kueri untuk dibuka lagi.</div><div><b>Simpan sebagai Model</b>: menyimpan dan menjadikannya sumber data untuk laporan.</div></div>
+      <div style="font-size:12.5px;color:var(--text-200);line-height:1.6;margin-bottom:10px"><div>Pilih <b>Simpan Question</b> untuk membuka dan mengedit kueri lagi.</div><div>Pilih <b>Simpan sebagai Model</b> untuk menyimpan kueri sekaligus membuat sumber laporan.</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${draft.id ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-q-save-copy>${App.icon('Copy', 13)} Simpan sebagai Question baru</button>` : ''}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-save>${App.icon('Save', 13)} Simpan Question</button><button type="button" class="btn-sm" data-q-to-model>${App.icon('Layers', 13)} Simpan sebagai Model</button></div>
     </div>`;
-    var tableHint = baseT ? (baseT.rows || []).length.toLocaleString('id-ID') + ' baris contoh dari katalog ESTHINK' : '';
+    var tableHint = baseT ? (baseT.rows || []).length.toLocaleString('id-ID') + ' baris' : '';
     var body = h`<div>
-      ${stepBar()}
+      <style>
+        .q-step-nav{position:sticky;top:0;z-index:20;margin-bottom:10px}
+        .q-step-nav a.btn-sm-outline{white-space:nowrap}
+        @media(max-width:600px){.q-step-nav [data-bi-next]{min-height:44px}}
+        .q-editor-layout{display:grid;grid-template-columns:minmax(min(702px,calc(100% - 312px)),3fr) minmax(300px,2fr);gap:12px;align-items:start}
+        .q-editor-layout>*{min-width:0;container-type:inline-size}
+        .q-editor-layout .card{gap:0}
+        .q-editor-layout .field{gap:2px;margin-bottom:0}
+        @media (max-width:900px){.q-editor-layout{grid-template-columns:minmax(0,1fr)!important}}
+        @container (max-width:640px){
+          .q-editor-layout .q-period{width:100%}
+          .q-period>span{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+          .q-period>span>*{grid-row:2}
+          .q-period input{width:100%!important;min-width:0}
+        }
+        @container (max-width:400px){
+          .q-editor-layout [data-q-save],.q-editor-layout [data-q-to-model],.q-editor-layout [data-q-save-copy]{width:100%}
+        }
+        .q-pilih-body{padding:8px 12px}
+        .q-pilih-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:6px 10px}
+      </style>
+      <div class="q-step-nav">${stepBar()}</div>
       ${usedModelNotice(st)}
-      ${ui.sectionCard({
-        title: '1. Pilih data',
-        sub: !baseT ? 'Pilih sumber data untuk mulai.' : !measures.length ? 'Pilih tabel dengan metrik untuk memulai.' : draft.id ? 'Mengganti sumber atau tabel akan mengatur ulang kueri.' : 'Contoh sudah terisi. Ubah sesukanya, atau kembalikan contoh awal kapan saja.',
-        actions: draft.id ? '' : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-new data-q-reset>${App.icon('RefreshCw', 13)} Reset contoh</button>`,
-        body: h`<div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:10px 14px">
-            ${ui.field({ label: 'Sumber data', id: 'q-source', span: 1, hint: sources.length ? 'Mengganti sumber atau tabel akan mengatur ulang kueri dan filter.' : 'Belum ada sumber dengan tabel yang memiliki contoh data.', control: h`<select id="q-source" data-q-source class="select" style="width:100%;max-width:100%" aria-label="Sumber data"${sources.length ? '' : h` disabled`}>${sourceOpts.length ? sourceOpts : h`<option value="">Tidak ada sumber</option>`}</select>` })}
-            ${ui.field({ label: 'Tabel', id: 'q-table', span: 1, hint: tableHint, control: h`<select id="q-table" data-q-table class="select" style="width:100%;max-width:100%" aria-label="Tabel"${se ? '' : ' disabled'}>${tableOpts.length ? tableOpts : h`<option value="">Tidak ada tabel</option>`}</select>` })}
-          </div>
-        </div>`
-      })}
-      ${ui.sectionCard({
-        title: '2. Susun kueri',
-        sub: 'Baca dari atas ke bawah: saring datanya, pilih angkanya, lalu kelompokkan.',
-        style: 'margin-top:14px',
-        body: h`<div>${tabsHtml()}${draft.kind === 'sql' ? sqlHtml() : builderHtml(st, baseId, baseT, measures)}</div>`
-      })}
-      ${draft.kind === 'sql' || measures.length ? previewHtml() : ''}
-      ${ui.sectionCard({ title: '4. Beri nama dan simpan', style: 'margin-top:14px', body: saveBody })}
+      <div class="q-editor-layout">
+        <div>
+          ${ui.sectionCard({
+            title: '',
+            style: 'margin:0',
+            pad: false,
+            body: h`<div class="q-pilih-body">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+                <div>
+                  <div class="sect-lbl">1. Pilih data</div>
+                  <div style="font-size:10.5px;color:var(--text-300);margin-top:2px">${!baseT ? 'Pilih sumber data untuk mulai.' : !measures.length ? 'Pilih tabel dengan metrik untuk memulai.' : draft.id ? 'Mengganti akan mengatur ulang kueri.' : 'Contoh sudah terisi. Ubah sesukanya.'}</div>
+                </div>
+                ${draft.id ? '' : h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-q-new data-q-reset>${App.icon('RefreshCw', 13)} Reset contoh</button>`}
+              </div>
+              <div class="q-pilih-grid">
+                ${ui.field({ label: 'Sumber data', id: 'q-source', span: 1, hint: sources.length ? 'Mengganti sumber/tabel mengatur ulang kueri.' : 'Belum ada sumber dengan tabel contoh.', control: h`<select id="q-source" data-q-source class="select" style="width:100%;max-width:100%" aria-label="Sumber data"${sources.length ? '' : h` disabled`}>${sourceOpts.length ? sourceOpts : h`<option value="">Tidak ada sumber</option>`}</select>` })}
+                ${ui.field({ label: 'Tabel', id: 'q-table', span: 1, hint: tableHint, control: h`<select id="q-table" data-q-table class="select" style="width:100%;max-width:100%" aria-label="Tabel"${se ? '' : ' disabled'}>${tableOpts.length ? tableOpts : h`<option value="">Tidak ada tabel</option>`}</select>` })}
+              </div>
+            </div>`
+          })}
+          ${ui.sectionCard({
+            title: '2. Susun kueri',
+            sub: 'Baca dari atas ke bawah: saring datanya, pilih angkanya, lalu kelompokkan.',
+            style: 'margin-top:12px',
+            body: h`<div>${tabsHtml()}${draft.kind === 'sql' ? sqlHtml() : builderHtml(st, baseId, baseT, measures)}</div>`
+          })}
+        </div>
+        <div>
+          ${draft.kind === 'sql' || measures.length ? h`
+            <button type="button" class="btn-sm" data-q-run${(draft.kind === 'sql' ? !canSql() : !draft.measures.length) ? h` disabled` : ''}>${App.icon('Play', 13)} Jalankan pratinjau</button>
+            ${previewHtml()}` : ''}
+          ${ui.sectionCard({ title: '4. Beri nama dan simpan', style: 'margin-top:12px', body: saveBody })}
+        </div>
+      </div>
     </div>`;
     el.innerHTML = String(ui.esthinkPage({
       title: 'Question',
@@ -719,6 +773,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     d.dims = Array.isArray(d.dims) ? d.dims.slice() : [];
     d.measures = Array.isArray(d.measures) ? d.measures.slice() : [];
     d.filters = d.filters && typeof d.filters === 'object' ? App.clone(d.filters) : {};
+    d.exclude = Array.isArray(d.exclude) ? d.exclude.slice() : [];
     d.sql = d.sql || '';
     d.kind = d.kind === 'sql' ? 'sql' : 'builder';
     var se = findSourceState(st, d.sourceId);
@@ -759,6 +814,9 @@ App.page('esthink-bi-question', async function (el, ctx) {
     draft.measures = example.measures;
     draft.range = B.initialPeriod(B.dataRange(tbl.baseT.rows, tbl.baseT.columns));
     draft.filters = {};
+    draft.exclude = [];
+    draft.order = null;
+    draft.limit = null;
     filterEdit = null;
     draft.sql = sampleSql(tbl, st, example);
     cancelPreviewTimer();
@@ -804,6 +862,9 @@ App.page('esthink-bi-question', async function (el, ctx) {
       dims: dims,
       measures: measures,
       filters: filters,
+      exclude: kind === 'sql' ? [] : (draft.exclude || []).filter(function (id) { return filters[id]; }),
+      order: kind === 'sql' ? null : draft.order || null,
+      limit: kind === 'sql' ? null : draft.limit || null,
       sql: sql,
       updated: dateLabel(B.BI_TODAY),
       owner: ownerLabel()
@@ -895,7 +956,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       return;
     }
     var parsedSql = v.parsed || null;
-    var hasLimit = !!(draft.kind === 'sql' && parsedSql && parsedSql.ok && parsedSql.limit != null);
+    var hasLimit = draft.kind === 'sql' ? !!(parsedSql && parsedSql.ok && parsedSql.limit != null) : !!draft.limit;
     var src = (st.sources || []).find(function (s) { return s.id === draft.sourceId; }) || {};
     var scheduleOnly = B.isFileLikeConnector ? B.isFileLikeConnector(src.connector) : String(src.connector || '').toLowerCase() === 'file';
     var effectiveDims = draft.kind === 'sql' && parsedSql && parsedSql.ok ? parsedSql.dims : (draft.dims || []);
@@ -912,7 +973,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         ${ui.field({ label: 'Nama Model', required: true, id: 'q-model-name', control: h`<input id="q-model-name" data-q-model-name class="input" value="${form.name}" aria-label="Nama Model">` })}
         ${ui.field({ label: 'Deskripsi', id: 'q-model-desc', control: h`<textarea id="q-model-desc" data-q-model-desc class="textarea" aria-label="Deskripsi Model">${form.desc}</textarea>` })}
         ${ui.field({ label: 'Mode data', id: 'q-model-mode', hint: scheduleOnly ? 'Sumber berkas dan Google Sheets hanya mendukung mode Terjadwal.' : 'Live memakai cache ' + (Number(src.cacheSec) || 60) + ' detik.', control: h`<select id="q-model-mode" data-q-model-mode class="select" aria-label="Mode data Model">${modeOpts}</select>` })}
-        ${hasLimit ? ui.inlineNotice({ tone: 'info', body: 'LIMIT hanya berlaku untuk pratinjau Question.' }) : ''}
+        ${hasLimit ? ui.inlineNotice({ tone: 'info', body: 'Batas baris hanya berlaku untuk Question. Model memuat semua baris.' }) : ''}
         ${!outletSelected ? h`<div data-q-model-no-outlet>
           ${ui.inlineNotice({ tone: 'warn', body: h`<b>Tanpa kolom Outlet.</b> Model dari Question ini tidak memuat dimensi Outlet. Petakan dengan memilih dimensi Outlet di definisi Question, atau tandai Model sebagai <b>Data organisasi</b> sebelum menyimpan.` })}
           <label for="q-model-orgdata" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--text-100)"><input type="checkbox" id="q-model-orgdata" class="input" style="width:auto;flex:none;margin-top:2px" data-q-model-orgdata${form.orgData ? h` checked` : ''}><span>Tandai Model ini sebagai <b>Data organisasi</b> — tidak memuat data per outlet.</span></label>
@@ -1102,6 +1163,31 @@ App.page('esthink-bi-question', async function (el, ctx) {
     }
     if (t.matches && t.matches('[data-q-source]')) { changeDataset(t.value); return; }
     if (t.matches && t.matches('[data-q-table]')) { changeDataset(draft.sourceId, t.value); return; }
+    if (t.matches && t.matches('[data-q-filter-op]')) {
+      toggleInArray(draft.exclude, filterEdit, t.value === 'not');
+      if (draft.filters[filterEdit]) markDefinitionChanged();
+      rerender('[data-q-filter-op]');
+      return;
+    }
+    if (t.matches && t.matches('[data-q-order],[data-q-order-dir]')) {
+      var oid = el.querySelector('[data-q-order]').value;
+      draft.order = oid ? { id: oid, desc: el.querySelector('[data-q-order-dir]').value === 'desc' } : null;
+      markDefinitionChanged();
+      rerender(t.matches('[data-q-order]') ? '[data-q-order]' : '[data-q-order-dir]');
+      return;
+    }
+    if (t.matches && t.matches('[data-q-limit]')) {
+      var lim = Math.floor(Number(t.value));
+      draft.limit = lim >= 1 ? Math.min(lim, B.MAX_QUESTION_ROWS) : null;
+      t.value = draft.limit || '';
+      markDefinitionChanged();
+      // Tanpa gambar ulang: change di kolom angka juga terpicu saat fokus pindah, dan mengganti halaman di tengah itu memicu galat.
+      el.querySelector('[data-q-summary]').textContent = selectionText(studio.get());
+      var pre = el.querySelector('[data-q-sql-text]');
+      if (pre) pre.textContent = sqlText(studio.get());
+      replacePreview();
+      return;
+    }
     if (t.matches && t.matches('[data-q-filter-val]')) {
       var nf = App.clone(draft.filters || {}), vals = (nf[filterEdit] || []).slice(), val = t.getAttribute('data-q-filter-val');
       toggleInArray(vals, val, t.checked);
@@ -1117,6 +1203,9 @@ App.page('esthink-bi-question', async function (el, ctx) {
     render();
     var list = el.querySelector('[data-q-filter-editor] .q-options');
     if (list && top) list.scrollTop = top;
+    // Seluruh editor digambar ulang, jadi wilayah status baru diisi belakangan supaya pembaca layar membacakannya.
+    var sum = el.querySelector('[data-q-summary]');
+    if (sum) { var text = sum.textContent; sum.textContent = ''; setTimeout(function () { if (sum.isConnected) sum.textContent = text; }, 60); }
     var n = el.querySelector(focusSel) || el.querySelector('[data-q-add-menu] summary');
     if (n) n.focus({ preventScroll: true });
   }
@@ -1140,8 +1229,12 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var nf = App.clone(draft.filters || {});
         delete nf[id];
         draft.filters = nf;
+        toggleInArray(draft.exclude, id, false);
         if (filterEdit === id) filterEdit = null;
-      } else toggleInArray(kind === 'measure' ? draft.measures : draft.dims, id, false);
+      } else {
+        toggleInArray(kind === 'measure' ? draft.measures : draft.dims, id, false);
+        if (draft.order && draft.order.id === id) draft.order = null;
+      }
       markDefinitionChanged();
       rerender('[data-q-add-menu="' + kind + '"] summary');
       return true;
@@ -1156,6 +1249,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (t.closest('[data-q-filter-done]')) {
       var was = filterEdit;
       filterEdit = null;
+      if (!draft.filters[was]) toggleInArray(draft.exclude, was, false);
       rerender('[data-q-filter-edit="' + was + '"]');
       return true;
     }
@@ -1163,12 +1257,11 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var sort = t.closest('[data-q-sort]');
     if (sort) {
       var sid = sort.getAttribute('data-q-sort');
-      previewSort = { id: sid, desc: !!previewSort && previewSort.id === sid && !previewSort.desc };
-      var box = sort.closest('div'), left = box.scrollLeft;
-      replacePreview();
-      var head = el.querySelector('[data-q-sort="' + sid + '"]');
-      head.closest('div').scrollLeft = left;
-      head.focus({ preventScroll: true });
+      draft.order = { id: sid, desc: !!draft.order && draft.order.id === sid && !draft.order.desc };
+      markDefinitionChanged();
+      var left = sort.closest('div').scrollLeft;
+      render();
+      runPreview('[data-q-sort="' + sid + '"]', left);
       return true;
     }
     return false;

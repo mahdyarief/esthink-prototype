@@ -1103,6 +1103,8 @@ function applyDefRenames(state, renames) {
         const nf = mapFilters(q.filters);
         if (nf !== q.filters) cp = Object.assign({}, cp || q, { filters: nf });
       }
+      if (Array.isArray(q.exclude) && q.exclude.length) cp = Object.assign({}, cp || q, { exclude: q.exclude.map(mapDim) });
+      if (q.order && q.order.id) cp = Object.assign({}, cp || q, { order: Object.assign({}, q.order, { id: mapDim(mapMetric(q.order.id)) }) });
       return cp || q;
     });
   }
@@ -2679,10 +2681,27 @@ function expandQuestionDims(dims) {
   });
   return out;
 }
+/** Filter Question penyusun. Dimensi di question.exclude berarti "bukan": diubah jadi daftar nilai sisanya saat dijalankan, supaya nilai baru ikut masuk. */
+function questionFilters(question) {
+  const filters = question.filters && typeof question.filters === 'object' ? question.filters : {};
+  const exclude = (Array.isArray(question.exclude) ? question.exclude : []).filter(id => Array.isArray(filters[id]) && filters[id].length);
+  if (!exclude.length) return filters;
+  const out = Object.assign({}, filters);
+  exclude.forEach(id => {
+    const all = new Set(distinctValues(id));
+    ((BI_TABLES[question.base] || {}).rows || []).forEach(row => { const v = dimValue(id, row); if (v != null) all.add(v); });
+    const not = new Set(filters[id].map(String));
+    // Baris yang nilainya kosong ikut tersaring, sama seperti NOT IN di SQL.
+    out[id] = [...all].filter(v => !not.has(String(v)));
+    // Daftar kosong berarti "tanpa filter" di runQuery, jadi bila semua nilai dikecualikan dipakai nilai yang mustahil cocok.
+    if (!out[id].length) out[id] = ['\u0000tidak ada'];
+  });
+  return out;
+}
 function effectiveQuestionFields(question) {
   let dims = Array.isArray(question.dims) ? question.dims.slice() : [];
   let measures = Array.isArray(question.measures) ? question.measures.slice() : [];
-  let filters = question.filters && typeof question.filters === 'object' ? question.filters : {};
+  let filters = questionFilters(question);
   if (question.kind === 'sql') {
     const parsed = parseSelect(question.sql, question.table, question.base);
     if (parsed.ok) {
@@ -2708,7 +2727,10 @@ function runQuestion(question, state, opts) {
   } else {
     dims = Array.isArray(question.dims) ? question.dims.slice() : [];
     measures = Array.isArray(question.measures) ? question.measures.slice() : [];
-    filters = question.filters && typeof question.filters === 'object' ? question.filters : {};
+    filters = questionFilters(question);
+    const o = question.order;
+    if (o && (dims.indexOf(o.id) >= 0 || measures.indexOf(o.id) >= 0)) order = [{ id: o.id, desc: !!o.desc, by: dims.indexOf(o.id) >= 0 ? dimSort(o.id) : (a, b) => a - b }];
+    limit = Number(question.limit) || null;
   }
   const measureDefs = baseMeasureDefs().concat((state && Array.isArray(state.measures)) ? state.measures : []);
   const calcDefs = (state && Array.isArray(state.calcs)) ? state.calcs : [];
@@ -2736,8 +2758,8 @@ function runQuestion(question, state, opts) {
     }
     return 0;
   });
-  let truncated = rows.length > MAX_QUESTION_ROWS;
   if (limit && limit > 0) rows = rows.slice(0, limit);
+  let truncated = false; // dihitung setelah batas baris, supaya "dipotong" hanya muncul bila memang terpotong di batas sistem
   if (rows.length > MAX_QUESTION_ROWS) {
     rows = rows.slice(0, MAX_QUESTION_ROWS);
     truncated = true;

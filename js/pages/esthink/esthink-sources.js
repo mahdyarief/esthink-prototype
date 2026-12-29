@@ -3,16 +3,22 @@
 App.page('esthink-sources', async function (el, ctx) {
   'use strict';
   var h = App.h, ui = App.ui;
-  await App.load('js/pages/esthink/shared/bi-studio.js');
-  var B = await App.lib('lib/biStudio.js');
-  var SH = window.__biStudio; SH.setB(B);
-  if (!SH.guardPage(el, 'source.edit', B)) return function () {};
-  var W = await App.lib('lib/biWarehouse.js'), P = await App.lib('lib/biPipeline.js');
-  await App.lib('lib/csv.js');
-  await App.load('js/pages/esthink/components/source-file.js');
-  await App.load('js/pages/esthink/components/source-gsheet.js');
-  await App.load('js/pages/esthink/components/source-wizard.js');
-  await App.load('js/pages/esthink/components/target-connections.js');
+  var B = null, SH = null, W = null, P = null;
+  try {
+    await App.load('js/pages/esthink/shared/bi-studio.js');
+    B = await App.lib('lib/biStudio.js');
+    SH = window.__biStudio; SH.setB(B);
+    if (!SH.guardPage(el, 'source.edit', B)) return function () {};
+    W = await App.lib('lib/biWarehouse.js'); P = await App.lib('lib/biPipeline.js');
+    await App.lib('lib/csv.js');
+    await App.load('js/pages/esthink/components/source-file.js');
+    await App.load('js/pages/esthink/components/source-gsheet.js');
+    await App.load('js/pages/esthink/components/source-wizard.js');
+    await App.load('js/pages/esthink/components/target-connections.js');
+  } catch (e) {
+    if (ui && typeof ui.errorState === 'function') el.innerHTML = String(ui.errorState({ message: (e && e.message) || 'Modul Sumber Data belum siap.' }));
+    return function () {};
+  }
   var WIZ = window.__sourceWizard, TC = window.__targetConnections, SF = window.__sourceFile, SG = window.__sourceGsheet;
 
   var disposed = false;
@@ -327,9 +333,9 @@ App.page('esthink-sources', async function (el, ctx) {
       </tr>`;
     });
     var body = h`${SH.stepBar(1, null, canQ ? { id: 'esthink-bi-question', label: 'Question' } : null)}
-      ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px',
+      ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'gap:0;margin-bottom:12px',
         actions: editOk ? h`<button type="button" class="btn-sm" data-source-add>${App.icon('Plus', 13)} Tambah sumber analitik</button>` : '',
-        body: h`<div><style>.bi-src-table th,.bi-src-table td{white-space:normal;padding-left:8px;padding-right:8px}</style><div style="padding:10px 14px">${ui.searchInput({ placeholder: 'Cari nama atau jenis sumber…', value: query, width: 'min(320px,100%)' })}</div><div data-source-empty hidden>${ui.emptyState({ icon: 'FileSearch', title: 'Tidak ada sumber yang cocok', hint: 'Ubah kata kunci nama atau jenis sumber.' })}</div><div data-source-list style="overflow-x:auto"><table class="table dtable bi-src-table"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div></div>` })}
+        body: h`<div><style>@media(max-width:600px){header:has([data-source-add]){flex-wrap:wrap}}.bi-src-table th,.bi-src-table td{white-space:normal;padding-left:8px;padding-right:8px}</style><div style="padding:8px 12px">${ui.searchInput({ placeholder: 'Cari nama atau jenis sumber…', value: query, width: 'min(320px,100%)' })}</div><div data-source-empty hidden>${ui.emptyState({ icon: 'FileSearch', title: 'Tidak ada sumber yang cocok', hint: 'Ubah kata kunci nama atau jenis sumber.' })}</div><div data-source-list style="overflow-x:auto"><table class="table dtable bi-src-table"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div></div>` })}
       ${TC.html(W, B)}
       ${WIZ.catalogHtml(B, editOk)}`;
     el.innerHTML = String(SH.touchScope(ui.esthinkPage({

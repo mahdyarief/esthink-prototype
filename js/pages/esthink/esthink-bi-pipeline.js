@@ -6,5 +6,5 @@ App.page('esthink-bi-pipeline', async function (el, ctx) {
   var B = await App.lib('lib/biStudio.js');
   var P = await App.lib('lib/biPipeline.js');
   window.__biStudio.setB(B);
-  return window.__pipelineMonitor.mount(el, { _B: B, _P: P, params: ctx.params });
+  return window.__pipelineMonitor.mount(el, { _B: B, _P: P, params: (ctx && ctx.params) || {} });
 });

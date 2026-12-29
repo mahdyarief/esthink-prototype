@@ -30,8 +30,8 @@ import '../../../../src/lib/format.js';
     var s = document.createElement('style');
     s.id = 'bi-flow-css';
     s.textContent =
-      '.bi-flow-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}' +
-      '.bi-flow-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:14px;align-items:start;margin-top:14px}' +
+      '      .bi-flow-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}' +
+      '.bi-flow-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:10px;align-items:start;margin-top:10px}' +
       '.bi-flow-box{position:relative;overflow-x:auto;background:radial-gradient(var(--border-base) 1px,transparent 1px) 0 0/16px 16px}' +
       '.bi-node{display:flex;flex-direction:column;justify-content:center;gap:3px;text-align:left;padding:6px 8px;border:1px solid var(--border-base);border-radius:8px;background:var(--bg-elevated);color:var(--text-100);cursor:pointer;min-width:0}' +
       '.bi-flow-box .bi-node{position:absolute;width:' + NODE_W + 'px;height:' + NODE_H + 'px}' +
