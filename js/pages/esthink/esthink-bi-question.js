@@ -772,6 +772,12 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var tbl = entry == null ? pickDefaultTable(se) : se.resolvable.find(function (t) { return t.entry === entry; });
     if (!tbl) return;
     applyTable(st, sourceId, tbl);
+    if (!draft.id) {
+      var params = new URLSearchParams(location.hash.split('?').slice(1).join('?'));
+      params.set('source', sourceId);
+      params.set('table', tbl.entry);
+      history.replaceState(history.state, '', '#/esthink-bi-question?' + params);
+    }
     render();
   }
   function buildQuestion(id, opts) {
