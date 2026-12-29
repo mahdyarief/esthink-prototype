@@ -94,7 +94,7 @@ import '../../../../src/lib/format.js';
     }
     function savedHtml(pipes, runs) {
       return ui.sectionCard({
-        title: 'Pipeline tersimpan', sub: pipes.length + ' pipeline · dibaca dari Data Preparation', style: 'margin:14px 0',
+        title: 'Pipeline tersimpan', sub: pipes.length + ' pipeline · dibaca dari Data Preparation', style: 'gap:0;margin:10px 0',
         body: h`<div style="display:grid;gap:4px">${pipes.map(function (p) {
           var last = runs.filter(function (r) { return r.pipeId === p.id || r.pipe === p.name; }).pop();
           return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border-dim)"><b style="font-weight:600">${p.name}</b><span style="color:var(--text-300)">${p.version ? 'v' + p.version + ' · ' : ''}${p.status} · ${p.nodes.length} langkah · ${p.schedule}</span><span style="margin-left:auto;color:var(--text-300)">${last ? last.status : 'Belum dijalankan'}</span>${full() ? h`<a href="#/esthink-bi-prep?pipe=${encodeURIComponent(p.id)}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-to-prep-pipe="${p.id}">${App.icon('ArrowLeft', 12)} Buka di Data Preparation</a>` : ''}</div>`;
@@ -128,14 +128,14 @@ import '../../../../src/lib/format.js';
         title: 'Pipeline Monitor', domain: 'Analytics Studio · Langkah 2',
         subtitle: 'Riwayat eksekusi pipeline, jumlah baris masuk/keluar/ditolak, dan kegagalan',
         body: h`<div class="bi-mon">${failed > 0 ? ui.inlineNotice({ tone: 'warn', body: failed + ' eksekusi gagal pada riwayat ini. Periksa detail untuk penyebabnya.' }) : ui.inlineNotice({ tone: 'info', body: 'Tidak ada eksekusi gagal pada riwayat ini. Semua pipeline yang ditampilkan berhasil.' })}
-          <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:14px 0">
+          <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:10px 0">
             <label style="font-size:11px;color:var(--text-300)">Status<select aria-label="Filter status pipeline" data-bi-mon-status class="select" style="display:block;margin-top:4px">${[['semua', 'Semua status'], ['gagal', 'Gagal saja'], ['sebagian', 'Sebagian'], ['ok', 'Berhasil']].map(option(status))}</select></label>
             <label style="font-size:11px;color:var(--text-300);max-width:100%">Pipeline<select aria-label="Filter nama pipeline" data-bi-mon-pipe class="select" style="display:block;margin-top:4px;max-width:100%">${[['semua', 'Semua pipeline']].concat(names.map(function (n) { return [n, n]; })).map(option(pipe))}</select></label>
             ${edit ? h`<a href="#/esthink-bi-prep" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-to-prep>${App.icon('ArrowLeft', 12)} Data Preparation</a>
             <a href="#/esthink-bi-model?${new URLSearchParams(P.modelParams(studio.get(), active)).toString()}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model" style="margin-left:auto">Lanjut: Model Data ${App.icon('ArrowRight', 12)}</a>` : ''}
             <span role="status" style="font-size:11.5px;color:var(--text-300)">${rows.length} eksekusi ditampilkan · ${failed} gagal</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:10px 0">
             ${ui.kpiCard({ label: 'Eksekusi', value: runs.length, icon: 'Play' })}
             ${ui.kpiCard({ label: 'Gagal', value: failed, tone: failed ? 'down' : 'up' })}
             ${ui.kpiCard({ label: 'Baris ditolak', value: runs.reduce(function (a, r) { return a + (Number(r.rej) || 0); }, 0), tone: 'warn', sub: edit ? 'alasan dapat diunduh dari detail' : '' })}

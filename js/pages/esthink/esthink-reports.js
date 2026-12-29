@@ -323,8 +323,7 @@ App.page('esthink-reports', async function (el, ctx) {
       title: 'Reports & Penjadwalan',
       domain: 'Analytics Studio',
       subtitle: 'Laporan ESTHINK contoh (fiksi) · cetak & ekspor lokal saja · tidak ada pengiriman atau tautan publik',
-      actions: h`${App.icon('FileText', 18, { style: 'color:var(--text-300)' })}`,
-      body: h`
+      body: SH.touchScope(h`
         <style>
           .rp-sched-table th, .rp-sched-table td { padding-inline: 10px; }
           .rp-dsched-table th, .rp-dsched-table td { padding-inline: 10px; }
@@ -351,7 +350,7 @@ App.page('esthink-reports', async function (el, ctx) {
           }
         </style>
         <div style="margin-bottom:16px">${ui.sectionCard({
-          title: 'Jadwal dashboard',
+          title: 'Jadwal dashboard', style: 'gap:0',
           sub: 'Dari Analytics Studio · pengiriman simulasi · Jeda/Lanjutkan/Hapus berlaku juga di dashboard',
           body: h`<div data-testid="rp-dash-schedules">${dashSchedBody}<div role="status" aria-live="polite" data-testid="rp-dash-status" style="margin-top:10px;font-size:12px;color:var(--text-300)">${dashNotice}</div></div>`
         })}</div>
@@ -405,7 +404,7 @@ App.page('esthink-reports', async function (el, ctx) {
             sub: 'Hanya contoh lokal · reset saat halaman ditutup',
             body: h`<div data-testid="rp-schedules">${scheduleBody}</div>`
           })}
-        </div>`
+        </div>`)
     }));
   }
 

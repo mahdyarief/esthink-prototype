@@ -94,7 +94,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var tablesCard = ui.sectionCard({
       title: 'Tabel dalam model',
       sub: ds.tables.length + ' tabel dari ' + new Set(ds.tables.map(function (t) { return B.BI_TABLES[t].source; })).size + ' sumber',
-      style: 'margin-bottom:16px',
+      style: 'gap:0;margin-bottom:10px',
       body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px">${tableCards}</div>`
     });
 
@@ -115,7 +115,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       originCard = ui.sectionCard({
         title: 'Asal Model',
         sub: 'Model ini dibuat dari Question di Analytics Studio',
-        style: 'margin-bottom:16px',
+        style: 'gap:0;margin-bottom:10px',
         body: h`<div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${SH.pill('Belum tersertifikasi', 'warn')}${B.orgDataOf(ds) ? SH.pill('Data organisasi', 'neutral') : (unmapped ? SH.pill('Belum dipetakan ke outlet', 'warn') : '')}</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
@@ -144,7 +144,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       freshCard = ui.sectionCard({
         title: 'Mode & kesegaran',
         sub: 'Mode data dan status kesegaran Model',
-        style: 'margin-bottom:16px',
+        style: 'gap:0;margin-bottom:10px',
         body: h`<div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px" role="status" aria-live="polite">${SH.pill(freshLabel, freshTone)}<span style="font-size:12.5px;color:var(--text-200)">${fresh ? fresh.text : ''}</span></div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px">${modeField}${cacheField}${schedField}</div>
@@ -164,7 +164,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
         title: 'Kolom model',
         sub: 'Label dan deskripsi tampil di daftar field Report Builder',
         pad: false,
-        style: 'margin-bottom:16px',
+        style: 'gap:0;margin-bottom:10px',
         body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Nama tampilan</th><th>Tipe</th><th>Deskripsi</th></tr></thead><tbody>${colRows}</tbody></table></div>`
       });
     }
@@ -180,7 +180,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       locationCard = ui.sectionCard({
         title: 'Lokasi data',
         sub: 'Model ini diisi oleh pipeline di Data Preparation',
-        style: 'margin-bottom:16px',
+        style: 'gap:0;margin-bottom:10px',
         body: h`<div data-bi-model-location style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
           ${cell('Database', ds.location.connName)}${cell('Skema', ds.location.schema)}${cell('Tabel', ds.location.table)}${cell('Butir data', ds.grain)}
           ${cell('Waktu data', (ds.health && ds.health.dataAt) || ds.refreshedAt)}${cell('Versi pipeline', ds.pipelineVersion ? 'v' + ds.pipelineVersion : '')}
@@ -201,7 +201,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       relCard = ui.sectionCard({
         title: 'Relasi',
         sub: 'Tabel di model ini terhubung lewat dimensi bersama: ' + siteLabel + ' dan kalender.',
-        style: 'margin-bottom:16px',
+        style: 'gap:0;margin-bottom:10px',
         body: h`<div style="display:grid;gap:6px">${relRows}</div><div style="margin-top:10px">${ui.inlineNotice({ tone: 'info', body: 'Metrik dari dua tabel hanya bisa dipecah menurut dimensi yang dimiliki keduanya. Tabel bulanan hanya bisa dipecah per Bulan, bukan per Tanggal.' })}</div>`
       });
     } else {
@@ -211,7 +211,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       relCard = ui.sectionCard({
         title: 'Relasi',
         sub: 'Semua tabel fakta terhubung ke Master outlet lewat outlet_id, dan ke kalender lewat tanggal.',
-        style: 'margin-bottom:16px',
+        style: 'gap:0;margin-bottom:10px',
         body: h`<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center"><div style="display:grid;gap:6px">${relRows2}</div><div style="width:40px;border-top:2px dashed var(--border-base)"></div><div class="card px-[12px] py-[12px]" style="border-top:3px solid #10B981"><b style="font-size:12.5px">Master outlet</b><div style="font-size:11px;color:var(--text-300);margin-top:4px">Memberi dimensi Outlet, Region, dan Format ke semua tabel fakta. Tanggal diturunkan menjadi Bulan dan Hari otomatis.</div><div style="font-size:11px;color:var(--text-300);margin-top:6px">Target penjualan bersifat bulanan, jadi hanya bisa dipecah per Bulan, bukan per Tanggal.</div></div></div>`
       });
     }
@@ -295,7 +295,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var usageCard = ui.sectionCard({
       title: 'Dipakai di dashboard',
       sub: usedDashboards.length + ' dashboard memakai model ini',
-      style: 'margin-bottom:16px',
+      style: 'gap:0;margin-bottom:10px',
       body: usedDashboards.length
         ? h`<div style="display:grid;gap:4px">${usedDashboards.map(function (d) { return h`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border-dim)"><span style="font-weight:600">${d.name}</span><span style="color:var(--text-300)">${d.domain || ''}${d.status ? ' · ' + d.status : ''}</span></div>`; })}</div>`
         : h`<div style="font-size:12px;color:var(--text-300)">Belum ada dashboard yang memakai model ini.</div>`
@@ -312,14 +312,14 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var publishBtn = (canEditModel() && ownerSelf)
       ? h`<button type="button" class="btn-sm" data-bi-model-publish>${App.icon('Upload', 13)} Terbitkan versi baru</button>`
       : h`<span data-bi-model-publish-note style="font-size:11.5px;color:var(--text-300)">Model milik akun lain — hanya pemilik yang dapat menerbitkan versi baru.</span>`;
-    var actions = h`<select aria-label="Model data" data-bi-model-ds class="select" style="width:auto;min-width:230px;padding:5px 8px">${dsOpts}</select>${SH.pill(ds.status + ' · v' + ds.version, 'ok')}${orgPill}${useBuilderBtn}${publishBtn}`;
+    var actions = h`<select aria-label="Model data" data-bi-model-ds class="select" style="width:auto;min-width:230px;max-width:100%;padding:5px 8px">${dsOpts}</select>${SH.pill(ds.status + ' · v' + ds.version, 'ok')}${orgPill}${useBuilderBtn}${publishBtn}`;
 
     el.innerHTML = String(ui.esthinkPage({
       title: 'Model Data · ' + ds.name,
       domain: 'Analytics Studio · Langkah 3',
       subtitle: 'Satukan tabel dari berbagai sumber: tentukan peran field, relasi, metrik turunan, dan siapa boleh melihat baris mana.',
       actions: actions,
-      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}.bi-model-tabs .tabs>nav{min-width:0;max-width:100%;box-sizing:border-box}</style>${SH.stepBar(3, { dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}<div class="bi-model-tabs" style="margin-bottom:14px">${ui.tabs({ id: 'bi-model-tabs', label: 'Bagian model', value: tab, tabs: TABS })}</div><div role="tabpanel" aria-label="${TABS.filter(function (x) { return x.id === tab; })[0].label}">${tab === 'tabel' ? [originCard, locationCard, freshCard, columnsCard, tablesCard, relCard] : tab === 'metrik' ? [h`<div style="display:grid;gap:16px;margin-bottom:16px">${dimsCard}${measCard}</div>`, calcsCard] : [usageCard, securityCard]}</div></div>`
+      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}.bi-model-tabs .tabs>nav{justify-content:flex-start;min-width:0;max-width:100%;box-sizing:border-box}@media(max-width:600px){.bi-model-tabs .tabs>nav{height:auto}.bi-model-tabs [role=tab]{flex:1;white-space:normal!important;padding:6px 4px!important;min-height:48px;justify-content:center}}</style>${SH.stepBar(3, { dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}<div class="bi-model-tabs" style="margin-bottom:10px">${ui.tabs({ id: 'bi-model-tabs', label: 'Bagian model', value: tab, tabs: TABS })}</div><div role="tabpanel" aria-label="${TABS.filter(function (x) { return x.id === tab; })[0].label}">${tab === 'tabel' ? [originCard, locationCard, freshCard, columnsCard, tablesCard, relCard] : tab === 'metrik' ? [h`<div style="display:grid;gap:16px;margin-bottom:16px">${dimsCard}${measCard}</div>`, calcsCard] : [usageCard, securityCard]}</div></div>`
     }));
   }
 

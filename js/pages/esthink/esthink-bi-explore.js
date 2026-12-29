@@ -280,6 +280,13 @@ App.page('esthink-bi-explore', async function (el, ctx) {
       ${scope.all ? '' : h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'info', icon: 'Info', body: h`Akun ini hanya melihat data ${scope.names.join(', ') || 'outlet yang ditugaskan'}.` })}</div>`}
       ${notes.length ? h`<div role="status" data-bi-explore-notes style="margin-bottom:10px">${ui.inlineNotice({ tone: 'warn', body: h`${notes.map(function (n) { return h`<div>${n}</div>`; })}` })}</div>` : ''}
       ${pickersHtml(st, f)}
+      <div role="status" aria-live="polite" data-bi-explore-summary style="font-size:11.5px;color:var(--text-300);margin:0 0 10px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center">
+        <span><b style="color:var(--text-200)">Model:</b> ${f.ds.name}</span>
+        <span><b style="color:var(--text-200)">Baris:</b> ${view.row ? SH.dimName(B, view.row) : '—'}</span>
+        <span><b style="color:var(--text-200)">Kolom:</b> ${view.col ? SH.dimName(B, view.col) : 'tanpa kolom'}</span>
+        <span><b style="color:var(--text-200)">Metrik:</b> ${view.measures.length}</span>
+        <span><b style="color:var(--text-200)">Filter:</b> ${Object.keys(view.filters).length + emptySlicers.length}</span>
+      </div>
       <div data-bi-explore-trail>${SH.drillTrail(B, path, last && !(last.row in last.picks) && view.col || view.row)}</div>
       ${results}`);
     draw(page);
