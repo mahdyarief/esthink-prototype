@@ -7,6 +7,50 @@ Object.defineProperty(exports, "__esModule", {
 exports.dashDomain = exports.NO_AXIS_NEEDED = exports.BI_VISUALS = exports.BI_TODAY = exports.BI_TABLES = exports.BI_SOURCES_SEED = exports.BI_RELATIONS = exports.BI_OUTLETS = exports.BI_MEASURES_SEED = exports.BI_DRILL = exports.BI_DOMAIN_TEMPLATES = exports.BI_DOMAINS = exports.BI_DIMS = exports.BI_CONNECTORS = exports.BI_CALCS_SEED = void 0;
 exports.dimLabel = dimLabel;
 // Pilihan jadwal dan cache sumber, dipakai wizard sumber dan Model Data.
+exports.GSHEET_ACCESS_MODES = [['service-account', 'Akun layanan (service account)'], ['oauth', 'Akun Google (OAuth)']];
+exports.GSHEET_SERVICE_ACCOUNT = 'esthink-reader@esthink-analytics.iam.gserviceaccount.com';
+exports.GSHEET_SAMPLE_ID = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
+exports.GSHEET_SAMPLE = {
+  id: exports.GSHEET_SAMPLE_ID,
+  url: 'https://docs.google.com/spreadsheets/d/' + exports.GSHEET_SAMPLE_ID + '/edit',
+  title: 'Target Penjualan 2027',
+  tabs: [{
+    name: 'Penjualan_Harian',
+    rows: 1240,
+    cols: 8,
+    headers: ['tanggal', 'outlet_id', 'kategori', 'trx', 'revenue', 'qty', 'region', 'format']
+  }, {
+    name: 'Target_Outlet',
+    rows: 36,
+    cols: 4,
+    headers: ['bulan', 'outlet_id', 'target_revenue', 'region']
+  }, {
+    name: 'Master_Produk',
+    rows: 128,
+    cols: 6,
+    headers: ['sku', 'produk', 'kategori', 'harga', 'aktif', 'supplier']
+  }]
+};
+exports.GSHEET_TEST_OPTIONS = [['ok', 'Berhasil'], ['unshared', 'Belum dibagikan ke akun'], ['notfound', 'Spreadsheet tidak ditemukan'], ['quota', 'Kuota API terlampaui']];
+exports.GSHEET_TEST_RESULT = {
+  ok: ['ok', 'Terhubung · spreadsheet terbaca (read-only)'],
+  unshared: ['fail', 'Akses ditolak (403) · belum ada izin baca. Bagikan spreadsheet ke akun layanan sebagai Viewer, atau hubungkan ulang akun Google.'],
+  notfound: ['fail', 'Spreadsheet tidak ditemukan (404) · periksa tautan atau ID spreadsheet.'],
+  quota: ['fail', 'Kuota Google Sheets API terlampaui (429) · coba lagi setelah beberapa menit.']
+};
+function parseSpreadsheetId(input) {
+  const raw = String(input == null ? '' : input).trim();
+  if (!raw) return '';
+  const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(raw);
+  if (m) return m[1];
+  return /^[A-Za-z0-9_-]{20,}$/.test(raw) ? raw : '';
+}
+exports.parseSpreadsheetId = parseSpreadsheetId;
+function isFileLikeConnector(key) {
+  const k = String(key == null ? '' : key).toLowerCase();
+  return k === 'file' || k === 'gsheet';
+}
+exports.isFileLikeConnector = isFileLikeConnector;
 exports.SYNC_OPTIONS = ['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'];
 exports.FREQ_OPTIONS = ['Harian', 'Mingguan', 'Bulanan']; // jadwal kirim laporan dan dashboard
 exports.CACHE_OPTIONS = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
@@ -202,8 +246,8 @@ const BI_CONNECTORS = exports.BI_CONNECTORS = [{
   key: 'gsheet',
   group: 'Berkas',
   name: 'Google Sheets',
-  desc: 'Menyusul.',
-  status: 'soon'
+  desc: 'Baca spreadsheet lewat Google Sheets API. Pilih tab sebagai tabel; sinkron terjadwal atau manual.',
+  status: 'ready'
 }, {
   key: 'api',
   group: 'Lainnya',
@@ -225,6 +269,30 @@ const BI_CONNECTORS = exports.BI_CONNECTORS = [{
 }];
 
 // ── Sumber data terhubung & tabelnya ──────────────────────────────────────────
+function gsheetSeedSources() {
+  const tabs = exports.GSHEET_SAMPLE.tabs.slice(0, 2).map(t => ({
+    name: t.name, rows: t.rows, cols: t.cols, headers: t.headers.slice()
+  }));
+  const total = tabs.reduce((sum, t) => sum + t.rows, 0);
+  return [{
+    id: 'src-gsheet-target',
+    connector: 'gsheet',
+    name: 'Google Sheets · Target 2027',
+    detail: exports.GSHEET_SAMPLE.title + ' · ' + tabs.length + ' tab · ' + total.toLocaleString('id-ID') + ' baris',
+    tables: tabs.map(t => t.name),
+    mode: 'Terjadwal',
+    schedule: 'Setiap hari 02:00',
+    lastSync: '25 Nov 2026 06:00',
+    status: 'ok',
+    owner: 'Commercial',
+    spreadsheetId: exports.GSHEET_SAMPLE.id,
+    spreadsheetUrl: exports.GSHEET_SAMPLE.url,
+    spreadsheetTitle: exports.GSHEET_SAMPLE.title,
+    accessMode: 'service-account',
+    serviceAccount: exports.GSHEET_SERVICE_ACCOUNT,
+    gsheetTabs: tabs
+  }];
+}
 const col = (name, type, label) => ({
   name,
   type,
@@ -373,7 +441,7 @@ const BI_SOURCES_SEED = exports.BI_SOURCES_SEED = [{
       { line: 97, reason: 'Jumlah kolom tidak sama dengan judul (2 vs 3)', vals: ['Des 2026', 'O-KGF'] }
     ]
   }]
-}, ...[1, 2, 3].map(n => ({
+}, ...gsheetSeedSources(), ...[1, 2, 3].map(n => ({
   id: 'src-cabang-' + n,
   role: 'source',
   unit: 'cabang',

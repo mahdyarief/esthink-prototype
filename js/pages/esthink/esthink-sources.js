@@ -10,9 +10,10 @@ App.page('esthink-sources', async function (el, ctx) {
   var W = await App.lib('lib/biWarehouse.js'), P = await App.lib('lib/biPipeline.js');
   await App.lib('lib/csv.js');
   await App.load('js/pages/esthink/components/source-file.js');
+  await App.load('js/pages/esthink/components/source-gsheet.js');
   await App.load('js/pages/esthink/components/source-wizard.js');
   await App.load('js/pages/esthink/components/target-connections.js');
-  var WIZ = window.__sourceWizard, TC = window.__targetConnections, SF = window.__sourceFile;
+  var WIZ = window.__sourceWizard, TC = window.__targetConnections, SF = window.__sourceFile, SG = window.__sourceGsheet;
 
   var disposed = false;
   var studio = SH.createStudio(B, function () { render(); });
@@ -108,18 +109,39 @@ App.page('esthink-sources', async function (el, ctx) {
     </div>`;
   }
 
+  function gsheetTabsHtml(src) {
+    var tabs = src.gsheetTabs || [];
+    if (!tabs.length) return '';
+    var total = tabs.reduce(function (acc, t) { return acc + (Number(t.rows) || 0); }, 0);
+    return h`<div data-source-gsheet-tabs style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><b style="font-size:12.5px">Tab terpilih</b><span style="font-size:11px;color:var(--text-300)">${tabs.length} tab · ${total.toLocaleString('id-ID')} baris</span></div>
+      ${tabs.map(function (t) {
+        return h`<div style="border:1px solid var(--border-dim);border-radius:6px;padding:8px 10px;margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-family:var(--font-mono);font-size:12px">${t.name}</b><span style="font-size:11px;color:var(--text-300)">${Number(t.rows || 0).toLocaleString('id-ID')} baris · ${Number(t.cols || 0)} kolom</span></div>
+          ${(t.headers || []).length ? h`<div style="font-size:11px;color:var(--text-300);font-family:var(--font-mono);overflow-wrap:anywhere;margin-top:3px">${(t.headers || []).join(', ')}</div>` : ''}
+        </div>`;
+      })}
+      <div style="font-size:11px;color:var(--text-300)">Kolom dan tipe data terbaca otomatis saat sinkron pertama selesai.</div>
+    </div>`;
+  }
+
   function connectionSummary(src) {
     var meta = simMeta(src);
     var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === src.connector; })[0] || null;
+    var isGsheet = src.connector === 'gsheet';
     var cell = SH.labelValue;
     var sshTxt = src.ssh ? (src.ssh.host + ':' + src.ssh.port + ' · ' + src.ssh.user + ' · ' + (src.ssh.auth === 'password' ? 'Kata sandi' : 'Kunci privat')) : 'Tidak memakai SSH';
     var modeTxt = src.mode === 'Live' ? ('Live · cache ' + cacheLabel(src.cacheSec)) : (src.mode + (src.schedule ? ' · ' + src.schedule : ''));
     return h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
       ${cell('Konektor', c ? c.name : src.connector)}
       ${cell('Koneksi', src.detail)}
+      ${isGsheet ? cell('Spreadsheet', src.spreadsheetUrl ? h`<a href="${src.spreadsheetUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);overflow-wrap:anywhere">${src.spreadsheetTitle || src.spreadsheetId || src.spreadsheetUrl}</a>` : (src.spreadsheetTitle || src.spreadsheetId || '-')) : ''}
       ${src.schemaScope ? cell('Cakupan skema', (src.schemaScope === 'all' ? 'Semua skema' : 'Tabel terpilih') + ((src.schemaList || []).length ? ' · ' + src.schemaList.join(', ') : '')) : ''}
       ${cell('Mode & jadwal', modeTxt)}
-      ${cell('SSH', sshTxt)}
+      ${isGsheet
+        ? cell('Metode akses', (SG && src.accessMode === 'oauth' ? 'Akun Google (OAuth)' : 'Akun layanan (service account)') + (src.accessMode === 'oauth' ? ' · read-only' : ''))
+        : cell('SSH', sshTxt)}
+      ${isGsheet && src.accessMode !== 'oauth' && (src.serviceAccount || (SG && SG.serviceAccount())) ? cell('Akun layanan', h`<span style="font-family:var(--font-mono);font-size:11px;overflow-wrap:anywhere">${src.serviceAccount || SG.serviceAccount()}</span>`) : ''}
       ${cell('Status', SH.pill(meta.label, meta.tone))}
     </div>`;
   }
@@ -127,11 +149,13 @@ App.page('esthink-sources', async function (el, ctx) {
     var columns = TC.sourceColumns(P, studio.get(), src);
     var isBranch = columns.length > 0 && !(src.tables || []).some(function (t) { return tableFor(t); });
     var hasKnown = isBranch || (src.tables || []).some(function (t) { return tableFor(t); });
+    var isGsheet = src.connector === 'gsheet';
+    var gTabs = isGsheet ? gsheetTabsHtml(src) : '';
     var opts = WIZ.SIM_OPTIONS;
     var curKey = simMeta(src).key;
     return h`<div>
-      ${isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(t); })}
-      ${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
+      ${isGsheet ? (gTabs || (src.tables || []).map(function (t) { return tablePreview(t); })) : (isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(t); }))}
+      ${hasKnown || (isGsheet && gTabs) ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
       ${connectionSummary(src)}
       ${versionsHtml(src, ds)}
       ${ui.field({ label: 'Simulasikan kondisi', span: 1, hint: 'Menulis kondisi simulasi sumber ini di tabel.', control: h`<select class="select" data-source-sim>${opts.map(function (x) { return h`<option value="${x[0]}"${curKey === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}

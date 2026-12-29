@@ -118,8 +118,9 @@ App.page('esthink-bi-model', async function (el, ctx) {
       });
 
       var srcConnector = source ? String(source.connector || '').toLowerCase() : '';
-      var curMode = srcConnector === 'file' || ds.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
-      var modeOptions = srcConnector === 'file' ? ['Terjadwal'] : ['Live', 'Terjadwal'];
+      var scheduleOnly = B.isFileLikeConnector ? B.isFileLikeConnector(srcConnector) : srcConnector === 'file';
+      var curMode = scheduleOnly || ds.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
+      var modeOptions = scheduleOnly ? ['Terjadwal'] : ['Live', 'Terjadwal'];
       var cacheOpts = B.CACHE_OPTIONS;
       var curCache = [60, 300, 900].indexOf(Number(ds.cacheSec)) >= 0 ? Number(ds.cacheSec) : 60;
       var schedOpts = B.SYNC_OPTIONS;
@@ -450,7 +451,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       var curDs = dsOf(curSt);
       var wantMode = t.value === 'Terjadwal' ? 'Terjadwal' : 'Live';
       var src = curSt && curDs ? (curSt.sources || []).find(function (x) { return x.id === curDs.sourceId; }) : null;
-      if (src && String(src.connector || '').toLowerCase() === 'file') wantMode = 'Terjadwal';
+      if (src && (B.isFileLikeConnector ? B.isFileLikeConnector(src.connector) : String(src.connector || '').toLowerCase() === 'file')) wantMode = 'Terjadwal';
       studio.update(function (s) {
         return Object.assign({}, s, {
           datasets: (s.datasets || []).map(function (d) {

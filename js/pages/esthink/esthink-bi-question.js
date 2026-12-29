@@ -795,21 +795,21 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var parsedSql = v.parsed || null;
     var hasLimit = !!(draft.kind === 'sql' && parsedSql && parsedSql.ok && parsedSql.limit != null);
     var src = (st.sources || []).find(function (s) { return s.id === draft.sourceId; }) || {};
-    var isFile = String(src.connector || '').toLowerCase() === 'file';
+    var scheduleOnly = B.isFileLikeConnector ? B.isFileLikeConnector(src.connector) : String(src.connector || '').toLowerCase() === 'file';
     var effectiveDims = draft.kind === 'sql' && parsedSql && parsedSql.ok ? parsedSql.dims : (draft.dims || []);
     var outletSelected = effectiveDims.indexOf('outlet') >= 0;
-    var form = { name: String(draft.name || '').trim(), desc: String(draft.desc || '').trim(), mode: isFile ? 'Terjadwal' : 'Live', orgData: false };
+    var form = { name: String(draft.name || '').trim(), desc: String(draft.desc || '').trim(), mode: scheduleOnly ? 'Terjadwal' : 'Live', orgData: false };
     var err = '';
     function modalBody() {
       var modeOpts = [['Live', 'Live'], ['Terjadwal', 'Terjadwal']].map(function (pair) {
-        var disabled = isFile && pair[0] === 'Live';
-        return h`<option value="${pair[0]}"${form.mode === pair[0] ? h` selected` : ''}${disabled ? h` disabled` : ''}>${pair[1]}</option>`;
+        var disabled = scheduleOnly && pair[0] === 'Live';
+        return h`<option value="${pair[0]}"${form.mode === pair[0] ? ' selected' : ''}${disabled ? ' disabled' : ''}>${pair[1]}</option>`;
       });
       return h`<div>
         ${err ? h`<div role="alert" style="margin-bottom:10px;font-size:12px;color:var(--down)">${err}</div>` : ''}
         ${ui.field({ label: 'Nama Model', required: true, id: 'q-model-name', control: h`<input id="q-model-name" data-q-model-name class="input" value="${form.name}" aria-label="Nama Model">` })}
         ${ui.field({ label: 'Deskripsi', id: 'q-model-desc', control: h`<textarea id="q-model-desc" data-q-model-desc class="textarea" aria-label="Deskripsi Model">${form.desc}</textarea>` })}
-        ${ui.field({ label: 'Mode data', id: 'q-model-mode', hint: isFile ? 'Sumber berkas hanya mendukung mode Terjadwal.' : 'Live memakai cache ' + (Number(src.cacheSec) || 60) + ' detik.', control: h`<select id="q-model-mode" data-q-model-mode class="select" aria-label="Mode data Model">${modeOpts}</select>` })}
+        ${ui.field({ label: 'Mode data', id: 'q-model-mode', hint: scheduleOnly ? 'Sumber berkas dan Google Sheets hanya mendukung mode Terjadwal.' : 'Live memakai cache ' + (Number(src.cacheSec) || 60) + ' detik.', control: h`<select id="q-model-mode" data-q-model-mode class="select" aria-label="Mode data Model">${modeOpts}</select>` })}
         ${hasLimit ? ui.inlineNotice({ tone: 'info', body: 'LIMIT hanya berlaku untuk pratinjau Question.' }) : ''}
         ${!outletSelected ? h`<div data-q-model-no-outlet>
           ${ui.inlineNotice({ tone: 'warn', body: h`<b>Tanpa kolom Outlet.</b> Model dari Question ini tidak memuat dimensi Outlet. Petakan dengan memilih dimensi Outlet di definisi Question, atau tandai Model sebagai <b>Data organisasi</b> sebelum menyimpan.` })}
@@ -835,7 +835,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     handle.el.addEventListener('change', function (e) {
       var t = e.target;
       if (t.matches && t.matches('[data-q-model-mode]')) {
-        form.mode = isFile && t.value !== 'Terjadwal' ? 'Terjadwal' : t.value;
+        form.mode = scheduleOnly && t.value !== 'Terjadwal' ? 'Terjadwal' : t.value;
         syncModal();
       } else if (t.matches && t.matches('[data-q-model-orgdata]')) {
         form.orgData = !!t.checked;
@@ -869,7 +869,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         var model = B.questionToModel(q, stNow, {
           name: String(form.name).trim(),
           desc: String(form.desc || '').trim(),
-          mode: isFile ? 'Terjadwal' : form.mode,
+          mode: scheduleOnly ? 'Terjadwal' : form.mode,
           owner: ownerLabel()
         });
         if (!model || !model.dataset) {
