@@ -57,7 +57,7 @@
     postgres: { name: 'ERP Penjualan', host: 'db-pos.perusahaan.co.id', port: '5432', db: 'erp_penjualan', user: 'svc_readonly', pass: SAMPLE_MOCK, schemaFilter: 'public, penjualan', additionalOptions: 'prepareThreshold=0' },
     mysql: { name: 'ERP Toko', host: 'db-erp.perusahaan.co.id', port: '3306', db: 'erp', user: 'svc_readonly', pass: SAMPLE_MOCK, dbRole: 'reader', additionalOptions: 'tinyInt1isBit=false' },
     mssql: { name: 'Gudang Data', host: 'sql-dw.perusahaan.co.id', port: '1433', db: 'dw_analitik', user: 'svc_readonly', pass: SAMPLE_MOCK, instance: 'SQLEXPRESS', schemaFilter: 'dbo', additionalOptions: 'trustServerCertificate=false' },
-    file: { name: 'Target Penjualan 2027', file: 'Target_Penjualan_2027.xlsx' },
+    file: { name: 'Target Penjualan 2027' },
     esopt: { name: 'Modul ESOPT' }
   };
   function sampleFields(connector) {
@@ -101,6 +101,16 @@
     return n >= 60 ? Math.round(n / 60) + ' menit' : n + ' detik';
   }
   function isDbConnector(key) { return !!key && key !== 'esopt' && key !== 'file'; }
+  function sf() { return window.__sourceFile; }
+  function actorName(B) {
+    try {
+      var i = B && typeof B.currentAccountInfo === 'function' ? B.currentAccountInfo() : null;
+      if (i && i.email) return i.email;
+      var email = App.state && App.state.auth && App.state.auth.email;
+      if (email) return email;
+    } catch (e) {}
+    return 'Org Admin';
+  }
 
   function isDbType(key) { return Object.prototype.hasOwnProperty.call(DEFAULT_PORT, key); }
   function dbTypes(B) { return (B && B.BI_CONNECTORS || []).filter(function (x) { return isDbType(x.key); }); }
@@ -192,6 +202,12 @@
       if (wiz.schemaScope === 'all') return all;
       return wiz.form.tables.filter(function (t) { return all.indexOf(t) >= 0; });
     }
+    if (wiz.connector === 'file') {
+      var up = wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
+      if (!up || !sf()) return [];
+      var knownFile = [sf().tableNameFor(up)];
+      return wiz.form.tables.filter(function (t) { return knownFile.indexOf(t) >= 0; });
+    }
     var known = CANDIDATE_TABLES[wiz.connector] || [];
     return wiz.form.tables.filter(function (t) { return known.indexOf(t) >= 0; });
   }
@@ -203,7 +219,10 @@
     if (wiz.step === 2) {
       if (!String(wiz.form.name || '').trim()) return false;
       if (isEsopt) return true;
-      if (isFile) return !!String(wiz.form.file || '').trim();
+      if (isFile) {
+        var up = wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
+        return !!(up && !up.fileError && up.valid.length > 0);
+      }
       return wiz.test === 'ok';
     }
     if (wiz.step === 3) return (isTarget(wiz) ? wiz.form.schemas : chosenTables(wiz)).length > 0;
@@ -224,6 +243,37 @@
     if (wiz.test === 'ok') return h`<div role="status" data-wiz-test-out style="font-size:12px;color:var(--up);display:flex;align-items:center;gap:6px">${App.icon('CheckCircle2', 12)} ${wiz.testMsg || 'Terhubung'}</div>`;
     if (wiz.test === 'fail') return h`<div role="alert" data-wiz-test-out style="font-size:12px;color:var(--down);display:flex;align-items:flex-start;gap:6px;line-height:1.45">${App.icon('AlertTriangle', 12)} <span>${wiz.testMsg || 'Gagal terhubung.'}</span></div>`;
     return h`<div role="status" aria-live="polite" data-wiz-test-out></div>`;
+  }
+
+  function fileStepHtml(wiz) {
+    var SF = sf(), up = wiz.upload || { status: 'idle' }, data = up.status === 'done' ? up.data : null;
+    var preview = '';
+    if (up.status === 'loading') {
+      preview = h`<div role="status" data-wiz-file-loading style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-200);margin-top:10px">${App.icon('Loader2', 14)} Membaca dan memvalidasi ${up.name || 'berkas'}…</div>`;
+    } else if (up.status === 'error') {
+      preview = h`<div role="alert" data-wiz-file-error style="margin-top:10px">${ui.inlineNotice({ tone: 'down', body: up.error })}</div>`;
+    } else if (data) {
+      var piiCols = data.piiCols || [];
+      var piiNames = data.headers.filter(function (_x, i) { return piiCols[i]; });
+      var shownRows = data.valid.slice(0, 5).map(function (r) {
+        return h`<tr>${data.headers.map(function (_c, ci) {
+          var val = String((r.vals || [])[ci] == null ? '' : (r.vals || [])[ci]);
+          return h`<td style="font-family:var(--font-mono);font-size:11.5px">${piiCols[ci] ? '•••' : val}</td>`;
+        })}</tr>`;
+      });
+      preview = h`<div data-wiz-file-result style="margin-top:10px">
+        <div style="font-size:12px"><b>${data.valid.length.toLocaleString('id-ID')} baris valid</b> · ${data.errors.length} baris ditolak · ${data.total} baris data · ${data.headers.length} kolom · ${SF.fmtSize(data.size)} · ${data.fmt}</div>
+        ${piiNames.length ? h`<div style="font-size:11.5px;color:var(--warn);margin-top:5px">Kolom yang tampak seperti data pribadi (${piiNames.join(', ')}) terdeteksi — nilainya disamarkan di pratinjau.</div>` : ''}
+        ${data.valid.length ? '' : h`<div style="margin-top:8px">${ui.inlineNotice({ tone: 'warn', body: 'Tidak ada baris valid di berkas ini. Perbaiki baris yang ditolak lalu unggah ulang.' })}</div>`}
+        ${data.valid.length ? h`<div style="overflow-x:auto;margin-top:8px;border:1px solid var(--border-dim);border-radius:6px"><table class="table dtable"><thead><tr>${data.headers.map(function (c) { return h`<th>${c}</th>`; })}</tr></thead><tbody>${shownRows}</tbody></table></div>` : ''}
+        ${data.errors.length ? h`<div style="margin-top:8px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-act="wiz-file-errors">${App.icon('Download', 12)} Unduh baris ditolak (${data.errors.length})</button></div>` : ''}
+      </div>`;
+    }
+    var drop = h`<div data-wiz-drop style="border:1px dashed var(--border-base);border-radius:8px;padding:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <label class="btn-sm-outline" data-variant="outline" data-size="sm" style="cursor:pointer;position:relative">${App.icon('Upload', 12)} Pilih berkas<input type="file" accept=".csv,.xlsx" data-source-file style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer" aria-label="Pilih berkas CSV atau XLSX"></label>
+      <span style="font-size:11px;color:var(--text-300)">atau seret berkas CSV/XLSX ke sini · maks. 50 MB</span>
+    </div>`;
+    return h`<div style="grid-column:1/-1">${ui.field({ label: 'Berkas', required: true, span: 1, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom. Setiap unggahan menjadi versi baru; versi lama tersimpan untuk rollback.', control: h`${drop}${preview}` })}</div>`;
   }
 
   function wizardBody(wiz, B) {
@@ -349,7 +399,7 @@
         ${isDb && !wiz.targetOnly ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Kegunaan', span: 1, control: h`<select data-source-field="wiz-role" class="select" style="max-width:100%"><option value="source"${target ? '' : ' selected'}>Sumber (hanya baca)</option><option value="target"${target ? ' selected' : ''}>Tujuan (boleh ditulis, perlu persetujuan admin)</option></select>` })}</div>` : ''}
         ${ui.field({ label: target ? 'Nama tujuan' : 'Nama sumber', required: true, span: 1, control: h`<input data-source-field="wiz-name" value="${f.name || ''}" placeholder="${target ? 'mis. Gudang Data' : (c ? c.name : '') + ' · mis. ERP Penjualan'}" class="input">` })}
         ${isEsopt ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Modul ESOPT berada di platform yang sama, jadi tidak perlu kredensial. Hak akses mengikuti lisensi modul tenant.' })}</div>` : ''}
-        ${isFile ? ui.field({ label: 'Berkas', required: true, span: 1, hint: 'CSV atau XLSX, maks. 50 MB. Baris pertama dianggap judul kolom.', control: h`<input data-source-field="wiz-file" value="${f.file || ''}" placeholder="mis. Target_Penjualan_2027.xlsx" class="input">` }) : ''}
+        ${isFile ? fileStepHtml(wiz) : ''}
         ${isDb ? h`
           ${ui.field({ label: 'Host', required: true, span: 1, control: h`<input data-source-field="wiz-host" value="${f.host || ''}" placeholder="db.perusahaan.co.id" class="input" autocomplete="off">` })}
           ${ui.field({ label: 'Port', required: !isMssql, span: 1, hint: isMssql ? 'Kosongkan untuk dynamic port; port standar 1433.' : '', control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || DEFAULT_PORT.postgres}" class="input" inputmode="numeric">` })}
@@ -424,6 +474,16 @@
             </div>`;
           })}
         </div>`;
+      }
+      if (wiz.connector === 'file') {
+        var upData = wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
+        if (!upData) {
+          return h`${bar}<div>${ui.inlineNotice({ tone: 'warn', body: 'Unggah berkas terlebih dahulu di langkah Koneksi.' })}</div>`;
+        }
+        var ftable = sf().tableNameFor(upData);
+        var fOn = f.tables.indexOf(ftable) >= 0;
+        return h`${bar}<div><div style="font-size:12px;color:var(--text-300);margin-bottom:8px">Sheet atau tabel yang terbaca dari berkas. Kolom dan tipe data terbaca otomatis.</div>
+          <label style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--border-dim);font-size:12.5px"><input type="checkbox" data-source-table="${ftable}"${fOn ? ' checked' : ''} class="input" style="width:16px;height:16px;flex:none"><span style="font-family:var(--font-mono)">${ftable}</span><span style="font-size:11px;color:var(--text-300)">${upData.valid.length.toLocaleString('id-ID')} baris valid</span></label></div>`;
       }
       var rows = (CANDIDATE_TABLES[wiz.connector] || []).map(function (t) {
         var on = f.tables.indexOf(t) >= 0;
@@ -503,17 +563,19 @@
   function buildSource(wiz, B) {
     var f = wiz.form;
     var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isDb = isDbConnector(wiz.connector);
+    var fileUp = isFile && wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
+    var fileVersion = fileUp && sf() ? sf().makeVersion(fileUp, actorName(B), { id: 'v1' }) : null;
     var src = {
       id: B && B.uid ? B.uid('src') : ('src-' + Date.now()),
       connector: wiz.connector,
       name: String(f.name || '').trim(),
-      detail: isFile ? String(f.file || '').trim()
+      detail: isFile ? (fileVersion ? sf().sourceDetailOf(fileVersion) : String(f.file || '').trim())
         : isEsopt ? 'Modul ESOPT tenant ini'
           : connDetail(f) + ' (read-only)',
       tables: chosenTables(wiz),
       mode: f.mode,
       schedule: f.mode === 'Manual' ? 'Unggah ulang bila berubah' : f.mode === 'Live' ? 'Cache ' + cacheLabel(f.cacheSec) : f.freq,
-      lastSync: '25 Nov 2026 14:36',
+      lastSync: fileVersion ? fileVersion.uploadedAt : '25 Nov 2026 14:36',
       status: 'ok',
       owner: 'Org Admin',
       ssh: isDb && f.ssh ? {
@@ -528,6 +590,14 @@
     if (wiz.connector === 'postgres') {
       src.schemaScope = wiz.schemaScope;
       src.schemaList = (wiz.schemas || []).map(function (x) { return x.name; });
+    }
+    if (fileVersion) {
+      src.versions = [fileVersion];
+      src.activeVersionId = fileVersion.id;
+      src.fileName = fileVersion.fileName;
+      src.rowCount = fileVersion.rowCount;
+      src.sha256 = fileVersion.sha256;
+      src.schemaFingerprint = fileVersion.schemaFingerprint;
     }
     if (f.mode === 'Live') src.cacheSec = Number(f.cacheSec) || 60;
     return src;
@@ -553,8 +623,8 @@
     };
     applySample(form, connector);
     if (isDbType(connector) && connector !== 'mssql') ensureAuthProvider(form, connector);
-    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '', schemaLoad: 'idle', schemaKey: '', schemaScope: 'all', schemas: null };
-    var handle = null, timer = null, schemaTimer = null, schemaSeq = 0, closed = false;
+    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '', schemaLoad: 'idle', schemaKey: '', schemaScope: 'all', schemas: null, upload: { status: 'idle', name: '', data: null, error: '' } };
+    var handle = null, timer = null, schemaTimer = null, schemaSeq = 0, uploadSeq = 0, closed = false;
     var dbType = isDbType(connector) ? connector : 'postgres', portTouched = false;
 
     function clearTimer() { if (timer) { clearTimeout(timer); timer = null; } }
@@ -598,6 +668,37 @@
       startSchemaLoad();
     }
 
+    function handleWizardFile(file) {
+      var SF = sf();
+      if (!file || !SF) return;
+      var seq = ++uploadSeq;
+      wiz.upload = { status: 'loading', name: file.name, data: null, error: '' };
+      form.file = ''; form.tables = [];
+      renderBody(); renderFooter();
+      SF.inspectFile(file).then(function (parsed) {
+        if (closed || seq !== uploadSeq) return;
+        if (parsed.fileError) {
+          wiz.upload = { status: 'error', name: file.name, data: null, error: parsed.fileError };
+          form.file = ''; form.tables = [];
+          renderBody(); renderFooter(); return;
+        }
+        wiz.upload = { status: 'done', name: parsed.name, data: parsed, error: '' };
+        form.file = parsed.name;
+        form.fileSize = parsed.size;
+        form.fileSha = parsed.sha256;
+        form.fileRows = parsed.valid.length;
+        form.fileRejected = parsed.errors.length;
+        form.headers = parsed.headers;
+        form.tables = [SF.tableNameFor(parsed)];
+        renderBody(); renderFooter();
+      }).catch(function (e) {
+        if (closed || seq !== uploadSeq) return;
+        wiz.upload = { status: 'error', name: file.name, data: null, error: (e && e.message) || 'Berkas gagal dibaca.' };
+        form.file = ''; form.tables = [];
+        renderBody(); renderFooter();
+      });
+    }
+
     function cancelTest() {
       clearTimer();
       if (wiz.test !== 'idle' || wiz.testMsg) {
@@ -622,6 +723,9 @@
       wiz.saveError = '';
       clearSchemaTimer();
       schemaSeq += 1;
+      uploadSeq += 1;
+      wiz.upload = { status: 'idle', name: '', data: null, error: '' };
+      form.file = ''; form.tables = [];
       wiz.schemaLoad = 'idle'; wiz.schemaKey = ''; wiz.schemaScope = 'all'; wiz.schemas = null;
       cancelTest();
     }
@@ -700,6 +804,7 @@
         clearTimer();
         clearSchemaTimer();
         schemaSeq += 1;
+        uploadSeq += 1;
         clearSecrets(form);
         handle = null;
         if (typeof opts.onClose === 'function') opts.onClose();
@@ -727,6 +832,28 @@
         if (scope !== wiz.schemaScope) { wiz.schemaScope = scope; renderBody(); renderFooter(); }
       }
       else if (act === 'wiz-test') runWizTest();
+      else if (act === 'wiz-file-errors') {
+        var up = wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
+        if (up && sf()) {
+          var base = String(up.name || 'berkas').replace(/\.[^.]+$/, '');
+          var content = sf().failedCsv({ headers: up.headers, failedRows: up.errors }, up.headers);
+          ui.download('baris-ditolak-' + base + '.csv', '\ufeff' + content);
+        }
+      }
+    });
+
+    handle.el.addEventListener('dragover', function (e) {
+      var dz = e.target.closest ? e.target.closest('[data-wiz-drop]') : null;
+      if (!dz || closed) return;
+      e.preventDefault();
+      if (e.dataTransfer) { try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {} }
+    });
+    handle.el.addEventListener('drop', function (e) {
+      var dz = e.target.closest ? e.target.closest('[data-wiz-drop]') : null;
+      if (!dz || closed) return;
+      e.preventDefault();
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleWizardFile(f);
     });
 
     handle.el.addEventListener('input', function (e) {
@@ -749,6 +876,13 @@
     }, true);
 
     handle.el.addEventListener('change', function (e) {
+      var fileIn = e.target.closest ? e.target.closest('[data-source-file]') : null;
+      if (fileIn && !closed) {
+        var picked = fileIn.files && fileIn.files[0];
+        if (picked) handleWizardFile(picked);
+        fileIn.value = '';
+        return;
+      }
       var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
       if (t && !closed) {
         var k = t.getAttribute('data-source-field');

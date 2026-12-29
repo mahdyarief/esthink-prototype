@@ -8,9 +8,11 @@ App.page('esthink-sources', async function (el, ctx) {
   var SH = window.__biStudio; SH.setB(B);
   if (!SH.guardPage(el, 'source.edit', B)) return function () {};
   var W = await App.lib('lib/biWarehouse.js'), P = await App.lib('lib/biPipeline.js');
+  await App.lib('lib/csv.js');
+  await App.load('js/pages/esthink/components/source-file.js');
   await App.load('js/pages/esthink/components/source-wizard.js');
   await App.load('js/pages/esthink/components/target-connections.js');
-  var WIZ = window.__sourceWizard, TC = window.__targetConnections;
+  var WIZ = window.__sourceWizard, TC = window.__targetConnections, SF = window.__sourceFile;
 
   var disposed = false;
   var studio = SH.createStudio(B, function () { render(); });
@@ -44,6 +46,68 @@ App.page('esthink-sources', async function (el, ctx) {
     </div>`;
   }
 
+  function actorName() {
+    try {
+      var i = B.currentAccountInfo ? B.currentAccountInfo() : null;
+      if (i && i.email) return i.email;
+      var email = App.state && App.state.auth && App.state.auth.email;
+      if (email) return email;
+    } catch (e) {}
+    return 'Org Admin';
+  }
+  function getSource(id) {
+    return (studio.get().sources || []).filter(function (x) { return x.id === id; })[0] || null;
+  }
+  function versionById(src, id) {
+    return (src.versions || []).filter(function (v) { return v.id === id; })[0] || null;
+  }
+  function failedRowsHtml(v) {
+    var rows = v.failedRows || [];
+    var rej = (v.validation && v.validation.rejected) || rows.length;
+    var headers = v.headers || [];
+    return h`<div style="margin-top:8px;border-top:1px solid var(--border-dim);padding-top:8px">
+      <div style="font-size:11.5px;color:var(--text-300);margin-bottom:6px">${rej > rows.length ? 'Menampilkan ' + rows.length + ' dari ' + rej.toLocaleString('id-ID') + ' baris ditolak.' : rej.toLocaleString('id-ID') + ' baris ditolak.'}</div>
+      <div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Baris</th><th>Alasan</th>${headers.map(function (c) { return h`<th>${c}</th>`; })}</tr></thead><tbody>${rows.map(function (e) {
+        return h`<tr><td style="font-family:var(--font-mono)">${e.line}</td><td>${e.reason}</td>${headers.map(function (_c, ci) { return h`<td style="font-family:var(--font-mono);font-size:11.5px">${String((e.vals || [])[ci] == null ? '' : (e.vals || [])[ci])}</td>`; })}</tr>`;
+      })}</tbody></table></div>
+      <div style="margin-top:6px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-version-download-failed="${v.id}">${App.icon('Download', 12)} Unduh baris ditolak</button></div>
+    </div>`;
+  }
+  function versionsHtml(src, ds) {
+    if (src.connector !== 'file' || !SF) return '';
+    var versions = SF.versionsSorted(src);
+    var active = SF.activeVersion(src);
+    var list = versions.map(function (v) {
+      var isActive = v.status === 'active' || (active && v.id === active.id);
+      var rej = (v.validation && v.validation.rejected) || 0;
+      var total = (v.validation && v.validation.total) || 0;
+      var failedOpen = ds && ds.failedOpen === v.id;
+      return h`<div data-version-row="${v.id}" style="border:1px solid ${isActive ? 'var(--cyan)' : 'var(--border-dim)'};border-radius:8px;padding:10px 12px;margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
+          <div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-family:var(--font-mono);font-size:12px">${v.versionId || v.id}</b>${SH.pill(isActive ? 'Aktif' : 'Arsip', isActive ? 'ok' : 'neutral')}<span style="font-size:11.5px;color:var(--text-200);overflow-wrap:anywhere">${v.fileName}</span></div>
+            <div style="font-size:11px;color:var(--text-300);margin-top:3px">${v.uploadedAt} · ${v.uploadedBy || 'Org Admin'} · ${SF.fmtSize(v.size)} · ${Number(v.rowCount || 0).toLocaleString('id-ID')} baris valid${rej ? ' · ' + rej.toLocaleString('id-ID') + ' ditolak' : ''}${total ? ' dari ' + total.toLocaleString('id-ID') + ' baris data' : ''}</div>
+            <div style="font-size:10.5px;color:var(--text-300);margin-top:2px;font-family:var(--font-mono);overflow-wrap:anywhere">sha256 ${String(v.sha256 || '').slice(0, 12)}… · skema ${v.schemaFingerprint || '-'}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${!isActive ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-version-activate="${v.id}">Jadikan aktif</button>` : ''}
+            ${rej ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-version-failed="${v.id}">${failedOpen ? 'Sembunyikan' : 'Lihat'} baris gagal</button>` : ''}
+            <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-version-download="${v.id}">Unduh contoh CSV</button>
+          </div>
+        </div>
+        ${failedOpen ? failedRowsHtml(v) : ''}
+      </div>`;
+    });
+    return h`<div data-version-history style="margin:14px 0">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div><b style="font-size:12.5px">Riwayat versi</b><div style="font-size:11px;color:var(--text-300);line-height:1.45;margin-top:2px">Setiap unggahan menjadi versi immutable. Versi aktif dipakai pipeline; berkas dengan isi sama tidak menambah versi.</div></div>
+        <label class="btn-sm-outline" data-variant="outline" data-size="sm" style="cursor:pointer;position:relative">${App.icon('Upload', 12)} ${ds && ds.busy ? 'Mengunggah…' : 'Unggah versi baru'}<input type="file" accept=".csv,.xlsx" data-version-file style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer" aria-label="Unggah versi baru CSV atau XLSX"${ds && ds.busy ? ' disabled' : ''}></label>
+      </div>
+      ${ds && ds.err ? h`<div style="margin-bottom:8px">${ui.inlineNotice({ tone: 'down', body: ds.err })}</div>` : ''}
+      ${versions.length ? h`${list}` : h`<div style="font-size:12px;color:var(--text-300)">Belum ada versi. Unggah berkas untuk membuat versi pertama.</div>`}
+    </div>`;
+  }
+
   function connectionSummary(src) {
     var meta = simMeta(src);
     var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === src.connector; })[0] || null;
@@ -59,7 +123,7 @@ App.page('esthink-sources', async function (el, ctx) {
       ${cell('Status', SH.pill(meta.label, meta.tone))}
     </div>`;
   }
-  function detailBody(src) {
+  function detailBody(src, ds) {
     var columns = TC.sourceColumns(P, studio.get(), src);
     var isBranch = columns.length > 0 && !(src.tables || []).some(function (t) { return tableFor(t); });
     var hasKnown = isBranch || (src.tables || []).some(function (t) { return tableFor(t); });
@@ -69,16 +133,62 @@ App.page('esthink-sources', async function (el, ctx) {
       ${isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(t); })}
       ${hasKnown ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
       ${connectionSummary(src)}
+      ${versionsHtml(src, ds)}
       ${ui.field({ label: 'Simulasikan kondisi', span: 1, hint: 'Menulis kondisi simulasi sumber ini di tabel.', control: h`<select class="select" data-source-sim>${opts.map(function (x) { return h`<option value="${x[0]}"${curKey === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
       <div style="font-size:11px;color:var(--text-300);line-height:1.5">Ringkasan koneksi tidak memuat kata sandi atau kunci rahasia.</div>
     </div>`;
   }
+  function uploadVersion(sourceId, file, ds, rerender) {
+    if (!SH.requireSourceEdit()) return;
+    ds.busy = true; ds.err = '';
+    rerender();
+    SF.inspectFile(file).then(function (parsed) {
+      ds.busy = false;
+      if (!detailHandle) return;
+      if (parsed.fileError) { ds.err = parsed.fileError; rerender(); return; }
+      if (!parsed.valid.length) { ds.err = 'Tidak ada baris valid di berkas ini. Perbaiki baris yang ditolak lalu unggah ulang.'; rerender(); return; }
+      var cur = getSource(sourceId);
+      if (!cur) return;
+      var active = SF.activeVersion(cur);
+      if (active && active.sha256 && active.sha256 === parsed.sha256) {
+        ui.toast('info', 'Tidak berubah — berkas sama dengan versi aktif (' + (active.versionId || active.id) + ').');
+        rerender(); return;
+      }
+      var version = SF.makeVersion(parsed, actorName(), { id: SF.nextVersionId(cur.versions) });
+      var updated = SF.addVersion(cur, version);
+      var saved = studio.update(function (s) {
+        return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sourceId ? updated : x; }) });
+      }) !== false;
+      if (!saved) { ds.err = 'Versi baru gagal disimpan — penyimpanan penuh atau tidak tersedia.'; rerender(); return; }
+      var msg = 'Versi ' + version.id + ' aktif · ' + version.rowCount.toLocaleString('id-ID') + ' baris valid';
+      if (version.validation.rejected) msg += ', ' + version.validation.rejected.toLocaleString('id-ID') + ' ditolak';
+      ui.toast('success', msg);
+      rerender();
+    }).catch(function (e) {
+      ds.busy = false;
+      ds.err = (e && e.message) || 'Berkas gagal dibaca.';
+      rerender();
+    });
+  }
   function openDetail(src, trigger) {
-    detailHandle = ui.drawer.open({ title: src.name, sub: src.detail, width: 640, body: detailBody(src), onClose: function () {
+    var ds = { failedOpen: null, busy: false, err: '' };
+    function rerender() {
+      if (!detailHandle) return;
+      var cur = getSource(src.id);
+      if (cur) { src = cur; detailHandle.setBody(detailBody(cur, ds)); }
+    }
+    detailHandle = ui.drawer.open({ title: src.name, sub: src.detail, width: 640, body: detailBody(src, ds), onClose: function () {
       detailHandle = null;
       SH.restoreFocus(el, trigger, '[data-source-detail="' + src.id + '"]');
     } });
     detailHandle.el.addEventListener('change', function (e) {
+      var fi = e.target.closest ? e.target.closest('[data-version-file]') : null;
+      if (fi && detailHandle) {
+        var f = fi.files && fi.files[0];
+        fi.value = '';
+        if (f) uploadVersion(src.id, f, ds, rerender);
+        return;
+      }
       var sel = e.target.closest ? e.target.closest('[data-source-sim]') : null;
       if (!sel || !detailHandle) return;
       if (!SH.requireSourceEdit()) return;
@@ -87,8 +197,48 @@ App.page('esthink-sources', async function (el, ctx) {
         return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { sim: val }) : x; }) });
       }) !== false;
       if (!saved) return;
-      var cur = (studio.get().sources || []).filter(function (x) { return x.id === sid; })[0];
-      if (cur) detailHandle.setBody(detailBody(cur));
+      rerender();
+    });
+    detailHandle.el.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest || !detailHandle) return;
+      var ft = t.closest('[data-version-failed]');
+      if (ft) {
+        var fid = ft.getAttribute('data-version-failed');
+        ds.failedOpen = ds.failedOpen === fid ? null : fid;
+        rerender(); return;
+      }
+      var act = t.closest('[data-version-activate]');
+      if (act) {
+        if (!SH.requireSourceEdit()) return;
+        var vid = act.getAttribute('data-version-activate');
+        var cur = getSource(src.id);
+        var target = cur && versionById(cur, vid);
+        var updated = cur && SF.activateVersion(cur, vid);
+        if (!updated) return;
+        var okAct = studio.update(function (s) {
+          return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === cur.id ? updated : x; }) });
+        }) !== false;
+        if (okAct) ui.toast('success', 'Versi ' + ((target && target.versionId) || vid) + ' aktif · pipeline memakai versi ini');
+        rerender(); return;
+      }
+      var dl = t.closest('[data-version-download]');
+      if (dl) {
+        var v = versionById(src, dl.getAttribute('data-version-download'));
+        if (!v) return;
+        var base = String(v.fileName || 'versi').replace(/\.[^.]+$/, '');
+        ui.download(base + '-' + v.id + '-contoh.csv', '\ufeff' + SF.previewCsv(v));
+        ui.toast('info', 'Contoh ' + (v.previewRows || []).length + ' baris versi ' + v.id + ' diunduh.');
+        return;
+      }
+      var dlf = t.closest('[data-version-download-failed]');
+      if (dlf) {
+        var vf = versionById(src, dlf.getAttribute('data-version-download-failed'));
+        if (!vf) return;
+        var b2 = String(vf.fileName || 'versi').replace(/\.[^.]+$/, '');
+        ui.download(b2 + '-' + vf.id + '-baris-ditolak.csv', '\ufeff' + SF.failedCsv(vf));
+        return;
+      }
     });
   }
 

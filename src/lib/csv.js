@@ -8,7 +8,8 @@ exports.downloadCSV = downloadCSV;
 exports.toCSV = toCSV;
 exports.csvCell = csvCell;
 exports.csvText = csvText;
-// Client-side CSV export. Builds a CSV string from rows and triggers a browser download.
+exports.parseCSV = parseCSV;
+// Client-side CSV parse/export. parseCSV reads CSV text into a grid of trimmed strings.
 
 function toCSV(rows, columns) {
   if (!rows || !rows.length) return '';
@@ -29,6 +30,34 @@ function csvCell(v) {
 }
 function csvText(rows, separator = ',') {
   return rows.map(r => r.map(csvCell).join(separator)).join('\n');
+}
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let cur = '';
+  let q = false;
+  text = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (c === '"') q = false; else cur += c;
+    } else if (c === '"') q = true; else if (c === ',' || c === ';' || c === '\t') {
+      row.push(cur.trim());
+      cur = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur.trim());
+      cur = '';
+      rows.push(row);
+      row = [];
+    } else cur += c;
+  }
+  row.push(cur.trim());
+  rows.push(row);
+  return rows;
 }
 function downloadCSV(filename, rows, columns) {
   const csv = toCSV(rows, columns);

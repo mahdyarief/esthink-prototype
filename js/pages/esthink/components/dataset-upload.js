@@ -4,7 +4,7 @@ import '../../../../src/lib/csv.js';
 (function () {
   'use strict';
   var App = window.App, h = App.h, ui = App.ui;
-  var csvText = App.libSync('lib/csv.js').csvText;
+  var csvLib = App.libSync('lib/csv.js'), csvText = csvLib.csvText, parseCsvText = csvLib.parseCSV;
   var MAX_FILE_BYTES = 50 * 1024 * 1024; // contoh pilot: 50 MB per berkas
   var MAX_ROWS_SAMPLE = 10000; // contoh kuota simulasi: baris diproses per unggahan
 
@@ -21,20 +21,6 @@ import '../../../../src/lib/csv.js';
     }
     function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1024 * 1024 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
     function hashStr(s) { var x = 5381; for (var i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) >>> 0; return x.toString(36); }
-    function parseCsvText(text) {
-      var rows = [], row = [], cur = '', q = false, i, c;
-      text = String(text || '').replace(/^\uFEFF/, '');
-      for (i = 0; i < text.length; i++) {
-        c = text[i];
-        if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
-        else if (c === '"') q = true;
-        else if (c === ',' || c === ';' || c === '\t') { row.push(cur.trim()); cur = ''; }
-        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur.trim()); cur = ''; rows.push(row); row = []; }
-        else cur += c;
-      }
-      row.push(cur.trim()); rows.push(row);
-      return rows;
-    }
     function isPiiHeader(name) { return /nik|ktp|no[_ ]?ktp|email|telepon|no[_ ]?hp|nomor[_ ]?hp|password|kata[_ ]?sandi|token|gaji/i.test(String(name || '')); }
     function knownSites() {
       var out = [];

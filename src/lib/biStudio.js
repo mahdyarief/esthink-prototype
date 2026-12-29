@@ -196,7 +196,7 @@ const BI_CONNECTORS = exports.BI_CONNECTORS = [{
   key: 'file',
   group: 'Berkas',
   name: 'CSV / Excel',
-  desc: 'Unggah sekali atau ambil terjadwal dari folder bersama.',
+  desc: 'Unggah berkas CSV atau Excel; tiap unggahan menjadi versi baru.',
   status: 'ready'
 }, {
   key: 'gsheet',
@@ -325,13 +325,54 @@ const BI_SOURCES_SEED = exports.BI_SOURCES_SEED = [{
   id: 'src-xls-target',
   connector: 'file',
   name: 'Excel · Target penjualan',
-  detail: 'Target_Penjualan.xlsx · diunggah 3 Nov 2026',
+  detail: 'Target_Penjualan.xlsx · 1.240 baris',
   tables: ['targets'],
   mode: 'Manual',
   schedule: 'Unggah ulang bila berubah',
   lastSync: '3 Nov 2026 09:12',
   status: 'warn',
-  owner: 'Commercial'
+  owner: 'Commercial',
+  activeVersionId: 'v2',
+  fileName: 'Target_Penjualan.xlsx',
+  rowCount: 1240,
+  sha256: '9f2c4a7d1e6b8035c1f9a2d4e7b6038a5c2e9f1d4a7b8c3e6f2d9a1b4c7e8f3a',
+  schemaFingerprint: 'k7m2p9',
+  versions: [{
+    id: 'v1',
+    versionId: 'ver-1',
+    uploadedAt: '1 Okt 2026 10:05',
+    uploadedAtIso: '2026-10-01T03:05:00.000Z',
+    uploadedBy: 'commercial@kri.test',
+    fileName: 'Target_Penjualan_2026.xlsx',
+    size: 168960,
+    sha256: '4b8e1c6d2f9a7035e1d4c7b0a3f6e9d2c5b8a1f4e7d0c3b6a9f2e5d8c1b4a7f0',
+    rowCount: 1180,
+    schemaFingerprint: 'k7m2p9',
+    validation: { total: 1204, valid: 1180, rejected: 24 },
+    status: 'archived',
+    headers: ['bulan', 'outlet', 'target'],
+    previewRows: [['Okt 2026', 'O-KGF', '125000000'], ['Okt 2026', 'O-KMG', '89000000']],
+    failedRows: [{ line: 18, reason: 'Nilai bukan angka pada kolom target: n/a', vals: ['Nov 2026', 'O-KGF', 'n/a'] }]
+  }, {
+    id: 'v2',
+    versionId: 'ver-2',
+    uploadedAt: '3 Nov 2026 09:12',
+    uploadedAtIso: '2026-11-03T02:12:00.000Z',
+    uploadedBy: 'commercial@kri.test',
+    fileName: 'Target_Penjualan.xlsx',
+    size: 176128,
+    sha256: '9f2c4a7d1e6b8035c1f9a2d4e7b6038a5c2e9f1d4a7b8c3e6f2d9a1b4c7e8f3a',
+    rowCount: 1240,
+    schemaFingerprint: 'k7m2p9',
+    validation: { total: 1264, valid: 1240, rejected: 24 },
+    status: 'active',
+    headers: ['bulan', 'outlet', 'target'],
+    previewRows: [['Nov 2026', 'O-KGF', '131000000'], ['Nov 2026', 'O-KMG', '93500000']],
+    failedRows: [
+      { line: 42, reason: 'Nilai bukan angka pada kolom target: -', vals: ['Des 2026', 'O-KMG', '-'] },
+      { line: 97, reason: 'Jumlah kolom tidak sama dengan judul (2 vs 3)', vals: ['Des 2026', 'O-KGF'] }
+    ]
+  }]
 }, ...[1, 2, 3].map(n => ({
   id: 'src-cabang-' + n,
   role: 'source',
