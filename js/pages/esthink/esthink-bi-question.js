@@ -626,11 +626,12 @@ App.page('esthink-bi-question', async function (el, ctx) {
   }
 
   // ── editor actions ────────────────────────────────────────────────────────
-  function openNew() {
+  function openNew(params) {
     if (!canCreate()) { render(); return; }
     var st = studio.get();
-    var src = findSourceState(st, ctx.params?.source);
-    var def = src ? { src: src.src, table: src.resolvable.find(t => t.entry === ctx.params.table) || pickDefaultTable(src) } : pickDefaultSource(st);
+    var selection = params?.source ? params : SH.questionSelection();
+    var src = findSourceState(st, selection.source);
+    var def = src ? { src: src.src, table: src.resolvable.find(t => t.entry === selection.table) || pickDefaultTable(src) } : pickDefaultSource(st);
     draft = { id: null, name: '', desc: '', kind: 'builder', sourceId: '', table: '', base: '', dims: [], measures: [], filters: {}, sql: '', updated: '', owner: '' };
     if (def) applyTable(st, def.src.id, def.table);
     else { cancelPreviewTimer(); preview = emptyPreview(); }
@@ -680,6 +681,11 @@ App.page('esthink-bi-question', async function (el, ctx) {
     ['name', 'desc'].forEach(function (key) {
       if (!draft.id && (!previous || draft[key] === previous[key])) draft[key] = example[key];
     });
+    if (!draft.id) {
+      var selection = { source: sourceId, table: tbl.entry };
+      SH.questionSelection(selection);
+      history.replaceState(history.state, '', '#/esthink-bi-question?' + new URLSearchParams(selection));
+    }
     draft.sourceId = sourceId;
     draft.table = tbl.table;
     draft.base = tbl.base;
@@ -1066,7 +1072,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if ((st0.questions || []).some(function (q) { return q.id === openId; })) openQuestion(openId);
     else render();
   } else if (ctx.params && ctx.params.list) render();
-  else openNew();
+  else openNew(ctx.params);
 
   return function () {
     disposed = true;

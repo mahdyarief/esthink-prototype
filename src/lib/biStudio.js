@@ -520,6 +520,7 @@ const BI_DRILL = exports.BI_DRILL = {
 };
 const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
   id: 'pengunjung',
+  unit: 'pengunjung',
   label: 'Pengunjung',
   table: 'visits',
   col: 'visitors',
@@ -535,6 +536,7 @@ const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
   fmt: 'idr'
 }, {
   id: 'transaksi',
+  unit: 'transaksi',
   label: 'Transaksi',
   table: 'transactions',
   col: 'trx',
@@ -542,6 +544,7 @@ const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
   fmt: 'int'
 }, {
   id: 'qty',
+  unit: 'item',
   label: 'Item terjual',
   table: 'transactions',
   col: 'qty',
@@ -549,6 +552,7 @@ const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
   fmt: 'int'
 }, {
   id: 'kwh',
+  unit: 'kWh',
   label: 'Energi (kWh)',
   table: 'energy',
   col: 'kwh',
@@ -563,6 +567,7 @@ const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
   fmt: 'idr'
 }, {
   id: 'staf_hadir',
+  unit: 'hari-orang',
   label: 'Staf hadir (hari-orang)',
   table: 'attendance',
   col: 'staff_present',
@@ -570,6 +575,7 @@ const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
   fmt: 'int'
 }, {
   id: 'staf_rencana',
+  unit: 'hari-orang',
   label: 'Staf terjadwal (hari-orang)',
   table: 'attendance',
   col: 'staff_planned',
@@ -2160,6 +2166,25 @@ const dimSort = dimId => (a, b) => String(sortKey(dimId, a)).localeCompare(Strin
 // query({ dims:[id], measures:[id], filters:{ dimId:[values] }, from, to, measureDefs, calcDefs })
 // → { rows:[{ _k, [dim]:value, [measure]:number|null }], notes:[...] }
 exports.dimSort = dimSort;
+// Format angka tidak membedakan jumlah transaksi, orang, dan energi.
+exports.metricUnitErrors = (def, a, b) => {
+  // Data tersimpan sebelum penambahan unit masih memakai definisi lama.
+  const unit = m => m?.unit || BI_MEASURES_SEED.find(seed => seed.id === m?.id)?.unit || m?.fmt || 'int';
+  const left = unit(a), right = unit(b);
+  const moneyA = left === 'idr', moneyB = right === 'idr';
+  const label = u => u === 'idr' ? 'Rupiah' : u;
+  if (['+', '-'].includes(def.op) && left !== right)
+    return ['Satuan A dan B tidak sama untuk tambah/kurang (' + label(left) + ' dan ' + label(right) + ')'];
+  if (def.op === '*' && moneyA && moneyB)
+    return ['Perkalian dua Rupiah tidak valid satuannya'];
+  const monetary = def.op === '/' ? moneyA && !moneyB : moneyA || moneyB;
+  if (def.fmt === 'idr' && !monetary)
+    return ['Hasil bukan Rupiah. Pilih Desimal atau, untuk rasio, Persen dengan skala 100.'];
+  if (def.op === '/' && def.fmt === 'pct' && Number(def.scale) !== 100)
+    return ['Format Persen untuk rasio butuh skala 100'];
+  return [];
+};
+
 // Kolom tanggal bisa berganti nama saat pipeline mengelompokkan data.
 function dateKey(columns) {
   const dates = (columns || []).filter(c => c.type === 'date');

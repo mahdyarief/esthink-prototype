@@ -26,6 +26,7 @@ import '../../../../src/lib/format.js';
     var suppress = false, destroyed = false;
     var studio = SH.createStudio(B, function () { if (!suppress) render(); });
     var seedRuns = App.clone(SEED_RUNS), status = 'semua', pipe = 'semua', detail = -1;
+    var wantedRun = ctx.params?.run;
     var wantedPipe = ctx.params && ctx.params.pipe ? String(ctx.params.pipe) : '';
 
     // IT Viewer punya pipeline.view tanpa prep.edit: hanya melihat status.
@@ -104,6 +105,14 @@ import '../../../../src/lib/format.js';
     function render() {
       if (destroyed || !SH.guardPage(el, 'pipeline.view', B)) return;
       var runs = runsNow(), pipes = P.pipelinesOf(studio.get()), edit = full();
+      if (wantedRun) {
+        detail = runs.findIndex(r => r.id === wantedRun && (!wantedPipe || r.pipeId === wantedPipe));
+        if (detail >= 0) {
+          pipe = runs[detail].pipe;
+          wantedPipe = '';
+        }
+        wantedRun = null;
+      }
       if (wantedPipe) {
         var hit = pipes.find(function (p) { return p.id === wantedPipe || p.name === wantedPipe; });
         if (hit) pipe = hit.name;
@@ -192,6 +201,7 @@ import '../../../../src/lib/format.js';
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
     render();
+    if (detail >= 0) focusDetail(detail);
     return function () {
       destroyed = true;
       studio.dispose();

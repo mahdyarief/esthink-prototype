@@ -37,7 +37,13 @@ App.page('esthink-sources', async function (el, ctx) {
     return B.BI_TABLES ? B.BI_TABLES[id] : null;
   }
 
-  var questionParams = {};
+  var questionParams = SH.questionSelection();
+  function activeLabel() {
+    var src = studio.get().sources.find(s => s.id === questionParams.source);
+    return src && (src.tables || []).includes(questionParams.table) && tableFor(questionParams.table)
+      ? src.name + ' · ' + questionParams.table : '';
+  }
+  if (!activeLabel()) questionParams = {};
   function tablePreview(id) {
     var t = tableFor(id);
     if (!t) return h`<div style="font-size:12px;margin-bottom:10px">${id} · menunggu sinkron pertama</div>`;
@@ -315,9 +321,22 @@ App.page('esthink-sources', async function (el, ctx) {
       </tr>`;
     });
     var body = h`${SH.stepBar(1)}
+      ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Pilihan Question · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
+      <style>
+        @media(max-width:600px){
+          .bi-source-list,.bi-source-list tbody,.bi-source-list tr{display:block;width:100%;min-width:0}
+          .bi-source-list thead{display:none}
+          .bi-source-list tr{padding:12px;border-bottom:1px solid var(--border-dim)}
+          .bi-source-list td{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0;white-space:normal!important;position:static!important;box-shadow:none!important;overflow-wrap:anywhere}
+          .bi-source-list td>*{min-width:0;max-width:100%}
+          .bi-source-list td:before{content:attr(data-label);flex:0 0 110px;font-size:12px;font-weight:600}
+          .bi-source-list td:first-child:before,.bi-source-list td:last-child:before{display:none}
+          .bi-source-list td:nth-child(4)>div:last-child{flex-basis:100%}
+        }
+      </style>
       ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px',
         actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-source-add>${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>`,
-        body: h`<div style="overflow-x:auto"><table class="table dtable"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div>` })}
+        body: h`<div style="overflow-x:auto"><table class="table dtable bi-source-list"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div>` })}
       ${TC.html(W, B)}
       ${WIZ.catalogHtml(B, editOk)}`;
     el.innerHTML = String(SH.touchScope(ui.esthinkPage({
@@ -325,6 +344,10 @@ App.page('esthink-sources', async function (el, ctx) {
       subtitle: 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Sumber hanya dibaca; tujuan ditulis setelah disetujui admin.',
       body: body
     })));
+    var list = el.querySelector('.bi-source-list');
+    for (var row of list.tBodies[0].rows) {
+      for (var cell of row.cells) cell.dataset.label = list.tHead.rows[0].cells[cell.cellIndex].textContent;
+    }
   }
 
   function onClick(e) {
@@ -340,7 +363,15 @@ App.page('esthink-sources', async function (el, ctx) {
     if (det) {
       var src = (studio.get().sources || []).filter(function (s) { return s.id === det.getAttribute('data-source-detail'); })[0];
       if (src) {
-        questionParams = { source: src.id, table: (src.tables || []).find(tableFor) || '' };
+        if (questionParams.source !== src.id) {
+          var table = (src.tables || []).find(tableFor);
+          if (table) {
+            questionParams = { source: src.id, table: table };
+            SH.questionSelection(questionParams);
+            var label = el.querySelector('[data-source-active]');
+            if (label) label.textContent = activeLabel();
+          }
+        }
         openDetail(src, det);
       }
       return;

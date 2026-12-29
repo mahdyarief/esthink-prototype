@@ -122,7 +122,6 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     opts = opts || {};
     var problems = [];
     var aVal = baseValue(st, def.a), bVal = baseValue(st, def.b);
-    var unitA = unitOf(st, def.a), unitB = unitOf(st, def.b);
     var denomOk = def.op !== '/' || (bVal != null && bVal !== 0);
     var scale = Number(def.scale);
     var me = currentEmail();
@@ -137,10 +136,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (def.a === def.b) problems.push('Ukuran A dan B sama');
     if (!isFinite(scale) || scale <= 0) problems.push('Skala harus angka lebih dari 0');
     if (def.op === '/' && !denomOk) problems.push('Pembagi nol atau kosong: hasil ditampilkan N/A');
-    if ((def.op === '+' || def.op === '-') && unitA !== unitB) problems.push('Satuan A dan B tidak sama untuk tambah/kurang (' + (UNIT_LABEL[unitA] || unitA) + ' vs ' + (UNIT_LABEL[unitB] || unitB) + ')');
-    if (def.op === '/' && unitA === unitB && def.fmt === 'idr') problems.push('Membagi dua nilai Rupiah menghasilkan rasio — pilih format Persen atau Desimal');
-    if (def.op === '*' && unitA === 'idr' && unitB === 'idr') problems.push('Perkalian dua Rupiah tidak valid satuannya');
-    if (def.op === '/' && def.fmt === 'pct' && scale !== 100) problems.push('Format Persen untuk rasio butuh skala 100');
+    problems.push(...B.metricUnitErrors(def, findDef(st, def.a), findDef(st, def.b)));
     return { problems: problems, denomOk: denomOk, bVal: bVal, aVal: aVal };
   }
 

@@ -407,11 +407,15 @@ import '../../../../src/lib/format.js';
       var text = W.damageNotice();
       return text ? h`<div data-bi-prep-damage style="margin-bottom:12px">${ui.inlineNotice({ tone: 'warn', body: text })}</div>` : '';
     }
+    function monitorUrl() {
+      var latest = (studio.get().pipelineRuns || []).findLast(r => r.pipeId === work.id);
+      return '#/esthink-bi-pipeline?' + new URLSearchParams({ pipe: work.id, ...(latest && { run: latest.id }) });
+    }
     function noticeHtml() {
       if (!notice) return '';
       var tone = { up: ['CheckCircle2', 'var(--up)'], down: ['XCircle', 'var(--down)'], warn: ['AlertTriangle', 'var(--warn)'] }[notice.tone];
       return h`<div role="${notice.tone === 'down' ? 'alert' : 'status'}" data-bi-prep-notice="${notice.tone}"${notice.link ? h` data-bi-prep-run-notice` : ''} style="font-size:12px;margin-bottom:12px;padding:9px 12px;border:1px solid var(--border-base);border-left:3px solid ${tone[1]};border-radius:var(--radius);background:var(--bg-elevated)">
-        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="#/esthink-bi-pipeline?pipe=${encodeURIComponent(work.id)}" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
+        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="${monitorUrl()}" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
         ${tested && calc.res.checks.length ? checksHtml(calc.res.checks) : ''}</div>`;
     }
     function button(attr, ic, label, cls) { return h`<button type="button" class="${cls || 'btn-sm-outline'}" data-variant="outline" data-size="${cls ? 'xs' : 'sm'}" ${App.raw(attr)}>${App.icon(ic, 12)} ${label}</button>`; }
@@ -428,7 +432,7 @@ import '../../../../src/lib/format.js';
           <div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-bottom:10px">${statusText()}${can ? periodSummary() : ''}</div>
           <div class="bi-flow-row">${edit ? [button('data-bi-prep-new', 'Plus', 'Pipeline baru')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', t.name); })) : ''}
             ${upload.controlsHtml()}
-            <a href="#/esthink-bi-pipeline?pipe=${encodeURIComponent(work.id)}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${App.icon('Activity', 12)} Pipeline Monitor</a>
+            <a href="${monitorUrl()}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${App.icon('Activity', 12)} Pipeline Monitor</a>
             <a href="#/esthink-bi-model?${new URLSearchParams(P.modelParams(studio.get(), work)).toString()}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model">${App.icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a></div>
           ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">Menyusun alur memerlukan layar lebih lebar (minimal 1024 px).</div>` : ''}
           ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}

@@ -150,6 +150,14 @@ import './intelligence-filters.js';
     var c = { ok: 'badge-up', warn: 'badge-warn', bad: 'badge-down', neutral: 'badge-unknown', info: 'badge-info' }[tone || 'neutral'] || 'badge-unknown';
     return h`<span class="badge ${c}">${text}</span>`;
   }
+  // Pilihan editor baru berlaku hanya di tab dan akun ini. URL eksplisit tetap diutamakan.
+  function questionSelection(selection) {
+    var key = 'esthink.question.' + currentEmail();
+    try {
+      if (selection) sessionStorage.setItem(key, JSON.stringify(selection));
+      return JSON.parse(sessionStorage.getItem(key)) || {};
+    } catch (e) { return {}; }
+  }
   function stepBar(current, report) {
     var items = STEPS.map(function (s, i) {
       var on = s.n === current;
@@ -158,7 +166,10 @@ import './intelligence-filters.js';
       if (s.options) {
         parts.push(h`<span style="display:inline-flex;align-items:center;gap:5px;color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};font-size:12px">${App.icon(s.icon, 13)}${s.label}</span>`);
         s.options.forEach(function (t) {
-          parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${App.icon(t.icon, 12)}${t.label}</button>`);
+          var hint = s.n === 2 && current <= 2
+            ? (t.id === 'esthink-bi-question' ? ' · Analisis satu tabel' : ' · Bersihkan atau gabungkan tabel')
+            : '';
+          parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="max-width:100%;white-space:normal;height:auto;text-align:left;color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${App.icon(t.icon, 12)}${t.label}${hint}</button>`);
         });
       } else {
         parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${App.icon(s.icon, 13)}${s.label}</button>`);
@@ -1143,6 +1154,7 @@ import './intelligence-filters.js';
     labelValue: labelValue,
     touchScope: touchScope,
     pill: pill,
+    questionSelection: questionSelection,
     stepBar: stepBar,
     KIND_ICON: KIND_ICON,
     dimName: dimName,
