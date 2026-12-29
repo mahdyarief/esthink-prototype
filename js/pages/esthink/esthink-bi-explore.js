@@ -37,7 +37,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     }
     var ds = st.datasets.find(function (d) { return d.id === link.dataset; }), ms = fieldsOf(st, ds).measures;
     if (link.dropped.length) notes.push('Filter ' + link.dropped.join(', ') + ' di tautan tidak tersedia untuk akun ini, jadi tidak dipakai.');
-    if (String(params.ukuran || '').split(',').some(function (id) { return id && !has(ms, id); })) notes.push('Sebagian ukuran di tautan tidak tersedia di Explore, jadi tidak dipakai.');
+    if (String(params.ukuran || '').split(',').some(function (id) { return id && !has(ms, id); })) notes.push('Sebagian metrik di tautan tidak tersedia di Explore, jadi tidak dipakai.');
     trail = (history.state && history.state.exploreTrail) || [];
     return { dataset: ds.id, row: link.row, col: link.col, measures: link.measures, range: link.range || App.clone(ds.range || B.DEFAULT_RANGE), filters: link.filters };
   }
@@ -52,7 +52,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     var dims = F.dims.filter(function (d) { return has(usable, d.id); });
     var lost = [view.row, view.col].concat(Object.keys(view.filters)).filter(function (id, i, a) { return id && !has(dims, id) && a.indexOf(id) === i; });
     if (lost.length) {
-      notes.push(lost.map(function (id) { return SH.dimName(B, id); }).join(', ') + ' tidak bisa merinci semua ukuran yang dipilih, jadi dilepas.');
+      notes.push(lost.map(function (id) { return SH.dimName(B, id); }).join(', ') + ' tidak bisa merinci semua metrik yang dipilih, jadi dilepas.');
       lost.forEach(function (id) { delete view.filters[id]; });
       if (!has(dims, view.col)) view.col = null;
     }
@@ -163,10 +163,10 @@ App.page('esthink-bi-explore', async function (el, ctx) {
       title: 'Simpan ke dashboard', sub: SH.autoTitle(visual, st.measures, st.calcs, B), width: 480,
       onClose: function () { dialog = null; SH.restoreFocus(el, null, '[data-bi-explore-save="' + id + '"]'); },
       body: h`<div style="display:grid;gap:12px">
-        ${list.length ? '' : h`<div data-bi-save-none style="font-size:12.5px;color:var(--text-200);line-height:1.6">Belum ada dashboard yang bisa Anda edit dan memakai model ${ds.name}. Widget ini akan menjadi isi pertama dashboard baru.</div>`}
+        ${list.length ? '' : h`<div data-bi-save-none style="font-size:12.5px;color:var(--text-200);line-height:1.6">Belum ada dashboard yang bisa Anda edit dan memakai model ${ds.name}. Visual ini akan menjadi isi pertama dashboard baru.</div>`}
         <div${list.length ? '' : h` hidden`}>${ui.field({ label: 'Dashboard', id: 'explore-dash', control: h`<select id="explore-dash" data-bi-save-dash class="select">${opts}<option value="">+ Dashboard baru</option></select>` })}</div>
         <div data-bi-save-new${list.length ? h` hidden` : ''}>${ui.field({ label: 'Nama dashboard baru', id: 'explore-name', control: h`<input id="explore-name" data-bi-save-name class="input" maxlength="80" value="Hasil Explore">` })}</div>
-        <div style="font-size:12px;color:var(--text-300);line-height:1.6">Rentang tanggal mengikuti dashboard tujuan; dashboard baru memakai rentang yang sedang tampil. ${filters ? 'Filter ikut tersimpan di widget: ' + filters + '.' : 'Tidak ada filter yang ikut tersimpan.'}</div>
+        <div style="font-size:12px;color:var(--text-300);line-height:1.6">Rentang tanggal mengikuti dashboard tujuan; dashboard baru memakai rentang yang sedang tampil. ${filters ? 'Filter ikut tersimpan di visual: ' + filters + '.' : 'Tidak ada filter yang ikut tersimpan.'}</div>
         <div role="alert" data-bi-save-error style="font-size:12.5px;color:var(--down)"></div>
       </div>`,
       footer: h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-va3-close>Batal</button><button type="button" class="btn-sm" data-bi-save-ok>${App.icon('Save', 12)} Simpan</button>`
@@ -186,8 +186,8 @@ App.page('esthink-bi-explore', async function (el, ctx) {
       var ok = studio.update(function (s) {
         return Object.assign({}, s, { dashboards: target ? s.dashboards.map(function (d) { return d.id === target ? res.dash : d; }) : s.dashboards.concat([res.dash]) });
       });
-      if (!ok) { fail('Widget belum tersimpan. Coba lagi.'); return; }
-      dialog.setBody(h`<div role="status" data-bi-save-done style="font-size:13px;color:var(--text-200);line-height:1.6">Widget ditambahkan ke draf <b>${B.editable(res.dash).name}</b>. Terbitkan dashboard itu supaya pembaca melihatnya.</div>`);
+      if (!ok) { fail('Visual belum tersimpan. Coba lagi.'); return; }
+      dialog.setBody(h`<div role="status" data-bi-save-done style="font-size:13px;color:var(--text-200);line-height:1.6">Visual ditambahkan ke draf <b>${B.editable(res.dash).name}</b>. Terbitkan dashboard itu supaya pembaca melihatnya.</div>`);
       dialog.setFooter(h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-va3-close>Tetap di Explore</button><a class="btn-sm" data-bi-save-open href="#/esthink-bi-builder?open=${encodeURIComponent(res.dash.id)}">${App.icon('LayoutDashboard', 12)} Buka di Report Builder</a>`);
       dlg.querySelector('[data-bi-save-open]').focus();
     });
@@ -203,12 +203,12 @@ App.page('esthink-bi-explore', async function (el, ctx) {
   function measuresHtml(all) {
     var rest = all.filter(function (m) { return view.measures.indexOf(m.id) < 0; }), full = view.measures.length >= B.MAX_EXPLORE_MEASURES;
     var picks = view.measures.map(function (id, i) {
-      var label = i ? 'Ukuran ' + (i + 1) : 'Ukuran';
+      var label = i ? 'Metrik ' + (i + 1) : 'Metrik';
       return h`<div style="display:flex;align-items:flex-end;gap:2px;min-width:0"><div style="flex:1;min-width:0">${selectHtml(label, i ? h` data-bi-explore-measure-at="${i}"` : h` data-bi-explore-measure`, optionsHtml(all.filter(function (m) { return m.id === id || rest.indexOf(m) >= 0; }), id))}</div>${view.measures.length > 1
         ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:6px" title="Hapus" aria-label="Hapus ${label}" data-bi-explore-measure-del="${i}">${App.icon('X', 12)}</button>` : ''}</div>`;
     });
-    var add = full ? h`<div data-bi-explore-measure-full style="font-size:11.5px;color:var(--text-300);padding-bottom:8px">Maksimal ${B.MAX_EXPLORE_MEASURES} ukuran, supaya hasilnya masih terbaca.</div>`
-      : rest.length ? selectHtml('Tambah ukuran', h` data-bi-explore-measure-add`, optionsHtml([{ id: '', label: '+ Tambah ukuran' }].concat(rest), '')) : '';
+    var add = full ? h`<div data-bi-explore-measure-full style="font-size:11.5px;color:var(--text-300);padding-bottom:8px">Maksimal ${B.MAX_EXPLORE_MEASURES} metrik, supaya hasilnya masih terbaca.</div>`
+      : rest.length ? selectHtml('Tambah metrik', h` data-bi-explore-measure-add`, optionsHtml([{ id: '', label: '+ Tambah metrik' }].concat(rest), '')) : '';
     return h`${picks}${add}`;
   }
   function pickersHtml(st, f) {
@@ -222,7 +222,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
         ${view.row ? selectHtml('Baris', h` data-bi-explore-row`, optionsHtml(f.dims, view.row)) : ''}
         ${cols.length ? selectHtml('Kolom', h` data-bi-explore-col`, optionsHtml([{ id: '', label: 'Tanpa kolom' }].concat(cols), view.col || '')) : ''}
       </div>
-      <div style="${grid}" role="group" aria-label="Ukuran">${measuresHtml(f.measures)}</div>
+      <div style="${grid}" role="group" aria-label="Metrik">${measuresHtml(f.measures)}</div>
       ${SH.slicersHtml(B, { slicers: extra }, { range: view.range, site: site && view.filters[site] ? String(view.filters[site][0]) : 'all', slicerVals: view.filters }, {}, { siteDim: site, siteAttrs: h` data-bi-explore-site`, extra: extra, dims: f.dims })}
     </div>`;
   }
@@ -262,7 +262,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
   function render() {
     if (disposed || !SH.guardPage(el, 'explore.use', B)) return;
     var st = studio.get(), key = focusKey(), specs = [];
-    var page = { title: 'Explore', domain: 'Analytics Studio', subtitle: 'Jelajahi data tanpa menyimpan apa pun. Klik titik grafik, sel, atau baris untuk merinci. Ukuran hitung yang tersedia hanya yang berstatus Certified.' };
+    var page = { title: 'Explore', domain: 'Analytics Studio', subtitle: 'Jelajahi data tanpa menyimpan apa pun. Klik titik grafik, sel, atau baris untuk merinci. Metrik turunan yang tersedia hanya yang berstatus Certified.' };
     if (!modelsOf(st).length) {
       page.body = ui.emptyState({ icon: 'Layers', title: 'Belum ada model data', hint: 'Buat model data lebih dulu supaya bisa dijelajahi.' });
       draw(page);
@@ -271,8 +271,8 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     var f = fit(st), scope = SH.scopeOf();
     shown = { ds: f.ds, visuals: [], rows: [] };
     var results = view.measures.length ? resultsHtml(st, specs)
-      : h`<div class="card" data-bi-explore-no-measure>${ui.emptyState({ icon: 'Sigma', title: 'Model ini belum punya ukuran', hint: 'Tambahkan ukuran di Model Data, atau pilih model lain.', action: B.can('model.edit') ? h`<a class="btn-sm-outline" href="#/esthink-bi-model?open=${encodeURIComponent(f.ds.id)}">Buka Model Data</a>` : '' })}</div>`;
-    page.actions = h`${B.can('question.sql') ? h`<a class="btn-sm-ghost" data-variant="ghost" data-size="sm" href="#/esthink-bi-question" data-bi-explore-sql>${App.icon('FileSearch', 12)} Tulis SQL di Question</a>` : ''}
+      : h`<div class="card" data-bi-explore-no-measure>${ui.emptyState({ icon: 'Sigma', title: 'Model ini belum punya metrik', hint: 'Tambahkan metrik di Model Data, atau pilih model lain.', action: B.can('model.edit') ? h`<a class="btn-sm-outline" href="#/esthink-bi-model?open=${encodeURIComponent(f.ds.id)}">Buka Model Data</a>` : '' })}</div>`;
+    page.actions = h`${B.can('question.sql') ? h`<a class="btn-sm-ghost" data-variant="ghost" data-size="sm" href="#/esthink-bi-question?new=1" data-bi-explore-sql>${App.icon('FileSearch', 12)} Tulis SQL di Question</a>` : ''}
       <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-explore-export${shown.rows.length ? '' : h` disabled`}>${App.icon('Download', 12)} Ekspor CSV</button>`;
     var last = trail[trail.length - 1];
     var path = [].concat.apply([], trail.map(function (s) { return Object.keys(s.picks).map(function (d) { return { dim: d, value: s.picks[d] }; }); }));

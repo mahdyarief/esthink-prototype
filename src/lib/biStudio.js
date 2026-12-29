@@ -1646,6 +1646,21 @@ function measureDefById(state, id) {
   if (c) return { def: c, kind: 'metric' };
   return null;
 }
+// Format angka tidak membedakan energi dari jumlah baris pada model pipeline.
+exports.additionUnit = function additionUnit(state, id, depth = 0) {
+  const m = measureDefById(state, id)?.def;
+  if (!m) return 'int';
+  const unit = m.unit || BI_MEASURES_SEED.find(seed => seed.id === m.id)?.unit;
+  if (unit) return unit;
+  if (m.agg === 'count' || m.col === 'rows') return 'jumlah baris';
+  if (/^kwh(?:_|$)/i.test(m.col)) return 'kWh';
+  if (depth < 6 && (m.op === '+' || m.op === '-')) {
+    const a = additionUnit(state, m.a, depth + 1);
+    if (a === additionUnit(state, m.b, depth + 1)) return a;
+  }
+  return m.fmt || 'int';
+};
+
 function measureStatus(state, measureId) {
   const hit = measureDefById(state, measureId);
   if (!hit) return 'missing';
@@ -2167,21 +2182,25 @@ const dimSort = dimId => (a, b) => String(sortKey(dimId, a)).localeCompare(Strin
 // → { rows:[{ _k, [dim]:value, [measure]:number|null }], notes:[...] }
 exports.dimSort = dimSort;
 // Format angka tidak membedakan jumlah transaksi, orang, dan energi.
-exports.metricUnitErrors = (def, a, b) => {
-  // Data tersimpan sebelum penambahan unit masih memakai definisi lama.
-  const unit = m => m?.unit || BI_MEASURES_SEED.find(seed => seed.id === m?.id)?.unit || m?.fmt || 'int';
-  const left = unit(a), right = unit(b);
+exports.metricUnitErrors = (def, a, b, state = { measures: [a, b] }, add = () => {}) => {
+  const error = (field, message) => {
+    add(field, message);
+    return [message];
+  };
+  const left = exports.additionUnit(state, a?.id), right = exports.additionUnit(state, b?.id);
   const moneyA = left === 'idr', moneyB = right === 'idr';
   const label = u => u === 'idr' ? 'Rupiah' : u;
-  if (['+', '-'].includes(def.op) && left !== right)
-    return ['Satuan A dan B tidak sama untuk tambah/kurang (' + label(left) + ' dan ' + label(right) + ')'];
+  if (def.op === '+' && left !== right)
+    return error('b', 'Tidak dapat menjumlahkan ' + label(left) + ' dengan ' + label(right) + '. Pilih metrik B dengan satuan yang sama dengan A.');
+  if (def.op === '-' && left !== right)
+    return error('b', 'Satuan A dan B tidak sama untuk tambah/kurang (' + label(left) + ' dan ' + label(right) + ')');
   if (def.op === '*' && moneyA && moneyB)
-    return ['Perkalian dua Rupiah tidak valid satuannya'];
+    return error('b', 'Perkalian dua Rupiah tidak valid satuannya');
   const monetary = def.op === '/' ? moneyA && !moneyB : moneyA || moneyB;
   if (def.fmt === 'idr' && !monetary)
-    return ['Hasil bukan Rupiah. Pilih Desimal atau, untuk rasio, Persen dengan skala 100.'];
+    return error('fmt', 'Hasil bukan Rupiah. Pilih Desimal atau, untuk rasio, Persen dengan skala 100.');
   if (def.op === '/' && def.fmt === 'pct' && Number(def.scale) !== 100)
-    return ['Format Persen untuk rasio butuh skala 100'];
+    return error('scale', 'Format Persen untuk rasio butuh skala 100');
   return [];
 };
 
@@ -2545,7 +2564,7 @@ const dimLabelOf = id => (BI_DIMS.find(d => d.id === id) || { label: 'tidak dike
 // ── Widget baru ke dashboard yang sudah ada ───────────────────────────────────
 const MAX_WIDGETS = 12;
 /** Alasan dashboard tidak bisa ditambah widget lagi; kosong bila masih muat. */
-const widgetLimit = exports.widgetLimit = dash => (dash.visuals || []).length >= MAX_WIDGETS ? `Maksimal ${MAX_WIDGETS} widget per dashboard (batas performa).` : '';
+const widgetLimit = exports.widgetLimit = dash => (dash.visuals || []).length >= MAX_WIDGETS ? `Maksimal ${MAX_WIDGETS} visual per dashboard (batas performa).` : '';
 /** Tambah satu widget ke draf dashboard. → { dash } atau { error } dengan alasan yang bisa ditampilkan. */
 exports.addWidget = (dash, visual, dsId) => {
   if (!canEditDashboard(dash)) return { error: 'Anda tidak bisa mengedit dashboard ini.' };
@@ -2986,7 +3005,7 @@ function parseSqlSelectList(tokens, baseId, baseT, tableLabel) {
         if (sqlColumnInTable(ident.name, baseT)) return sqlFail(`Kolom "${ident.name}" tidak dapat dipakai sebagai dimensi atau ukuran.`);
         return sqlFail(`Kolom "${ident.name}" tidak dikenal pada tabel ${tableLabel}.`);
       }
-      if (resv.kind === 'measure') return sqlFail(`Kolom ukuran "${ident.name}" harus memakai fungsi agregasi (SUM/AVG/COUNT/MIN/MAX).`);
+      if (resv.kind === 'measure') return sqlFail(`Kolom metrik "${ident.name}" harus memakai fungsi agregasi (SUM/AVG/COUNT/MIN/MAX).`);
       if (dims.indexOf(resv.dimId) < 0) dims.push(resv.dimId);
       plainCols.push({
         raw: String(resv.col || ident.name).split('.').pop().toLowerCase(),

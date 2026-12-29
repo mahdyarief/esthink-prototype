@@ -20,7 +20,7 @@ esp.define("lib/biReportBuilder.js", function (require, module, exports) {
   };
 
   exports.publishError = function (B, draft, fields) {
-    if (!draft.visuals.length) return 'Tambahkan setidaknya satu visual sebelum publikasi.';
+    if (!draft.visuals.length) return 'Tambahkan setidaknya satu visual sebelum diterbitkan.';
     const metrics = fields.measures.concat(fields.calcs);
     for (const [i, v] of draft.visuals.entries()) {
       const label = 'Visual ' + (i + 1) + ' — ';

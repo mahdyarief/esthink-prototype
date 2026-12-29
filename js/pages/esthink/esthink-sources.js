@@ -44,6 +44,18 @@ App.page('esthink-sources', async function (el, ctx) {
       ? src.name + ' · ' + questionParams.table : '';
   }
   if (!activeLabel()) questionParams = {};
+  var query = '';
+  function applyQuery() {
+    var n = 0, q = query.trim().toLowerCase();
+    el.querySelectorAll('[data-source-row]').forEach(function (tr) {
+      var on = tr.dataset.sourceRow.indexOf(q) >= 0;
+      tr.hidden = !on;
+      if (on) n++;
+    });
+    var empty = el.querySelector('[data-source-empty]'), wrap = el.querySelector('[data-source-list]');
+    if (empty) empty.hidden = n > 0;
+    if (wrap) wrap.hidden = n === 0;
+  }
   function tablePreview(id) {
     var t = tableFor(id);
     if (!t) return h`<div style="font-size:12px;margin-bottom:10px">${id} · menunggu sinkron pertama</div>`;
@@ -310,22 +322,23 @@ App.page('esthink-sources', async function (el, ctx) {
       var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === s.connector; })[0] || null;
       var Icon = WIZ.ICON[s.connector] || 'Database';
       var meta = simMeta(s);
-      return h`<tr>
-        <td><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
+      return h`<tr data-source-row="${(s.name + ' ' + (c ? c.name : '')).toLowerCase()}">
+        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
         <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
         <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
-        <td style="font-family:var(--font-mono);font-size:12px">${s.lastSync}</td>
+        <td style="font-family:var(--font-mono);font-size:12px">${(String(s.lastSync).match(/^(.*?)(?: (\d{2}:\d{2}))?$/) || []).slice(1).filter(Boolean).map(function (part) { return h`<div style="white-space:nowrap">${part}</div>`; })}</td>
         <td data-source-status="${meta.key}">${SH.pill(meta.label, meta.tone)}</td>
         <td>${s.owner}</td>
-        <td style="${SH.STICKY_TD};white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</td>
+        <td style="${SH.STICKY_TD}"><div style="display:flex;gap:4px;white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</div></td>
       </tr>`;
     });
-    var body = h`${SH.stepBar(1)}
+    var body = h`${SH.stepBar(1, null, canQ ? { id: 'esthink-bi-question', label: 'Question' } : null)}
       ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Pilihan Question · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
       <style>
         @media(max-width:600px){
           .bi-source-list,.bi-source-list tbody,.bi-source-list tr{display:block;width:100%;min-width:0}
           .bi-source-list thead{display:none}
+          .bi-source-list tr[hidden]{display:none}
           .bi-source-list tr{padding:12px;border-bottom:1px solid var(--border-dim)}
           .bi-source-list td{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0;white-space:normal!important;position:static!important;box-shadow:none!important;overflow-wrap:anywhere}
           .bi-source-list td>*{min-width:0;max-width:100%}
@@ -335,8 +348,8 @@ App.page('esthink-sources', async function (el, ctx) {
         }
       </style>
       ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'margin-bottom:16px',
-        actions: h`<div style="display:flex;gap:6px;flex-wrap:wrap">${canQ ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-model>Lanjut ke Question</button>` : ''}${editOk ? h`<button type="button" class="btn-sm" data-source-add>${App.icon('Plus', 13)} Tambah sumber analitik</button>` : ''}</div>`,
-        body: h`<div style="overflow-x:auto"><table class="table dtable bi-source-list"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div>` })}
+        actions: editOk ? h`<button type="button" class="btn-sm" data-source-add>${App.icon('Plus', 13)} Tambah sumber analitik</button>` : '',
+        body: h`<div><style>.bi-src-table th,.bi-src-table td{white-space:normal;padding-left:8px;padding-right:8px}</style><div style="padding:10px 14px">${ui.searchInput({ placeholder: 'Cari nama atau jenis sumber…', value: query, width: 'min(320px,100%)' })}</div><div data-source-empty hidden>${ui.emptyState({ icon: 'FileSearch', title: 'Tidak ada sumber yang cocok', hint: 'Ubah kata kunci nama atau jenis sumber.' })}</div><div data-source-list style="overflow-x:auto"><table class="table dtable bi-src-table bi-source-list"><thead><tr><th>Sumber</th><th>Jenis</th><th>Tabel dipakai</th><th>Mode &amp; jadwal</th><th>Sinkron terakhir</th><th>Status</th><th>Pemilik</th>${SH.ACTION_TH}</tr></thead><tbody>${rows}</tbody></table></div></div>` })}
       ${TC.html(W, B)}
       ${WIZ.catalogHtml(B, editOk)}`;
     el.innerHTML = String(SH.touchScope(ui.esthinkPage({
@@ -348,10 +361,13 @@ App.page('esthink-sources', async function (el, ctx) {
     for (var row of list.tBodies[0].rows) {
       for (var cell of row.cells) cell.dataset.label = list.tHead.rows[0].cells[cell.cellIndex].textContent;
     }
+    applyQuery();
   }
 
   function onClick(e) {
     var t = e.target;
+    // Params dibaca saat klik: sumber terakhir yang dibuka ikut terbawa tanpa render ulang.
+    if (t.closest && t.closest('[data-bi-next]')) { e.preventDefault(); ctx.navigate('esthink-bi-question', questionParams); return; }
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, stepBtn.dataset.biStep === 'esthink-bi-question' ? questionParams : {}); return; }
     if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); } })) return;
@@ -386,13 +402,12 @@ App.page('esthink-sources', async function (el, ctx) {
       if (savedSync) ui.toast('success', 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
       return;
     }
-    if (t.closest && t.closest('[data-source-model]')) {
-      if (!SH.can('question.create')) { ui.toast('error', 'Peran akun aktif tidak berhak membuka Question.'); return; }
-      ctx.navigate('esthink-bi-question', questionParams);
-    }
   }
 
+  function onSearch(e) { query = e.detail.value; applyQuery(); }
+
   el.addEventListener('click', onClick);
+  el.addEventListener('va3:search', onSearch);
   render();
 
   return function () {
@@ -401,5 +416,6 @@ App.page('esthink-sources', async function (el, ctx) {
     if (wizHandle) { try { wizHandle.close(); } catch (e) {} wizHandle = null; }
     if (detailHandle) { try { detailHandle.close(); } catch (e) {} detailHandle = null; }
     el.removeEventListener('click', onClick);
+    el.removeEventListener('va3:search', onSearch);
   };
 });

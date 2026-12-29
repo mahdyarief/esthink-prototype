@@ -20,15 +20,15 @@ const accountName = () => { try { return window.App.state.auth.name || account()
 const fmtAt = exports.fmtAt = W.fmtAt;
 
 const KINDS = exports.KINDS = [
-  ['source', 'Sumber', 'Database', 0, 0], ['filter', 'Filter baris', 'Filter', 1, 1],
-  ['columns', 'Pilih kolom', 'ListChecks', 1, 1], ['cast', 'Ubah tipe', 'Type', 1, 1],
-  ['clean', 'Bersihkan teks', 'Eraser', 1, 1], ['dedup', 'Hapus duplikat', 'Copy', 1, 1],
-  ['fill', 'Isi nilai kosong', 'Droplet', 1, 1], ['map', 'Cocokkan kode', 'ArrowLeftRight', 1, 1],
-  ['join', 'Gabungkan kolom', 'Link2', 2, 2], ['union', 'Gabungkan baris', 'Combine', 2, 10],
-  ['aggregate', 'Agregasi', 'Group', 1, 1], ['derive', 'Kolom turunan', 'Calculator', 1, 1],
-  ['site', 'Petakan outlet', 'MapPin', 1, 1], ['check', 'Periksa', 'ShieldCheck', 1, 1],
+  ['source', 'Sumber', 'Database', 0, 0, 'Sumber'], ['filter', 'Filter baris', 'Filter', 1, 1, 'Bersihkan'],
+  ['columns', 'Pilih kolom', 'ListChecks', 1, 1, 'Bersihkan'], ['cast', 'Ubah tipe', 'Type', 1, 1, 'Bersihkan'],
+  ['clean', 'Bersihkan teks', 'Eraser', 1, 1, 'Bersihkan'], ['dedup', 'Hapus duplikat', 'Copy', 1, 1, 'Bersihkan'],
+  ['fill', 'Isi nilai kosong', 'Droplet', 1, 1, 'Bersihkan'], ['map', 'Cocokkan kode', 'ArrowLeftRight', 1, 1, 'Bersihkan'],
+  ['join', 'Gabungkan kolom', 'Link2', 2, 2, 'Gabungkan'], ['union', 'Gabungkan baris', 'Combine', 2, 10, 'Gabungkan'],
+  ['aggregate', 'Agregasi', 'Group', 1, 1, 'Ringkas'], ['derive', 'Kolom turunan', 'Calculator', 1, 1, 'Ringkas'],
+  ['site', 'Petakan outlet', 'MapPin', 1, 1, 'Gabungkan'], ['check', 'Periksa', 'ShieldCheck', 1, 1, 'Periksa'],
   ['target', 'Tujuan', 'HardDrive', 1, 1]
-].map(([kind, label, icon, min, max]) => ({ kind, label, icon, min, max }));
+].map(([kind, label, icon, min, max, group]) => ({ kind, label, icon, min, max, group })); // group: kelompok di menu Tambah langkah
 const KIND = Object.fromEntries(KINDS.map(k => [k.kind, k]));
 
 // ── Unggahan dan model lama (dipindah apa adanya dari shared/bi-studio.js) ────
@@ -392,7 +392,7 @@ const STEP = {
       const repeat = (side, from, to, keys) => {
         const nums = io.columns.slice(from, to).filter(x => x.type === 'number' && aggOf(x) === 'sum' && keys.indexOf(x.name) < 0).map(x => x.name);
         io.columns = io.columns.map((x, i) => i >= from && i < to && aggOf(x) === 'sum' ? withAgg(x, 'ulang') : x);
-        if (nums.length) io.warn('Satu baris ' + side + ' dipakai di beberapa baris hasil, jadi nilai ' + nums.join(', ') + ' berulang. Kolom itu tidak dibuatkan ukuran otomatis karena jumlahnya terhitung berkali-kali. Supaya bisa dijumlahkan, ringkas dulu masukan yang lebih rinci sampai satu baris per kunci, baru gabungkan.');
+        if (nums.length) io.warn('Satu baris ' + side + ' dipakai di beberapa baris hasil, jadi nilai ' + nums.join(', ') + ' berulang. Kolom itu tidak dibuatkan metrik otomatis karena jumlahnya terhitung berkali-kali. Supaya bisa dijumlahkan, ringkas dulu masukan yang lebih rinci sampai satu baris per kunci, baru gabungkan.');
       };
       const at = L.columns.length;
       if (leftTwice) repeat('kiri', 0, at, c.on.map(k => k.left));
@@ -450,8 +450,8 @@ const STEP = {
       ins[0].rows.forEach(r => { const k = keyOf(r, by); groups.has(k) ? groups.get(k).push(r) : groups.set(k, [r]); });
       c.aggs.forEach(a => { if (a.fn === 'avg' && colOf(ins[0].columns, a.col).fmt === 'pct') io.warn('Rata-rata dari kolom persen ' + a.col + ' bisa menyesatkan. Hitung ulang dari pembilang dan penyebutnya.'); });
       c.aggs.filter(a => colOf(io.columns, a.as).agg === 'none').forEach(a => io.warn('Kolom ' + a.as + (a.fn === 'avg' ? ' berisi rata-rata' : a.fn === 'distinct' ? ' berisi hitungan nilai unik' : ' berasal dari rata-rata, nilai unik, atau rasio')
-        + ', jadi tidak bisa dijumlahkan dan tidak dibuatkan ukuran otomatis. ' + (a.fn === 'distinct' ? 'Untuk rata-rata, simpan' : 'Simpan') + ' jumlah dan hitungannya, lalu buat metrik pembagian di Metric Builder.'));
-      c.aggs.filter(a => colOf(io.columns, a.as).agg === 'ulang').forEach(a => io.warn('Nilai ' + a.col + ' berulang setelah Gabungkan kolom, jadi jumlah ' + a.as + ' terhitung berkali-kali dan tidak dibuatkan ukuran otomatis. Ringkas dulu masukan yang lebih rinci sampai satu baris per kunci, baru gabungkan.'));
+        + ', jadi tidak bisa dijumlahkan dan tidak dibuatkan metrik otomatis. ' + (a.fn === 'distinct' ? 'Untuk rata-rata, simpan' : 'Simpan') + ' jumlah dan hitungannya, lalu buat metrik pembagian di Metric Builder.'));
+      c.aggs.filter(a => colOf(io.columns, a.as).agg === 'ulang').forEach(a => io.warn('Nilai ' + a.col + ' berulang setelah Gabungkan kolom, jadi jumlah ' + a.as + ' terhitung berkali-kali dan tidak dibuatkan metrik otomatis. Ringkas dulu masukan yang lebih rinci sampai satu baris per kunci, baru gabungkan.'));
       const calc = (a, rows) => {
         if (a.fn === 'count') return rows.length;
         const vals = rows.map(r => r[a.col]).filter(v => !blank(v));
@@ -470,8 +470,8 @@ const STEP = {
       : c.bIsNumber && parseNumericText(c.b) === null ? [need('Nilai pembanding rumus harus angka.')] : lost(has, c.bIsNumber ? [c.a] : [c.a, c.b]),
     shape: (c, ins, legacy) => Object.assign(same(ins), { columns: putCol(ins[0].columns, withAgg({ name: c.as, label: c.as, type: 'number' }, derivedAgg(c, ins[0].columns, legacy))), siteColumn: c.as === ins[0].siteColumn ? null : ins[0].siteColumn }),
     run: (c, ins, io) => {
-      if (colOf(io.columns, c.as).agg === 'none') io.warn('Kolom ' + c.as + ' tidak bisa dijumlahkan, jadi tidak dibuatkan ukuran otomatis. Simpan kolom jumlahnya, lalu buat rumus ini di Metric Builder.');
-      if (colOf(io.columns, c.as).agg === 'ulang') io.warn('Kolom ' + c.as + ' memakai nilai yang berulang setelah Gabungkan kolom, jadi tidak dibuatkan ukuran otomatis.');
+      if (colOf(io.columns, c.as).agg === 'none') io.warn('Kolom ' + c.as + ' tidak bisa dijumlahkan, jadi tidak dibuatkan metrik otomatis. Simpan kolom jumlahnya, lalu buat rumus ini di Metric Builder.');
+      if (colOf(io.columns, c.as).agg === 'ulang') io.warn('Kolom ' + c.as + ' memakai nilai yang berulang setelah Gabungkan kolom, jadi tidak dibuatkan metrik otomatis.');
       return ins[0].rows.map(r => {
         const a = parseNumericText(r[c.a]), b = parseNumericText(c.bIsNumber ? c.b : r[c.b]);
         const v = a === null || b === null || c.op === '/' && b === 0 ? null : c.op === '+' ? a + b : c.op === '-' ? a - b : c.op === '*' ? a * b : a / b;

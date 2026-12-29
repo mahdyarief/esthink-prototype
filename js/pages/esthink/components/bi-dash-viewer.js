@@ -261,7 +261,7 @@ import './bi-drill-menu.js';
       el.innerHTML = String(ui.esthinkPage({
         title: 'Dashboard', domain: 'Analytics Studio · Langkah 5',
         subtitle: 'Template domain dari Estrada dan dashboard buatan tim. Template bisa disalin lalu diubah sendiri; isinya tetap dibatasi site yang ditugaskan ke tiap user.',
-        actions: canCreate ? h`<button type="button" class="btn-sm" data-bi-new-report>${App.icon('Plus', 13)} Report baru</button>` : '',
+        actions: canCreate ? h`<button type="button" class="btn-sm" data-bi-new-report>${App.icon('Plus', 13)} Buat dashboard</button>` : '',
         body: h`<div>${SH.stepBar(5)}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" role="group" aria-label="Filter domain">${chipBtns}</div>
           ${archiveChip ? h`<div style="margin-bottom:12px">${archiveChip}</div>` : ''}
@@ -585,7 +585,7 @@ import './bi-drill-menu.js';
       }
 
       var pinBtn = dash.status === 'Draf'
-        ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" disabled title="Publikasikan dulu supaya bisa ditampilkan di Intelligence">${dash.pinned ? h`${App.icon('PinOff', 12)} Lepas dari Intelligence` : h`${App.icon('Pin', 12)} Tampilkan di Intelligence`}</button>`
+        ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" disabled title="Terbitkan dulu supaya bisa ditampilkan di Intelligence">${dash.pinned ? h`${App.icon('PinOff', 12)} Lepas dari Intelligence` : h`${App.icon('Pin', 12)} Tampilkan di Intelligence`}</button>`
         : h`<button type="button" class="${dash.pinned ? 'btn-sm' : 'btn-sm-outline'}" data-variant="${dash.pinned ? '' : 'outline'}" data-size="sm" aria-pressed="${dash.pinned ? 'true' : 'false'}" data-bi-toggle-pin title="${dash.pinned ? 'Sedang tampil di menu Intelligence › ' + dom + '. Klik untuk melepas.' : 'Tampilkan sebagai menu di Intelligence › ' + dom}">${dash.pinned ? h`${App.icon('PinOff', 12)} Lepas dari Intelligence` : h`${App.icon('Pin', 12)} Tampilkan di Intelligence`}</button>`;
       var controls = showControls(dash);
       var canCreate = canDo('dashboard.create');

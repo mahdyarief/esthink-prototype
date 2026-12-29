@@ -26,12 +26,12 @@
     id: 'gap-i-s12-explore', group: 'Analytics Studio — Explore', title: 'Pivot Pendapatan per Region, filter satu outlet, ekspor CSV',
     goal: 'Di Explore, kelompokkan Pendapatan per Region, lalu saring ke satu outlet tanpa menyimpan apa pun. Terakhir ekspor CSV: isinya mengikuti pilihan yang terlihat dan hak akses outlet akun.',
     role: 'Pengguna perusahaan KRI', email: 'store@kri.test',
-    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Buka Explore (Analytics Studio). Model data awal Kinerja Outlet (Retail & F&B). Grafik dipilih otomatis, dan ukuran bisa ditambah sampai lima. Explore baru menyimpan bila Anda menekan Simpan ke dashboard; bab ini tidak memerlukannya. Angka adalah data contoh lokal 1–25 Nov 2026.',
+    prerequisite: 'Masuk sebagai store@kri.test (demo-user). Buka Explore (Analytics Studio). Model data awal Kinerja Outlet (Retail & F&B). Grafik dipilih otomatis, dan metrik bisa ditambah sampai lima. Explore baru menyimpan bila Anda menekan Simpan ke dashboard; bab ini tidak memerlukannya. Angka adalah data contoh lokal 1–25 Nov 2026.',
     fr: ['FR-S12'],
     outcome: 'Grafik dan tabel menunjukkan Pendapatan per Region (Jakarta, Surabaya, Bandung). Setelah filter Kelapa Gading Flagship, hanya tersisa satu baris, Jakarta, berisi pendapatan outlet itu. Ekspor CSV terunduh (explore.csv) dan langkah selesai.',
     startRoute: 'esthink-bi-explore',
     steps: [
-      { instruction: 'Pada Baris pilih Region, dan pastikan ukuran pertama adalah Pendapatan. Lalu ganti Semua outlet menjadi Kelapa Gading Flagship. Hasilnya harus tinggal satu baris. Terakhir klik Ekspor CSV. Ekspor dengan pilihan lain tetap mengunduh, tetapi tidak memajukan langkah.', target: '[data-bi-explore-export]', event: 'gap-i-s12-exported' },
+      { instruction: 'Pada Baris pilih Region, dan pastikan metrik pertama adalah Pendapatan. Lalu ganti Semua outlet menjadi Kelapa Gading Flagship. Hasilnya harus tinggal satu baris. Terakhir klik Ekspor CSV. Ekspor dengan pilihan lain tetap mengunduh, tetapi tidak memajukan langkah.', target: '[data-bi-explore-export]', event: 'gap-i-s12-exported' },
     ],
   },
   {
