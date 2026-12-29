@@ -2160,6 +2160,50 @@ const dimSort = dimId => (a, b) => String(sortKey(dimId, a)).localeCompare(Strin
 // query({ dims:[id], measures:[id], filters:{ dimId:[values] }, from, to, measureDefs, calcDefs })
 // → { rows:[{ _k, [dim]:value, [measure]:number|null }], notes:[...] }
 exports.dimSort = dimSort;
+// Kolom tanggal bisa berganti nama saat pipeline mengelompokkan data.
+function dateKey(columns) {
+  const dates = (columns || []).filter(c => c.type === 'date');
+  return (dates.find(c => c.name === 'date') || dates[0])?.name;
+}
+function includeDate(span, date) {
+  if (!date) return;
+  if (!span.from || date < span.from) span.from = date;
+  if (!span.to || date > span.to) span.to = date;
+}
+function dataRange(rows, columns) {
+  const key = dateKey(columns), span = {};
+  if (key) rows.forEach(row => includeDate(span, row[key]?.slice(0, 10)));
+  return span.from ? span : null;
+}
+exports.dataRange = dataRange;
+exports.initialPeriod = span => {
+  const d = exports.DEFAULT_RANGE;
+  return span && (span.to < d.from || span.from > d.to) ? span : d;
+};
+function inPeriod(date, from, to) {
+  return !(from || to) || !!date && (!from || date >= from) && (!to || date <= to);
+}
+exports.periodRows = (rows, columns, period) => {
+  const key = dateKey(columns);
+  return key ? rows.filter(row => inPeriod(row[key]?.slice(0, 10), period.from, period.to)) : rows;
+};
+function timeMode(tables) {
+  const timed = tables.filter(id => dateKey(BI_TABLES[id]?.columns) || BI_TABLES[id]?.rows[0]?.month);
+  return !timed.length ? 'fixed' : timed.length === tables.length ? 'dated' : 'mixed';
+}
+exports.timeMode = timeMode;
+exports.reportTime = (dash, state) => {
+  const ids = (dash.visuals || []).flatMap(v => v.values || []);
+  const tables = ids.flatMap(id => tablesOfMeasure(id, state.measures, state.calcs));
+  return timeMode(tables.length ? tables : state.datasets.find(d => d.id === dash.dataset)?.tables || []);
+};
+exports.periodLabel = span => span?.from ? span.from + ' – ' + span.to : 'tanggal tidak diketahui';
+exports.coverageLabel = stats => (stats || []).map(x =>
+  (x.fixed ? 'Seluruh data · ' : '') + (x.from || x.fixed ? exports.periodLabel(x) + ' · ' : '') +
+  x.count.toLocaleString('id-ID') + ' baris' + (x.fixed ? ' tanpa tanggal' : '') +
+  (x.aggregations.length ? ' · ' + x.aggregations.join(', ') : '')
+).join(' | ');
+
 function runQuery({
   dims = [],
   measures = [],
@@ -2199,6 +2243,10 @@ function runQuery({
       if (!info || (!info.orgData && !info.mapped)) return { rows: [], notes: [], denied: true };
     }
   }
+  const stats = new Map();
+  const mode = timeMode([...base].map(id => mById[id].table));
+  // Jangan menggabungkan pembilang terfilter dengan penyebut sepanjang waktu.
+  if (mode === 'mixed' && (from || to)) return { rows: [], mixed: true, notes: [], total: () => ({}) };
   const fm = from?.slice(0, 7),
     tm = to?.slice(0, 7);
   for (const mid of base) {
@@ -2206,13 +2254,23 @@ function runQuery({
     const t = BI_TABLES[m.table];
     if (!t) return { rows: [], notes: [], denied: true };
     const info = limited ? infoForTable(t) : null;
+    const keyDate = dateKey(t.columns);
+    // Dua ukuran pada baris yang sama dihitung sekali, kecuali cakupan zonanya berbeda.
+    const scopeId = JSON.stringify([m.table, m.filterZone]);
+    const firstMeasure = !stats.has(scopeId);
+    if (firstMeasure) stats.set(scopeId, {
+      fixed: mode === 'fixed', ...(mode === 'fixed' && t.inputRange), count: 0, aggregations: []
+    });
+    const stat = stats.get(scopeId);
+    stat.aggregations.push((m.agg || 'sum').toUpperCase() + '(' + m.col + ')');
     const usable = dims.filter(d => BI_DIMS.find(x => x.id === d)?.tables.includes(m.table));
     if (usable.length < dims.length) notes.add(`${m.label} tidak punya ${dims.filter(d => !usable.includes(d)).map(d => BI_DIMS.find(x => x.id === d)?.label).join(', ')}`);
     for (const row of t.rows) {
       if (limited && info && !rowAllowedByScope(info, row, scopeKeys)) continue;
       if (m.filterZone && row.zona && row.zona !== m.filterZone) continue;
-      if (row.date && (from && row.date < from || to && row.date > to)) continue;
-      if (row.month && (fm && row.month < fm || tm && row.month > tm)) continue;
+      const date = keyDate && row[keyDate]?.slice(0, 10);
+      if (keyDate && !inPeriod(date, from, to)) continue;
+      if (!keyDate && row.month && (fm && row.month < fm || tm && row.month > tm)) continue;
       let skip = false;
       for (const [fd, vals] of Object.entries(filters)) {
         if (!vals?.length) continue;
@@ -2224,6 +2282,10 @@ function runQuery({
       }
       if (skip) continue;
       if (usable.length < dims.length) continue;
+      if (firstMeasure) {
+        stat.count++;
+        includeDate(stat, date || row.month);
+      }
       const key = dims.map(d => dimValue(d, row)).join('§');
       if (!groups.has(key)) groups.set(key, {
         _k: key,
@@ -2294,6 +2356,7 @@ function runQuery({
   };
   return {
     rows,
+    coverage: [...stats.values()],
     notes: [...notes],
     denied: false,
     total
@@ -2304,7 +2367,7 @@ function runQuery({
 /** Apakah tabel punya data untuk seluruh periode pembanding. Tabel bulanan hanya bisa membandingkan bulan utuh yang tidak beririsan. */
 function tableCovers(t, now, past) {
   const first = k => t.rows.reduce((a, r) => r[k] && (!a || r[k] < a) ? r[k] : a, '');
-  const date = first('date');
+  const date = first(dateKey(t.columns));
   if (date) return date <= past.from;
   const month = first('month');
   const span = r => (r.to.slice(0, 4) - r.from.slice(0, 4)) * 12 + (r.to.slice(5, 7) - r.from.slice(5, 7));
@@ -2641,8 +2704,8 @@ function runQuestion(question, state, opts) {
       dims,
       measures,
       filters,
-      from: opts.from,
-      to: opts.to,
+      from: opts.from || question.range?.from,
+      to: opts.to || question.range?.to,
       measureDefs,
       calcDefs
     });
@@ -2665,7 +2728,7 @@ function runQuestion(question, state, opts) {
     rows = rows.slice(0, MAX_QUESTION_ROWS);
     truncated = true;
   }
-  return { rows, notes: res.notes || [], truncated, error: null, denied: !!res.denied };
+  return { rows, coverage: res.coverage, notes: res.notes || [], truncated, error: null, denied: !!res.denied };
 }
 exports.runQuestion = runQuestion;
 function sqlFail(reason) {
@@ -3172,10 +3235,7 @@ function questionToModel(question, state, opts) {
     domain: opts.domain || 'Retail & F&B',
     siteDim: 'outlet',
     siteMapped,
-    range: opts.range || {
-      from: '2026-11-01',
-      to: BI_TODAY
-    },
+    range: opts.range || question.range || { ...exports.DEFAULT_RANGE },
     version: 1,
     status: 'Terbit',
     updated: '25 Nov 2026',
@@ -3330,6 +3390,7 @@ function syncModelTables(state) {
       name: ds.tableName || ds.name || mdlId,
       label: ds.tableLabel || ds.name || mdlId,
       kind: 'fakta',
+      inputRange: ds.inputRange,
       rows: ds.modelRows,
       columns: tableCols,
       siteDim: ds.siteDim || null,

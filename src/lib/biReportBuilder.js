@@ -5,10 +5,12 @@ esp.define("lib/biReportBuilder.js", function (require, module, exports) {
   exports.firstVisual = function (B, st, ds, choice) {
     const fields = B.fieldsOf(ds, st.measures, st.calcs);
     const tables = ds.tables.filter(id => B.BI_TABLES[id] && fields.measures.some(m => m.table === id));
+    const preferred = B.tablesOfMeasure(choice.metric, st.measures, st.calcs)[0];
     const table = tables.includes(choice.table) ? choice.table :
-      (tables.includes('transactions') ? 'transactions' : tables[0]);
+      tables.includes(preferred) ? preferred : (tables.includes('transactions') ? 'transactions' : tables[0]);
     const dims = fields.dims.filter(d => d.tables.includes(table));
-    const metrics = fields.measures.filter(m => m.table === table);
+    const metrics = fields.measures.filter(m => m.table === table).concat(fields.calcs.filter(m =>
+      B.tablesOfMeasure(m.id, st.measures, st.calcs).every(id => id === table)));
     const dim = dims.find(d => d.id === choice.dim) || dims.find(d => d.id === ds.siteDim) || dims[0];
     const metric = metrics.find(m => m.id === choice.metric) || metrics.find(m => m.id === 'pendapatan') || metrics[0];
     const name = metric ? metric.label + (dim ? ' per ' + dim.label : '') : '';

@@ -63,7 +63,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var measureDefs = st.measures, calcDefs = st.calcs;
     var F = B.fieldsOf(ds, measureDefs, calcDefs);
     var rg = ds.range || B.DEFAULT_RANGE;
-    var rgLabel = rg.from.slice(0, 7) === rg.to.slice(0, 7) ? '1–25 Nov' : 'Jun–Nov';
+    var rgLabel = B.reportTime({ dataset: ds.id }, st) === 'fixed' ? 'Seluruh data · ' + B.periodLabel(ds.inputRange) : B.periodLabel(rg);
     var retail = ds.id === 'ds-kinerja';
     var isQuestion = ds.origin === 'question';
     var question = isQuestion ? (st.questions || []).find(function (x) { return x.id === ds.questionId; }) : null;
@@ -301,7 +301,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       ? h`<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-use-builder>${App.icon('PenTool', 12)} Pakai di Report Builder</button>`
       : '';
     var nextStepBtn = SH.can('metric.create')
-      ? h`<a href="#/esthink-bi-metric" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-metric" aria-label="Langkah berikutnya: Metric Builder">${App.icon('ArrowRight', 12)} Langkah berikutnya: Metric Builder</a>`
+      ? h`<a href="#/esthink-bi-metric?dataset=${encodeURIComponent(ds.id)}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-metric" aria-label="Langkah berikutnya: Metric Builder">${App.icon('ArrowRight', 12)} Langkah berikutnya: Metric Builder</a>`
       : '';
     var publishBtn = (canEditModel() && ownerSelf)
       ? h`<button type="button" class="btn-sm" data-bi-model-publish>${App.icon('Upload', 13)} Terbitkan versi baru</button>`
@@ -313,14 +313,14 @@ App.page('esthink-bi-model', async function (el, ctx) {
       domain: 'Analytics Studio · Langkah 3',
       subtitle: 'Satukan tabel dari berbagai sumber: tentukan peran field, relasi, ukuran hitung, dan siapa boleh melihat baris mana.',
       actions: actions,
-      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar(3)}${originCard}${locationCard}${freshCard}${columnsCard}${tablesCard}${relCard}<div class="g2" style="align-items:start;margin-bottom:16px">${dimsCard}${measCard}</div>${calcsCard}${usageCard}${securityCard}</div>`
+      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar(3, { dataset: ds.id })}${originCard}${locationCard}${freshCard}${columnsCard}${tablesCard}${relCard}<div class="g2" style="align-items:start;margin-bottom:16px">${dimsCard}${measCard}</div>${calcsCard}${usageCard}${securityCard}</div>`
     }));
   }
 
   function onClick(e) {
     var t = e.target;
     var stepBtn = t.closest && t.closest('[data-bi-step]');
-    if (stepBtn) { ctx.navigate(stepBtn.getAttribute('data-bi-step')); return; }
+    if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, stepBtn.dataset.biStep === 'esthink-bi-metric' ? { dataset: dsId } : {}); return; }
     var openQ = t.closest && t.closest('[data-bi-model-open-q]');
     if (openQ) { App.navigate('esthink-bi-question', { open: openQ.getAttribute('data-bi-model-open-q') }); return; }
     if (t.closest && t.closest('[data-bi-model-use-builder]')) { if (!SH.can('dashboard.create')) { ui.toast('error', 'Akun ini tidak berhak membuka Report Builder.'); return; } App.navigate('esthink-bi-builder', { newReport: 1, dataset: dsId }); return; }
@@ -444,7 +444,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
   }
   function onChange(e) {
     var t = e.target;
-    if (t.matches && t.matches('[data-bi-model-ds]')) { dsId = t.value; render(); return; }
+    if (t.matches && t.matches('[data-bi-model-ds]')) { dsId = t.value; history.replaceState(null, '', '#/esthink-bi-model?open=' + encodeURIComponent(dsId)); render(); return; }
     if (!canEditModel()) return;
     if (t.matches && t.matches('[data-bi-model-mode]')) {
       var curSt = studio.get();

@@ -163,12 +163,14 @@ import './bi-drill-menu.js';
       Object.keys(trail).forEach(function (vid) { if (trail[vid].every(function (p) { return dims.indexOf(p.to) >= 0; })) drillPath[vid] = trail[vid]; });
     }
     /** Alamat mengikuti tampilan. "Lihat sebagai" sengaja tidak ikut karena hanya pratinjau akses. */
-    function syncUrl(ds) {
+    function syncUrl(ds, fixed) {
       var link = Object.assign({}, slicerVals);
       if (site !== 'all') link[ds.siteDim] = [site];
-      var next = '#/' + ctx.navId + '?' + new URLSearchParams(Object.assign({ open: openId }, B.viewParams({ range: range, compare: compare, filters: link, cross: cross })));
+      var params = B.viewParams({ range: range, compare: compare, filters: link, cross: cross });
+      if (fixed) { delete params.dari; delete params.sampai; delete params.banding; }
+      var next = '#/' + ctx.navId + '?' + new URLSearchParams({ open: openId, ...params });
       var trail = JSON.stringify(drillPath);
-      if (viewUrl && (next !== viewUrl || trail !== viewTrail)) history.replaceState({ dashTrail: drillPath }, '', next);
+      if (viewUrl ? next !== viewUrl || trail !== viewTrail : next !== location.hash) history.replaceState({ dashTrail: drillPath }, '', next);
       viewUrl = next; viewTrail = trail;
     }
     // Klik dari keyboard tidak punya koordinat, jadi menu ditaruh di bawah elemennya.
@@ -358,7 +360,9 @@ import './bi-drill-menu.js';
       var modelDims = F.dims.map(function (d) { return d.id; });
       if (revoked) { if (!range) range = App.clone(dash.range || B.DEFAULT_RANGE); }
       else if (!viewRead) { viewRead = true; readView(dash, ds, modelDims); }
-      if (!revoked) syncUrl(ds);
+      var time = !revoked && B.reportTime(dash, st);
+      if (time === 'fixed') compare = null;
+      if (!revoked) syncUrl(ds, time === 'fixed');
       var dom = B.dashDomain(dash);
       var isQ = !!(ds && ds.origin === 'question');
       var fresh = null;
@@ -567,7 +571,7 @@ import './bi-drill-menu.js';
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
             ${App.icon('MonitorPlay', 18)}
             <div style="font-size:18px;font-weight:700;color:var(--text-100)">${dash.name}</div>
-            <span style="font-size:12px;color:var(--text-300)">${siteText} · ${range.from} – ${range.to}</span>
+            <span style="font-size:12px;color:var(--text-300)">${siteText} · ${time === 'fixed' ? 'Seluruh data' : B.periodLabel(range)}</span>
             <span style="margin-left:auto;font-size:12px;color:var(--text-200);display:inline-flex;align-items:center;gap:6px">${App.icon('RefreshCw', 12)} Diperbarui ${tick.toLocaleTimeString('id-ID')} · tiap
               <select aria-label="Interval pembaruan" data-bi-tv-every class="select" style="width:auto;padding:3px 6px">${INTERVALS.map(function (p) { return h`<option value="${p[0]}"${every === p[0] ? h` selected` : ''}>${p[1]}</option>`; })}</select>
             </span>
@@ -614,7 +618,7 @@ import './bi-drill-menu.js';
       </div>`;
       var alertPanel = breachCard || alertBlockedCard;
       var topRow = revoked ? '' : h`<div style="display:grid;grid-template-columns:${alertPanel ? '2fr 1fr' : '1fr'};gap:10px;margin-bottom:10px">${summaryCard}${alertPanel}</div>`;
-      var slicerCard = (revoked || !ds) ? '' : h`<div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: effectiveSite, slicerVals: slicerVals, compare: compare }, {}, { siteDim: ds.siteDim, dims: F.dims, readOnly: true })}${!isQ ? h`<span style="margin-left:auto;min-width:0;max-width:100%">${viewAsHtml(ds)}</span>` : ''}</div>`;
+      var slicerCard = (revoked || !ds) ? '' : h`<div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">${SH.slicersHtml(B, dash, { range: range, site: effectiveSite, slicerVals: slicerVals, compare: compare }, {}, { time: time, siteDim: ds.siteDim, dims: F.dims, readOnly: true })}${!isQ ? h`<span style="margin-left:auto;min-width:0;max-width:100%">${viewAsHtml(ds)}</span>` : ''}</div>`;
 
       el.innerHTML = String(ui.esthinkPage({
         title: dash.name,

@@ -109,6 +109,7 @@ import '../../../../src/lib/format.js';
         if (hit) pipe = hit.name;
         wantedPipe = '';
       }
+      var active = pipes.find(p => p.id === runs[detail]?.pipeId) || pipes.find(p => p.name === (runs[detail]?.pipe || pipe));
       var names = Array.from(new Set(pipes.concat(runs.map(function (r) { return { name: r.pipe }; })).map(function (p) { return p.name; }).filter(Boolean)));
       if (names.indexOf(pipe) < 0) pipe = 'semua';
       var rows = [], failed = runs.filter(STATUS.gagal).length;
@@ -122,7 +123,7 @@ import '../../../../src/lib/format.js';
             <label style="font-size:11px;color:var(--text-300)">Status<select aria-label="Filter status pipeline" data-bi-mon-status class="select" style="display:block;margin-top:4px">${[['semua', 'Semua status'], ['gagal', 'Gagal saja'], ['sebagian', 'Sebagian'], ['ok', 'Berhasil']].map(option(status))}</select></label>
             <label style="font-size:11px;color:var(--text-300);max-width:100%">Pipeline<select aria-label="Filter nama pipeline" data-bi-mon-pipe class="select" style="display:block;margin-top:4px;max-width:100%">${[['semua', 'Semua pipeline']].concat(names.map(function (n) { return [n, n]; })).map(option(pipe))}</select></label>
             ${edit ? h`<a href="#/esthink-bi-prep" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-mon-to-prep>${App.icon('ArrowLeft', 12)} Data Preparation</a>
-            <a href="#/esthink-bi-model" class="btn-sm" data-bi-next-step="esthink-bi-model" aria-label="Langkah berikutnya: Model & Metrik" style="margin-left:auto">${App.icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a>` : ''}
+            <a href="#/esthink-bi-model?${new URLSearchParams(P.modelParams(studio.get(), active)).toString()}" class="btn-sm" data-bi-next-step="esthink-bi-model" aria-label="Langkah berikutnya: Model & Metrik" style="margin-left:auto">${App.icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a>` : ''}
             <span role="status" style="font-size:11.5px;color:var(--text-300)">${rows.length} eksekusi ditampilkan · ${failed} gagal</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0">

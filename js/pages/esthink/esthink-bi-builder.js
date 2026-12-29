@@ -52,7 +52,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   }
   if (!initial) initial = SH.blankReport(B, st0);
   var starting = !!(ctx.params && ctx.params.newReport && !ctx.params.open);
-  var choice = {};
+  var choice = { metric: ctx.params?.metric };
+  if (starting) initial.range = B.readViewParams(ctx.params, []).range || initial.range;
   var exampleModel = initial.dataset;
   var draft = initial;
   var reportStyle = h`<style>
@@ -114,23 +115,21 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (isNaN(d.getTime())) return String(iso);
     try { return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }); } catch (e) { return String(iso); }
   }
-  function widgetMetaHtml(v) {
+  function widgetMetaHtml(v, vdata) {
     var st = studio.get();
     var ds = dsOf();
     if (!ds) return '';
     var fresh = ds && ds.origin === 'question' && typeof B.freshness === 'function' ? B.freshness(ds, st) : null;
     if (v.type === 'text') return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px"><span><b>Terakhir diperbarui:</b> ${fresh ? fresh.text : '—'}</span> · <span><b>Cakupan:</b> — (catatan teks)</span> · <span><b>Metode:</b> teks manual</span></div>`;
-    var vdata = { rows: [], denied: false };
-    try { vdata = SH.visualData(B, v, { measureDefs: st.measures, calcDefs: st.calcs, filters: {}, from: range.from, to: range.to }) || vdata; } catch (e) { vdata = { rows: [], denied: false }; }
     if (vdata.denied) {
       return h`<div data-bi-widget-meta="${v.id}" data-bi-widget-meta-denied="1" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px"><span><b>Terakhir diperbarui:</b> —</span> · <span><b>Cakupan:</b> widget tidak dapat diakses</span> · <span><b>Metode:</b> —</span></div>`;
     }
     var labels = (v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).label; });
     var descs = (v.values || []).map(function (id) { return SH.measureOf(id, st.measures, st.calcs).desc; }).filter(Boolean);
     var rows = vdata.rows ? vdata.rows.length : 0;
-    var partial = isPartialRange();
+    var fixed = vdata.coverage?.some(x => x.fixed);
     var freshPill = fresh && fresh.kind !== 'ok' ? SH.pill(fresh.kind === 'failed' ? 'Gagal memuat' : 'Data lama', fresh.kind === 'failed' ? 'bad' : 'warn') : '';
-    return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span><b>Terakhir diperbarui:</b> ${fresh ? fresh.text : fmtDateLong(range.to) + ' (simulasi)'}</span><span>·</span><span><b>Cakupan:</b> ${labels.length ? rows + ' baris hasil (simulasi)' : 'belum ada ukuran'}</span><span>·</span><span><b>Metode:</b> ${labels.length ? 'Metric Engine — ' + labels.join(', ') : '—'}${descs.length ? h` · ${descs[0]}` : ''}</span>${freshPill}${partial ? SH.pill('Periode parsial', 'warn') : SH.pill('Periode lengkap', 'ok')}</div>`;
+    return h`<div data-bi-widget-meta="${v.id}" style="font-size:11px;color:var(--text-300);line-height:1.5;border-top:1px solid var(--border-dim);padding-top:6px;margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span><b>Terakhir diperbarui:</b> ${fresh ? fresh.text : fmtDateLong(range.to) + ' (simulasi)'}</span><span>·</span><span><b>Cakupan:</b> ${labels.length ? rows + ' baris hasil (simulasi)' : 'belum ada ukuran'}</span><span>·</span><span><b>Metode:</b> ${labels.length ? 'Metric Engine — ' + labels.join(', ') : '—'}${descs.length ? h` · ${descs[0]}` : ''}</span>${freshPill}${fixed ? SH.pill('Tanpa tanggal', 'neutral') : isPartialRange() ? SH.pill('Periode parsial', 'warn') : SH.pill('Periode lengkap', 'ok')}</div>`;
   }
   function shareScheduleHtml() {
     return h`<div>${gapBPanelHtml()}${shareScheduleInner()}</div>`;
@@ -916,7 +915,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         </div>
         <section class="card px-[15px] py-[15px]" aria-live="polite" data-bi-preview>
           <h3>3. Pratinjau data contoh</h3>
-          <small>${fmtDateLong(range.from)} – ${fmtDateLong(range.to)}</small>
+          <small>${B.coverageLabel(result?.coverage)}</small>
           ${preview}
           <p>Draf akan disimpan di browser ini. Di editor, atur visual dan filter lalu pilih <b>Publikasikan</b> untuk menampilkan report di Dashboard.</p>
           <button class="btn-sm" type="button" data-bi-create${error || !metric ? h` disabled` : ''}>${App.icon('Save', 14)} Buat draf & buka editor</button>
@@ -1027,7 +1026,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         onPick: pick
       });
       if (built.chartSpec) cardSpecs.push({ vid: v.id, spec: built.chartSpec, onPick: pick });
-      var meta = widgetMetaHtml(v);
+      var meta = widgetMetaHtml(v, built.data);
       // App.h returns Trusted, not a string: never call string methods on built.html.
       // built.html is already a Trusted h template from visualCardHtml; interpolate it as-is.
       // Metadata is inserted into the card root via DOM after render (see below), so the
@@ -1039,7 +1038,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var canvas = h`<main style="min-width:0">
       <div class="card px-[10px] py-[10px]" style="margin-bottom:10px;display:flex;flex-direction:row;gap:10px;align-items:center;flex-wrap:wrap">
         <div style="width:100%">${reportIdentity()}</div>
-        ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { siteDim: ds.siteDim, dims: F.dims })}
+        ${SH.slicersHtml(B, draft, { range: range, site: site, slicerVals: slicerVals, compare: compare }, {}, { time: B.reportTime(draft, st), siteDim: ds.siteDim, dims: F.dims })}
       </div>
       ${cross ? SH.crossTag(B, cross, 'Difilter dari visual: ') : ''}
       ${!cards.length ? ui.inlineNotice({ tone: 'info', body: 'Kanvas masih kosong. Tambah visual, lalu pilih dimensi dan metrik di panel Data sebelum publikasi.' }) : ''}

@@ -235,6 +235,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     q = q || {};
     var kind = q.kind === 'sql' ? 'sql' : 'builder';
     var out = {
+      range: q.range || B.DEFAULT_RANGE,
       sourceId: String(q.sourceId || ''),
       table: String(q.table || ''),
       base: String(q.base || ''),
@@ -310,7 +311,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         parts.push(h`<div role="alert" style="font-size:12px;color:var(--warn);margin-bottom:8px">${preview.freshnessText || 'Data lama.'}</div>`);
       }
       if (!preview.rows.length) {
-        parts.push(h`<div role="status" style="font-size:12.5px;color:var(--text-300)">Tidak ada hasil. Hapus beberapa filter atau pilih tabel lain, lalu jalankan kembali.</div>`);
+        parts.push(h`<div role="status" style="font-size:12.5px;color:var(--text-300)">Tidak ada hasil. ${B.coverageLabel(preview.coverage)}. Hapus beberapa filter atau pilih tabel lain, lalu jalankan kembali.</div>`);
       } else {
         var shown = preview.rows.slice(0, 50);
         var head = dims.map(function (id) {
@@ -328,7 +329,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
           }))}</tr>`;
         });
         parts.push(h`<div style="max-height:360px;overflow:auto"><table class="table dtable"><thead><tr>${head}</tr></thead><tbody>${bodyRows}</tbody></table></div>`);
-        var summary = (shown.length < preview.total ? shown.length + ' dari ' : '') + preview.total + ' baris';
+        var summary = (shown.length < preview.total ? shown.length + ' dari ' : '') + preview.total + ' baris hasil · ' + B.coverageLabel(preview.coverage);
         if (preview.truncated) summary += ' · dipotong pada batas ' + (B.MAX_QUESTION_ROWS || 10000).toLocaleString('id-ID') + ' baris';
         if (preview.freshnessText && s !== 'stale') summary += ' · ' + preview.freshnessText;
         parts.push(h`<div role="status" style="font-size:11.5px;color:var(--text-300);margin-top:7px">${summary}</div>`);
@@ -342,6 +343,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
   function draftSnapshot() {
     return {
       id: draft.id, name: draft.name, desc: draft.desc, kind: draft.kind,
+      range: draft.range || B.DEFAULT_RANGE,
       sourceId: draft.sourceId, table: draft.table, base: draft.base,
       dims: (draft.dims || []).slice(), measures: (draft.measures || []).slice(),
       filters: App.clone(draft.filters || {}), sql: draft.sql || ''
@@ -400,7 +402,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         replacePreview();
         return;
       }
-      var res = B.runQuestion(draftSnapshot(), st, { from: B.DEFAULT_RANGE.from, to: B.BI_TODAY });
+      var res = B.runQuestion(draftSnapshot(), st, draft.range || B.DEFAULT_RANGE);
       if (res.error) {
         preview = Object.assign(emptyPreview(), { state: 'error', error: res.error, sourceSim: sim });
         replacePreview();
@@ -416,7 +418,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       var rows = res.rows || [];
       var stateName2 = rows.length ? (sim === 'stale' ? 'stale' : 'ready') : (sim === 'stale' ? 'stale' : 'empty');
       preview = {
-        state: stateName2, rows: rows, notes: res.notes || [], truncated: !!res.truncated, error: null,
+        state: stateName2, coverage: res.coverage, rows: rows, notes: res.notes || [], truncated: !!res.truncated, error: null,
         dims: dims, measures: measures, total: rows.length, freshnessText: freshnessText,
         outdated: false, sourceSim: sim
       };
@@ -483,8 +485,10 @@ App.page('esthink-bi-question', async function (el, ctx) {
       return dim ? dim.label : id;
     });
     var count = Object.keys(draft.filters).length;
+    var fixed = B.timeMode([draft.base]) === 'fixed';
     return labels.join(', ') + (groups.length ? ' per ' + groups.join(' dan ') : ' · satu baris ringkasan') +
-      (count ? ' · ' + count + ' filter aktif' : ' · tanpa filter');
+      ' · ' + (count + (fixed ? 0 : 1)) + ' filter aktif · ' +
+      (fixed ? 'Seluruh data tanpa tanggal' : 'Periode ' + B.periodLabel(draft.range || B.DEFAULT_RANGE));
   }
   function builderHtml(st, baseId, baseT, measures) {
     if (!measures.length) return ui.emptyState({
@@ -591,6 +595,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:10px 14px">
             ${ui.field({ label: 'Nama Question', required: true, id: 'q-name', span: 1, control: h`<input id="q-name" data-q-name class="input" value="${draft.name || ''}" placeholder="mis. Penjualan harian per outlet" aria-label="Nama Question">` })}
             ${ui.field({ label: 'Deskripsi (opsional)', id: 'q-desc', span: 1, control: h`<input id="q-desc" data-q-desc class="input" value="${draft.desc || ''}" placeholder="Opsional" aria-label="Deskripsi Question">` })}
+            <div style="grid-column:1/-1">${B.timeMode([draft.base]) === 'fixed' ? 'Seluruh data tanpa tanggal' : SH.periodInputs(B, draft.range || B.DEFAULT_RANGE, false)}</div>
             ${ui.field({ label: 'Sumber data', id: 'q-source', span: 1, hint: sources.length ? 'Mengganti sumber atau tabel akan mengatur ulang kueri dan filter.' : 'Belum ada sumber dengan tabel yang memiliki contoh data.', control: h`<select id="q-source" data-q-source class="select" style="width:100%;max-width:100%" aria-label="Sumber data"${sources.length ? '' : h` disabled`}>${sourceOpts.length ? sourceOpts : h`<option value="">Tidak ada sumber</option>`}</select>` })}
             ${ui.field({ label: 'Tabel', id: 'q-table', span: 1, hint: tableHint, control: h`<select id="q-table" data-q-table class="select" style="width:100%;max-width:100%" aria-label="Tabel"${se ? '' : ' disabled'}>${tableOpts.length ? tableOpts : h`<option value="">Tidak ada tabel</option>`}</select>` })}
           </div>
@@ -624,7 +629,8 @@ App.page('esthink-bi-question', async function (el, ctx) {
   function openNew() {
     if (!canCreate()) { render(); return; }
     var st = studio.get();
-    var def = pickDefaultSource(st);
+    var src = findSourceState(st, ctx.params?.source);
+    var def = src ? { src: src.src, table: src.resolvable.find(t => t.entry === ctx.params.table) || pickDefaultTable(src) } : pickDefaultSource(st);
     draft = { id: null, name: '', desc: '', kind: 'builder', sourceId: '', table: '', base: '', dims: [], measures: [], filters: {}, sql: '', updated: '', owner: '' };
     if (def) applyTable(st, def.src.id, def.table);
     else { cancelPreviewTimer(); preview = emptyPreview(); }
@@ -679,6 +685,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     draft.base = tbl.base;
     draft.dims = example.dims;
     draft.measures = example.measures;
+    draft.range = B.initialPeriod(B.dataRange(tbl.baseT.rows, tbl.baseT.columns));
     draft.filters = {};
     draft.sql = sampleSql(tbl, st, example);
     cancelPreviewTimer();
@@ -711,6 +718,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       name: name,
       desc: String(draft.desc || '').trim(),
       kind: kind,
+      range: draft.range || B.DEFAULT_RANGE,
       sourceId: draft.sourceId,
       table: draft.table,
       base: draft.base,
@@ -1006,6 +1014,12 @@ App.page('esthink-bi-question', async function (el, ctx) {
   function onChange(e) {
     var t = e.target;
     if (!draft) return;
+    if (t.matches('[data-bi-from],[data-bi-to]')) {
+      draft.range = SH.changedPeriod(t, draft.range || B.DEFAULT_RANGE);
+      markDefinitionChanged();
+      render();
+      return;
+    }
     if (t.matches && t.matches('[data-q-source]')) { changeDataset(t.value); return; }
     if (t.matches && t.matches('[data-q-table]')) { changeDataset(draft.sourceId, t.value); return; }
     if (t.matches && t.matches('[data-q-dim]')) {

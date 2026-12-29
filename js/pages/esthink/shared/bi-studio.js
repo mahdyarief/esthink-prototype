@@ -142,7 +142,7 @@ import './intelligence-filters.js';
         if (b.getAttribute('aria-current') === 'step') return;
         e.preventDefault();
         e.stopPropagation();
-        if (window.App && typeof window.App.navigate === 'function') window.App.navigate('esthink-bi-builder', { newReport: 1 });
+        if (window.App && typeof window.App.navigate === 'function') window.App.navigate('esthink-bi-builder', { newReport: 1, ...Object.fromEntries(new URLSearchParams(b.dataset.report)) });
       }, true);
     } catch (e) {}
   })();
@@ -150,7 +150,7 @@ import './intelligence-filters.js';
     var c = { ok: 'badge-up', warn: 'badge-warn', bad: 'badge-down', neutral: 'badge-unknown', info: 'badge-info' }[tone || 'neutral'] || 'badge-unknown';
     return h`<span class="badge ${c}">${text}</span>`;
   }
-  function stepBar(current) {
+  function stepBar(current, report) {
     var items = STEPS.map(function (s, i) {
       var on = s.n === current;
       var num = h`<span style="width:18px;height:18px;border-radius:9px;display:grid;place-items:center;font-size:10px;background:${on ? 'var(--cyan)' : 'var(--bg-overlay)'};color:${on ? '#fff' : 'var(--text-300)'}">${s.n}</span>`;
@@ -161,7 +161,7 @@ import './intelligence-filters.js';
           parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${t.id}" style="color:var(--text-300);font-weight:500;gap:5px;padding:2px 7px;border:1px solid var(--border-dim);border-radius:6px">${App.icon(t.icon, 12)}${t.label}</button>`);
         });
       } else {
-        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${App.icon(s.icon, 13)}${s.label}</button>`);
+        parts.push(h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};gap:6px">${App.icon(s.icon, 13)}${s.label}</button>`);
       }
       var ch = i < STEPS.length - 1 ? App.icon('ChevronRight', 13) : '';
       return h`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${num}${parts}${ch}</div>`;
@@ -219,6 +219,7 @@ import './intelligence-filters.js';
    *  Nilainya disimpan saat itu juga, supaya tidak hilang bila halaman digambar ulang selagi menunggu. */
   var dateWaits = new Map(), dateTimer = null;
   function whenDateSettles(el, input, apply) {
+    if (!input.validity.valid || input.disabled) { input.value = input.defaultValue; return; }
     var value = input.value;
     dateWaits.set(input.hasAttribute('data-bi-from') ? 'from' : 'to', function () { if (el.isConnected) apply(value); });
     var wait = function () {
@@ -402,7 +403,7 @@ import './intelligence-filters.js';
         : function (a, b) { return ((a[m] == null ? Infinity : a[m]) - (b[m] == null ? Infinity : b[m])); });
     }
     if (visual.topN > 0 && !(visual.legend || []).length) rows = rows.slice(0, visual.topN);
-    return { rows: rows, notes: res.notes, total: res.total(rows), cut: rows.length < res.rows.length, query: query };
+    return { rows: rows, mixed: res.mixed, coverage: res.coverage, notes: res.notes, total: res.total(rows), cut: rows.length < res.rows.length, query: query };
   }
 
   // Pivot: rows per axis value, columns per legend value (first measure).
@@ -536,7 +537,9 @@ import './intelligence-filters.js';
   // pick handling. Non-chart bodies are plain markup with data-bi-pick-* attrs.
   function visualBody(B, visual, ctx, opts) {
     opts = opts || {};
-    var data = visualData(B, visual, ctx);
+    var data = opts.data || visualData(B, visual, ctx);
+    if (data.mixed) return { html: hint('Pisahkan ukuran bertanggal dan tanpa tanggal ke visual berbeda agar periodenya sesuai.'), notes: [] };
+    if (data.coverage?.some(x => x.fixed)) ctx = { ...ctx, compare: null };
     var rows = data.rows, notes = data.notes;
     if (data.denied) return { html: hint('Anda tidak memiliki akses ke data widget ini'), notes: [], denied: true };
     var M = function (id) { return measureOf(id, ctx.measureDefs, ctx.calcDefs); };
@@ -766,6 +769,16 @@ import './intelligence-filters.js';
   // ── Slicers (ported from BiBuilder) ───────────────────────────────────────
   // opts.siteDim kosong: tanpa pilihan lokasi. opts.siteAttrs: atribut tambahan untuk pilihan itu. opts.extra: dimensi yang tampil selain lokasi.
   // state: { range, site, slicerVals, compare }; pilihan pembanding hanya tampil bila compare diisi. callbacks: { onRange, onSite, onSlicerVals, onAddSlicer }
+  function changedPeriod(input, period) {
+    if (!input.value || !input.validity.valid) {
+      input.value = input.defaultValue;
+      return period;
+    }
+    return { ...period, [input.hasAttribute('data-bi-from') ? 'from' : 'to']: input.value };
+  }
+  function periodInputs(B, range, fixed) {
+    return h`<span style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">Periode <input type="date"${fixed ? h` disabled` : ''} aria-label="Dari" data-bi-from value="${range.from || ''}" max="${range.to || B.BI_TODAY}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date"${fixed ? h` disabled` : ''} aria-label="Sampai" data-bi-to value="${range.to || ''}" min="${range.from || ''}" max="${B.BI_TODAY}" class="input" style="width:138px;padding:5px 8px"></span>`;
+  }
   function slicersHtml(B, draft, state, cbs, opts) {
     opts = opts || {};
     var siteDim = opts.siteDim;
@@ -779,8 +792,10 @@ import './intelligence-filters.js';
       return h`<select aria-label="${dimName(B, dim)}" data-bi-extra="${dim}" class="select" style="width:160px;padding:5px 8px">${so}</select>`;
     });
     var addControl = opts.readOnly ? '' : h`<select aria-label="Tambah slicer" data-bi-add-slicer class="select" style="width:130px;padding:5px 8px"><option value="">+ Slicer</option>${(opts.dims || B.BI_DIMS).filter(function (d) { return slicers.indexOf(d.id) < 0 && d.id !== siteDim && ['tanggal', 'bulan'].indexOf(d.id) < 0; }).map(function (d) { return h`<option value="${d.id}">${d.label}</option>`; })}</select>`;
-    var compareControl = state.compare == null ? '' : h`<select aria-label="Pembanding periode" data-bi-compare class="select" style="width:180px;padding:5px 8px">${App.libSync('lib/intelFilter.js').COMPARISONS.map(function (c) { return h`<option value="${c.id}"${state.compare === c.id ? h` selected` : ''}>${c.label}</option>`; })}</select>`;
-    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}<input type="date" aria-label="Dari" data-bi-from value="${state.range.from}" max="${state.range.to}" class="input" style="width:138px;padding:5px 8px"><span style="color:var(--text-300)">–</span><input type="date" aria-label="Sampai" data-bi-to value="${state.range.to}" min="${state.range.from}" max="2026-11-25" class="input" style="width:138px;padding:5px 8px">${compareControl}${extraControls}${addControl}</div>`;
+    var fixed = opts.time === 'fixed';
+    var compareControl = fixed || state.compare == null ? '' : h`<select aria-label="Pembanding periode" data-bi-compare class="select" style="width:180px;padding:5px 8px">${App.libSync('lib/intelFilter.js').COMPARISONS.map(function (c) { return h`<option value="${c.id}"${state.compare === c.id ? h` selected` : ''}>${c.label}</option>`; })}</select>`;
+    return h`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}${periodInputs(B, fixed ? {} : state.range, fixed)}${compareControl}${extraControls}${addControl}
+      ${fixed || opts.time === 'mixed' ? h`<small style="flex-basis:100%;color:var(--text-200)">${fixed ? 'Filter tanggal nonaktif. Data tidak memiliki kolom tanggal. Pertahankan tanggal saat agregasi untuk memfilter periode.' : 'Periode hanya berlaku untuk visual bertanggal. Visual tanpa tanggal menampilkan seluruh data.'}</small>` : ''}</div>`;
   }
 
   // ── CalcModal (ported from BiModel.jsx) ───────────────────────────────────
@@ -836,7 +851,8 @@ import './intelligence-filters.js';
   function visualCardHtml(B, v, ctx, o3) {
     o3 = o3 || {};
     var ev = o3.effectiveVisual || v;
-    var body = visualBody(B, ev, ctx, { pickAttr: !!o3.onPick, highlight: o3.cross || null });
+    var data = visualData(B, ev, ctx);
+    var body = visualBody(B, ev, ctx, { data: data, pickAttr: !!o3.onPick, highlight: o3.cross || null });
     var denied = !!body.denied;
     var I = o3.iconFor ? o3.iconFor(v.type) : 'Hash';
     var title = denied ? 'Widget tanpa akses' : (v.title || autoTitle(v, ctx.measureDefs, ctx.calcDefs, B));
@@ -867,9 +883,9 @@ import './intelligence-filters.js';
     var bodyHtml = withNotes(body, body.notes);
     var resizeHtml = (!o3.readOnly && o3.onResizeStart) ? h`<div data-bi-resize role="separator" aria-label="Ubah ukuran visual" title="Tarik untuk mengubah ukuran" style="position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 0 50%,var(--text-300) 50% 60%,transparent 60% 72%,var(--text-300) 72% 82%,transparent 82%);border-radius:3px;opacity:${o3.selected ? 0.9 : 0.45}"></div>` : '';
     return {
-      html: h`<div class="card px-[15px] py-[15px]" data-bi-card="${v.id}" data-bi-vis="${ev.type}" style="grid-column:span ${ev.w};min-width:0;position:relative;cursor:${o3.readOnly ? 'default' : 'pointer'};outline:${o3.selected ? '2px solid var(--cyan)' : 'none'};outline-offset:1px"><div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;cursor:${o3.readOnly ? 'default' : 'grab'}"${o3.readOnly ? '' : h` draggable="true" data-bi-drag-handle title="Geser untuk memindahkan visual"`}><span style="display:flex;align-items:center;gap:6px">${headerBits}</span>${denied ? '' : o3.actions || ''}</div>${drillPathHtml}${insHtml}<div data-bi-card-body>${bodyHtml}</div>${resizeHtml}</div>`,
+      html: h`<div class="card px-[15px] py-[15px]" data-bi-card="${v.id}" data-bi-vis="${ev.type}" style="grid-column:span ${ev.w};min-width:0;position:relative;cursor:${o3.readOnly ? 'default' : 'pointer'};outline:${o3.selected ? '2px solid var(--cyan)' : 'none'};outline-offset:1px"><div style="display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;cursor:${o3.readOnly ? 'default' : 'grab'}"${o3.readOnly ? '' : h` draggable="true" data-bi-drag-handle title="Geser untuk memindahkan visual"`}><span style="display:flex;align-items:center;gap:6px">${headerBits}</span>${denied ? '' : o3.actions || ''}</div>${drillPathHtml}${insHtml}<div data-bi-card-body>${bodyHtml}</div>${data.coverage ? h`<div data-bi-coverage style="font-size:11px;color:var(--text-300);margin-top:6px;overflow-wrap:anywhere">${B.coverageLabel(data.coverage)}</div>` : ''}${resizeHtml}</div>`,
       chartSpec: body.chart || null,
-      effectiveVisual: ev
+      data: data, effectiveVisual: ev
     };
   }
 
@@ -1140,6 +1156,8 @@ import './intelligence-filters.js';
     withNotes: withNotes,
     mountChart: mountChart,
     setB: function (B) { B_ref = B; },
+    changedPeriod: changedPeriod,
+    periodInputs: periodInputs,
     slicersHtml: slicersHtml,
     openCalcModal: openCalcModal,
     visualCardHtml: visualCardHtml,

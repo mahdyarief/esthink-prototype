@@ -42,10 +42,6 @@ function parseNumericText(v) {
   return isFinite(n) ? n : null;
 }
 function isDateValue(v) { var s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(s); }
-function rangeOf(rows, dateCol) {
-  var dates = dateCol ? rows.map(function (r) { return String(r[dateCol.name] || '').slice(0, 10); }).filter(function (v) { return v !== ''; }).sort() : [];
-  return dates.length ? { from: dates[0], to: dates[dates.length - 1] } : Object.assign({}, B.DEFAULT_RANGE);
-}
 function buildModelTableFromRows(colNames, rawMatrix) {
   var cols = colNames.map(function (n) { return { name: String(n), label: String(n), type: 'text' }; });
   cols.forEach(function (c, j) {
@@ -68,7 +64,7 @@ function buildModelTableFromRows(colNames, rawMatrix) {
   for (var ci = 0; ci < cols.length; ci++) {
     if (/outlet|site|cabang|toko/i.test(cols[ci].name)) { siteCol = cols[ci].name; break; }
   }
-  return { cols: cols, rows: rows, range: rangeOf(rows, cols.find(function (c) { return c.type === 'date'; })), siteColumn: siteCol };
+  return { cols: cols, rows: rows, range: B.dataRange(rows, cols) || { ...B.DEFAULT_RANGE }, siteColumn: siteCol };
 }
 function modelTableFromObjects(keys, rowObjects) {
   var cols = keys.map(function (k) { return String(k); });
@@ -690,7 +686,9 @@ function evaluate(state, p, untilNode) {
       if (halted) rows = [];
       if (nodeError && !error) error = nodeError;
     }
-    tables[n.id] = { columns: shape.columns, siteColumn: shape.siteColumn, orgData: shape.orgData, rows, label, halted };
+    const span = B.dataRange(rows, shape.columns);
+    const inputRange = span || (ins.length === 1 && rows.length && (n.kind === 'aggregate' || rows.length === count) ? ins[0].inputRange : null);
+    tables[n.id] = { inputRange, span, columns: shape.columns, siteColumn: shape.siteColumn, orgData: shape.orgData, rows, label, halted };
     nodes[n.id] = { in: count, out: rows.length, removed: io.removed, rejected: io.rejected, reasons: io.reasons, warnings: io.warnings, dropped, error: nodeError, columns: shape.columns, sample: rows.slice(0, MAX_SAMPLE) };
   });
   const failed = sources.filter(s => !s.ok);
@@ -700,7 +698,7 @@ function evaluate(state, p, untilNode) {
   return {
     tables, reads,
     result: {
-      nodes, columns: end.columns, rows: end.rows, rejects, checks, sources,
+      inputRange: end.inputRange, span: end.span, nodes, columns: end.columns, rows: end.rows, rejects, checks, sources,
       coverage: coverageOf(reads, rejected), siteColumn: end.siteColumn, orgData: end.orgData, lineage: lineageOf(p, reads),
       status: error ? 'Gagal' : rejected || failed.length ? 'Sebagian' : 'Sukses', error
     }
@@ -709,14 +707,14 @@ function evaluate(state, p, untilNode) {
 exports.runPipelineGraph = (state, pipeline, opts) => evaluate(state, migrate(pipeline), opts && opts.untilNode).result;
 
 // ── Bentuk pipeline ───────────────────────────────────────────────────────────
-const PIPE_SEED = { id: 'pl-energi', name: 'Energi per outlet (Retail)', table: 'energy', schedule: 'Setiap hari 03:00', steps: [{ kind: 'aggregate', by: 'outlet_id', sum: 'kwh' }] };
+const PIPE_SEED = { id: 'pl-energi', name: 'Energi per outlet (Retail)', table: 'energy', schedule: 'Setiap hari 03:00', steps: [{ kind: 'aggregate', by: 'outlet_id', daily: true, sum: 'kwh' }] };
 const mk = (id, kind, inputs, config) => ({ id, kind, inputs, config });
 const content = p => ({ name: p.name, schedule: p.schedule, nodes: p.nodes, target: p.target });
 
 function migrateStep(s, id, prev) {
   const n = s.kind === 'filter' ? mk(id, 'filter', [prev], { logic: 'dan', conds: [{ col: s.col || '', op: '=', val: s.val === '' ? '' : String(s.val) }] })
     : s.kind === 'derive' ? mk(id, 'derive', [prev], { as: s.name || '', a: s.a || '', op: '/', b: s.b || '', bIsNumber: false })
-    : mk(id, 'aggregate', [prev], { by: [{ col: s.by || '', as: s.by || '' }], aggs: [{ fn: 'sum', col: s.sum || '', as: s.sum || '', label: '', fmt: '' }, { fn: 'count', col: '', as: 'rows', label: '', fmt: '' }] });
+    : mk(id, 'aggregate', [prev], { by: [{ col: s.by || '', as: s.by || '' }, ...(s.daily ? [{ col: 'date', as: 'date' }] : [])], aggs: [{ fn: 'sum', col: s.sum || '', as: s.sum || '', label: '', fmt: '' }, { fn: 'count', col: '', as: 'rows', label: '', fmt: '' }] });
   n.legacy = true;
   return n;
 }
@@ -742,6 +740,10 @@ exports.migrate = migrate;
 const storedPipelines = state => state && state.pipelines && state.pipelines.length ? state.pipelines : [PIPE_SEED];
 function pipelinesOf(state) { return storedPipelines(state).map(migrate); }
 exports.pipelinesOf = pipelinesOf;
+exports.modelParams = (state, pipe) => {
+  const ds = pipe && state.datasets.find(d => d.pipelineId === pipe.id);
+  return ds ? { open: ds.id } : {};
+};
 
 exports.TEMPLATES = [{ id: 'cabang-ods', name: 'Gabungkan cabang ke ODS' }, { id: 'ods-sales', name: 'ODS ke Mart Sales' }, { id: 'kosong', name: 'Kosong' }];
 exports.fromTemplate = id => {
@@ -994,7 +996,7 @@ function datasetRecord(p, res, at, old, sourceId) {
   // Pipeline lama menebak tipe dari isi, supaya id ukuran di dashboard lama tidak berubah.
   const legacy = p.legacy && !mart ? modelTableFromObjects(res.rows[0] ? Object.keys(res.rows[0]) : res.columns.map(c => c.name), res.rows) : null;
   if (legacy) legacy.cols.forEach(c => { const agg = colOf(res.columns, c.name).agg; if (agg) c.agg = agg; });
-  const model = legacy || { cols: clone(res.columns), rows: res.rows, siteColumn: res.siteColumn, range: rangeOf(res.rows, res.columns.find(c => c.name === 'date' && c.type === 'date') || res.columns.find(c => c.type === 'date')) };
+  const model = legacy || { cols: clone(res.columns), rows: res.rows, siteColumn: res.siteColumn, range: B.dataRange(res.rows, res.columns) || { ...B.DEFAULT_RANGE } };
   const dims = (mart && has('date', 'date') ? ['tanggal', 'bulan', 'hari'] : []).concat(mart && has('outlet_id') && res.siteColumn === 'outlet_id' ? ['outlet', 'region', 'format'] : []);
   const cov = res.coverage;
   const runHealth = { kind: cov.missing.length ? 'sebagian' : 'ok', at, dataAt: at, ok: cov.ok, total: cov.total, unit: cov.unit, missing: cov.missing, rejected: cov.rejected, error: '' };
@@ -1002,7 +1004,8 @@ function datasetRecord(p, res, at, old, sourceId) {
   const rec = {
     id, name: mart ? p.name : T.table || p.name, desc: '', domain: 'Retail & F&B',
     siteDim: 'outlet', siteColumn: model.siteColumn, siteMapped: !!model.siteColumn, rls: !!model.siteColumn,
-    range: model.range, version: old ? (old.version || 1) + 1 : 1, status: 'Terbit', updated: '25 Nov 2026', owner: 'Pipeline',
+    inputRange: res.inputRange,
+    range: res.span ? B.initialPeriod(res.span) : model.range, version: old ? (old.version || 1) + 1 : 1, status: 'Terbit', updated: '25 Nov 2026', owner: 'Pipeline',
     tables: [tableId], sourceId, origin: 'pipeline', pipelineId: p.id, certified: false,
     rows: model.rows.length, modelRows: model.rows, modelColumns: model.cols,
     location: { connId: T.connId, connName: mart ? connName(T.connId) : 'Dataset ESTHINK', schema: T.layer, table: T.table },

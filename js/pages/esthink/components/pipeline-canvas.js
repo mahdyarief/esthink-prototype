@@ -411,7 +411,7 @@ import '../../../../src/lib/format.js';
       if (!notice) return '';
       var tone = { up: ['CheckCircle2', 'var(--up)'], down: ['XCircle', 'var(--down)'], warn: ['AlertTriangle', 'var(--warn)'] }[notice.tone];
       return h`<div role="${notice.tone === 'down' ? 'alert' : 'status'}" data-bi-prep-notice="${notice.tone}"${notice.link ? h` data-bi-prep-run-notice` : ''} style="font-size:12px;margin-bottom:12px;padding:9px 12px;border:1px solid var(--border-base);border-left:3px solid ${tone[1]};border-radius:var(--radius);background:var(--bg-elevated)">
-        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="#/esthink-bi-pipeline" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
+        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="#/esthink-bi-pipeline?pipe=${encodeURIComponent(work.id)}" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
         ${tested && calc.res.checks.length ? checksHtml(calc.res.checks) : ''}</div>`;
     }
     function button(attr, ic, label, cls) { return h`<button type="button" class="${cls || 'btn-sm-outline'}" data-variant="outline" data-size="${cls ? 'xs' : 'sm'}" ${App.raw(attr)}>${App.icon(ic, 12)} ${label}</button>`; }
@@ -425,11 +425,11 @@ import '../../../../src/lib/format.js';
             ${can ? button('data-bi-prep-test', 'ListChecks', 'Uji coba') : ''}${edit ? [button('data-bi-prep-save', 'Save', 'Simpan draf'), button('data-bi-prep-publish', 'Send', 'Terbitkan')] : ''}
             ${can ? h`<button type="button" class="btn-sm" data-bi-prep-run${work.published ? '' : ' disabled aria-describedby=bi-run-why'}>${App.icon('Play', 12)} Jalankan</button>` : ''}
             ${can && !work.published ? h`<span id="bi-run-why" style="font-size:12px;color:var(--text-300)">Terbitkan dulu sebelum menjalankan.</span>` : ''}</div>
-          <div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-bottom:10px">${statusText()}</div>
+          <div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-bottom:10px">${statusText()}${can ? periodSummary() : ''}</div>
           <div class="bi-flow-row">${edit ? [button('data-bi-prep-new', 'Plus', 'Pipeline baru')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', t.name); })) : ''}
             ${upload.controlsHtml()}
-            <a href="#/esthink-bi-pipeline" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${App.icon('Activity', 12)} Pipeline Monitor</a>
-            <a href="#/esthink-bi-model" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model">${App.icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a></div>
+            <a href="#/esthink-bi-pipeline?pipe=${encodeURIComponent(work.id)}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-prep-to-monitor>${App.icon('Activity', 12)} Pipeline Monitor</a>
+            <a href="#/esthink-bi-model?${new URLSearchParams(P.modelParams(studio.get(), work)).toString()}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next-step="esthink-bi-model">${App.icon('ArrowRight', 12)} Langkah berikutnya: Model &amp; Metrik</a></div>
           ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">Menyusun alur memerlukan layar lebih lebar (minimal 1024 px).</div>` : ''}
           ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}
           ${edit ? h`<div class="bi-flow-row" role="group" aria-label="Tambah langkah"><span style="font-size:12px;color:var(--text-300)">Tambah ${n.kind === 'target' ? 'sebelum' : 'setelah'} ${titleOf(n)}:</span>${P.KINDS.filter(function (k) { return k.kind !== 'target'; }).map(function (k) { return button('data-bi-prep-addstep="' + k.kind + '"', k.icon, k.label, 'btn-xs-outline'); })}</div>` : ''}
@@ -500,6 +500,17 @@ import '../../../../src/lib/format.js';
       reload();
       say('up', 'Versi ' + work.version + ' terbit. Jadwal dan Jalankan memakai versi ini.');
       App.success('studio-flow-published');
+    }
+    function periodSummary() {
+      var res = calcNow().res;
+      var span = res.inputRange;
+      var period = B.initialPeriod(res.span);
+      var output = res.span ? B.periodRows(res.rows, res.columns, period) : res.rows;
+      var methods = work.nodes.filter(n => n.kind === 'aggregate').flatMap(n =>
+        n.config.aggs.map(a => a.fn.toUpperCase() + '(' + (a.col || '*') + ') → ' + a.as));
+      return h`<div data-bi-prep-period>Seluruh keluaran · ${B.periodLabel(span)} · ${num(res.rows.length)} baris
+        ${res.span ? ' · Periode awal laporan ' + B.periodLabel(period) + ' · ' + num(output.length) + ' baris' : ' tanpa tanggal'}
+        ${methods.length ? ' · ' + methods.join(', ') : ''}</div>`;
     }
     function test() {
       calc = null;
@@ -617,8 +628,7 @@ import '../../../../src/lib/format.js';
     // ── Kejadian ──────────────────────────────────────────────────────────────
     function onClick(e) {
       var t = e.target, hit = function (sel) { return t.closest(sel); }, b;
-      if ((b = hit('[data-bi-step]'))) { App.navigate(b.getAttribute('data-bi-step')); return; }
-      if ((b = hit('[data-bi-next-step]'))) { e.preventDefault(); App.navigate(b.getAttribute('data-bi-next-step')); return; }
+      if ((b = hit('[data-bi-step]'))) { App.navigate(b.dataset.biStep, b.dataset.biStep === 'esthink-bi-model' ? P.modelParams(studio.get(), work) : {}); return; }
       if (upload.onClick(e)) return;
       if ((b = hit('[data-bi-node],[data-bi-issue-node]'))) {
         nodeId = b.getAttribute('data-bi-node') || b.getAttribute('data-bi-issue-node');

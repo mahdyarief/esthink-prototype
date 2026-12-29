@@ -37,11 +37,13 @@ App.page('esthink-sources', async function (el, ctx) {
     return B.BI_TABLES ? B.BI_TABLES[id] : null;
   }
 
+  var questionParams = {};
   function tablePreview(id) {
     var t = tableFor(id);
     if (!t) return h`<div style="font-size:12px;margin-bottom:10px">${id} · menunggu sinkron pertama</div>`;
     return h`<div style="margin-bottom:16px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px"><b style="font-size:12.5px">${t.name}</b><span style="font-size:11px;color:var(--text-300)">${(t.rows || []).length.toLocaleString('id-ID')} baris · ${t.kind}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:6px"><b style="font-size:12.5px">${t.name}</b>
+        ${SH.can('question.create') ? h`<button class="btn-sm-ghost" data-source-question="${id}">Lanjut ke Question</button>` : ''}<span style="font-size:11px;color:var(--text-300)">${(t.rows || []).length.toLocaleString('id-ID')} baris · ${t.kind}</span></div>
       <div style="overflow-x:auto;border:1px solid var(--border-dim);border-radius:6px"><table class="table dtable"><thead><tr>${(t.columns || []).map(function (c) { return h`<th>${c.name}<div style="font-size:9.5px;font-weight:400;opacity:.7">${c.type}</div></th>`; })}</tr></thead>
       <tbody>${(t.rows || []).slice(0, 5).map(function (r) { return h`<tr>${(t.columns || []).map(function (c) { return h`<td style="font-size:11.5px;font-family:${c.type === 'number' ? 'var(--font-mono)' : 'inherit'}">${c.type === 'date' && B.dimLabel ? B.dimLabel('tanggal', r[c.name]) : String(r[c.name])}</td>`; })}</tr>`; })}</tbody></table></div>
     </div>`;
@@ -226,6 +228,12 @@ App.page('esthink-sources', async function (el, ctx) {
     detailHandle.el.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest || !detailHandle) return;
+      var pick = t.closest('[data-source-question]');
+      if (pick) {
+        detailHandle.close();
+        ctx.navigate('esthink-bi-question', { source: src.id, table: pick.dataset.sourceQuestion });
+        return;
+      }
       var ft = t.closest('[data-version-failed]');
       if (ft) {
         var fid = ft.getAttribute('data-version-failed');
@@ -322,7 +330,7 @@ App.page('esthink-sources', async function (el, ctx) {
   function onClick(e) {
     var t = e.target;
     var stepBtn = t.closest && t.closest('[data-bi-step]');
-    if (stepBtn) { ctx.navigate(stepBtn.getAttribute('data-bi-step')); return; }
+    if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, stepBtn.dataset.biStep === 'esthink-bi-question' ? questionParams : {}); return; }
     if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); } })) return;
     var add = t.closest && t.closest('[data-source-add]');
     if (add) { if (SH.requireSourceEdit()) openWizard(null, 1); return; }
@@ -331,7 +339,10 @@ App.page('esthink-sources', async function (el, ctx) {
     var det = t.closest && t.closest('[data-source-detail]');
     if (det) {
       var src = (studio.get().sources || []).filter(function (s) { return s.id === det.getAttribute('data-source-detail'); })[0];
-      if (src) openDetail(src, det);
+      if (src) {
+        questionParams = { source: src.id, table: (src.tables || []).find(tableFor) || '' };
+        openDetail(src, det);
+      }
       return;
     }
     var syn = t.closest && t.closest('[data-source-sync]');
@@ -346,7 +357,7 @@ App.page('esthink-sources', async function (el, ctx) {
     }
     if (t.closest && t.closest('[data-source-model]')) {
       if (!SH.can('question.create')) { ui.toast('error', 'Peran akun aktif tidak berhak membuka Question.'); return; }
-      ctx.navigate('esthink-bi-question');
+      ctx.navigate('esthink-bi-question', questionParams);
     }
   }
 
