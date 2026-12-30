@@ -339,8 +339,10 @@ App.page('esthink-sources', async function (el, ctx) {
       </tr>`;
     });
     var body = h`${SH.stepBar(1, null, canQ ? { id: 'esthink-bi-question', label: 'Question' } : null)}
+      ${SH.can('prep.view') ? h`<div data-source-prep-hint style="margin-bottom:12px;font-size:12.5px">${B.PREP_WIDTH_HINT}</div>` : ''}
       ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Pilihan Question · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
       <style>
+        @media(min-width:${B.PREP_MIN_WIDTH}px){[data-source-prep-hint]{display:none}}
         @media(max-width:600px){
           .bi-source-list,.bi-source-list tbody,.bi-source-list tr{display:block;width:100%;min-width:0}
           .bi-source-list thead{display:none}
