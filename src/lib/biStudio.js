@@ -1972,6 +1972,11 @@ function can(userOrAction, maybeAction) {
   }
 }
 exports.can = can;
+function isMetricCreator(m) {
+  const me = currentAccountInfo()?.email;
+  return !!(me && m && [m.createdBy, m.ownerEmail].some(email => String(email || '').trim().toLowerCase() === me));
+}
+exports.isMetricCreator = isMetricCreator;
 function canCertify(state, metric) {
   const info = currentAccountInfo();
   if (!info) return { ok: false, reason: 'Tidak ada akun aktif.' };
@@ -2261,8 +2266,21 @@ function runQuery({
 }) {
   const mById = Object.fromEntries(measureDefs.map(m => [m.id, m]));
   const cById = Object.fromEntries(calcDefs.map(c => [c.id, c]));
+  function bindFormula(id, node, table) {
+    if (!node.op) mById[id] = { ...node, id, table };
+    else {
+      cById[id] = { ...node, id, a: id + ':a', b: id + ':b' };
+      bindFormula(id + ':a', node.a, table);
+      bindFormula(id + ':b', node.b, table);
+    }
+  }
   const base = new Set();
   const need = id => {
+    if (mById[id]?.formula) {
+      const m = mById[id];
+      delete mById[id];
+      bindFormula(id, m.formula, m.table);
+    }
     if (mById[id]) base.add(id);else if (cById[id]) {
       need(cById[id].a);
       need(cById[id].b);
@@ -2308,7 +2326,7 @@ function runQuery({
       fixed: mode === 'fixed', ...(mode === 'fixed' && t.inputRange), count: 0, aggregations: []
     });
     const stat = stats.get(scopeId);
-    stat.aggregations.push((m.agg || 'sum').toUpperCase() + '(' + m.col + ')');
+    stat.aggregations.push(aggregationSql(m));
     const usable = dims.filter(d => BI_DIMS.find(x => x.id === d)?.tables.includes(m.table));
     if (usable.length < dims.length) notes.add(`${m.label} tidak punya ${dims.filter(d => !usable.includes(d)).map(d => BI_DIMS.find(x => x.id === d)?.label).join(', ')}`);
     for (const row of t.rows) {
@@ -2346,9 +2364,14 @@ function runQuery({
         max: -Infinity,
         min: Infinity
       });
-      a.sum += v;
-      a.n += 1;
-      if (v != null) {
+      if (v == null) continue;
+      if (m.agg === 'distinct') {
+        (a.unique ||= new Set()).add(v);
+      } else if (m.agg === 'count') {
+        a.n++;
+      } else if (typeof v === 'number' && Number.isFinite(v)) {
+        a.sum += v;
+        a.n++;
         a.max = Math.max(a.max, v);
         a.min = Math.min(a.min, v);
       }
@@ -2359,7 +2382,10 @@ function runQuery({
       const a = acc[id];
       if (!a) return null;
       const ag = mById[id].agg;
-      return ag === 'avg' ? a.sum / a.n : ag === 'count' ? a.n : ag === 'max' || ag === 'min' ? (isFinite(a[ag]) ? a[ag] : null) : a.sum;
+      if (ag === 'distinct') return a.unique?.size || 0;
+      if (ag === 'count') return a.n;
+      if (!a.n) return null;
+      return ag === 'avg' ? a.sum / a.n : ag === 'max' || ag === 'min' ? a[ag] : a.sum;
     }
     const c = cById[id];
     if (!c) return null;
@@ -2393,6 +2419,7 @@ function runQuery({
     const acc = {};
     list.forEach(r => Object.entries((groups.get(r._k) || { _acc: {} })._acc).forEach(([id, a]) => {
       const t = acc[id] || (acc[id] = { sum: 0, n: 0, max: -Infinity, min: Infinity });
+      if (a.unique) a.unique.forEach(v => (t.unique ||= new Set()).add(v));
       t.sum += a.sum;
       t.n += a.n;
       t.max = Math.max(t.max, a.max);
@@ -2612,13 +2639,8 @@ const DIM_DESCENDANTS = {
   tanggal: ['bulan', 'hari'],
   outlet: ['region', 'format']
 };
-const SQL_AGG_FUNCS = {
-  sum: 1,
-  avg: 1,
-  count: 1,
-  min: 1,
-  max: 1
-};
+const COUNT_OPS = ['count', 'distinct'];
+const NUMBER_OPS = ['sum', 'avg', 'min', 'max', ...COUNT_OPS];
 const SQL_WRITE_WORDS = {
   insert: 1,
   update: 1,
@@ -2698,6 +2720,58 @@ function baseMeasureDefs() {
 function baseMeasuresForTable(baseId) {
   return baseMeasureDefs().filter(m => m && m.table === baseId);
 }
+function aggregationSql(m) {
+  return m.agg === 'distinct' ? 'COUNT(DISTINCT ' + m.col + ')' : (m.agg || 'sum').toUpperCase() + '(' + m.col + ')';
+}
+
+// ID stabil agar Question lama tetap berupa daftar ID, tanpa menyalin katalog ke penyimpanan.
+function questionMetrics(state, table) {
+  const columns = BI_TABLES[table]?.columns || [];
+  const allowed = new Map();
+  const generated = [];
+  for (const c of columns) {
+    const ops = c.type === 'number' ? NUMBER_OPS : COUNT_OPS;
+    allowed.set(c.name, ops);
+    for (const agg of ops) {
+      const id = ['agg', table, c.name, agg].map(encodeURIComponent).join(':');
+      const fmt = COUNT_OPS.includes(agg) ? 'int' : agg === 'avg' ? 'dec' : c.fmt || 'dec';
+      const sql = aggregationSql({ agg, col: c.name });
+      generated.push({ id, table, col: c.name, agg, label: sql, sql, fmt, generated: true });
+    }
+  }
+  const defs = new Map();
+  const visible = m => !m.status || ['Reviewed', 'Certified'].includes(m.status) ||
+    (m.status === 'Draft' && can('metric.create') && isMetricCreator(m));
+  for (const m of new Map([...baseMeasureDefs(), ...(state?.measures || [])].map(m => [m.id, m])).values()) {
+    if (!m.generated && m.table === table && allowed.get(m.col)?.includes(m.agg || 'sum') && visible(m)) {
+      defs.set(m.id, { ...m, sql: aggregationSql(m) });
+    }
+  }
+  const byColumn = new Map(generated.map(m => [m.id, m]));
+  const calcs = new Map((state?.calcs || BI_CALCS_SEED).map(c => [c.id, c]));
+  const levels = new Map();
+  function resolve(id, depth = 0) {
+    if (byColumn.has(id)) return byColumn.get(id);
+    if (defs.has(id)) return defs.get(id);
+    const c = calcs.get(id);
+    if (!c || depth >= 6 || !visible(c) || !['+', '-', '*', '/'].includes(c.op)) return;
+    const a = resolve(c.a, depth + 1), b = resolve(c.b, depth + 1);
+    const level = 1 + Math.max(levels.get(c.a) || 0, levels.get(c.b) || 0);
+    const scale = Number(c.scale ?? 1);
+    if (!a || !b || level > 6 || !Number.isFinite(scale) || scale <= 0) return;
+    levels.set(id, level);
+    const rhs = c.op === '/' ? 'NULLIF(' + b.sql + ', 0)' : b.sql;
+    const expr = '(' + a.sql + ' ' + c.op + ' ' + rhs + ')';
+    const sql = scale === 1 ? expr : '(' + expr + ' * ' + scale + ')';
+    const def = { ...c, sql };
+    defs.set(id, def);
+    return def;
+  }
+  for (const id of calcs.keys()) resolve(id);
+  return [...defs.values(), ...generated];
+}
+exports.questionMetrics = questionMetrics;
+
 function expandQuestionDims(dims) {
   const out = [];
   const add = id => {
@@ -2762,8 +2836,12 @@ function runQuestion(question, state, opts) {
     if (o && (dims.indexOf(o.id) >= 0 || measures.indexOf(o.id) >= 0)) order = [{ id: o.id, desc: !!o.desc, by: dims.indexOf(o.id) >= 0 ? dimSort(o.id) : (a, b) => a - b }];
     limit = Number(question.limit) || null;
   }
-  const measureDefs = baseMeasureDefs().concat((state && Array.isArray(state.measures)) ? state.measures : []);
-  const calcDefs = (state && Array.isArray(state.calcs)) ? state.calcs : [];
+  const catalog = questionMetrics(state, question.base || resolveTable(question.table));
+  if (!measures.length || measures.some(id => !catalog.some(m => m.id === id))) {
+    return { rows: [], notes: [], truncated: false, error: 'Metrik tidak tersedia untuk tabel atau akun ini. Pilih ulang metrik.' };
+  }
+  const measureDefs = catalog.filter(m => m.table);
+  const calcDefs = catalog.filter(m => !m.table);
   let res;
   try {
     res = runQuery({
@@ -2990,7 +3068,7 @@ function parseSqlSelectList(tokens, baseId, baseT, tableLabel) {
     }
     if (!t.length) return sqlFail('Ekspresi SELECT tidak valid.');
     const firstLow = t[0].type === 'word' ? t[0].value.toLowerCase() : '';
-    if (SQL_AGG_FUNCS[firstLow]) {
+    if (firstLow !== 'distinct' && NUMBER_OPS.includes(firstLow)) {
       if (!(t[1] && t[1].type === 'punct' && t[1].value === '(')) return sqlFail(`Fungsi ${t[0].value.toUpperCase()} harus memakai kurung.`);
       let depth = 0;
       let close = -1;
@@ -3008,13 +3086,13 @@ function parseSqlSelectList(tokens, baseId, baseT, tableLabel) {
       if (close !== t.length - 1) return sqlFail('Ekspresi agregasi hanya boleh berisi satu kolom.');
       const argTokens = t.slice(2, close);
       if (argTokens.length === 1 && argTokens[0].type === 'punct' && argTokens[0].value === '*') return sqlFail(`${t[0].value.toUpperCase()}(*) tidak didukung; sebutkan kolom ukuran.`);
-      const argIdent = readSqlIdent(argTokens, 0);
+      const distinct = firstLow === 'count' && argTokens[0]?.type === 'word' && argTokens[0].value.toLowerCase() === 'distinct';
+      const argIdent = readSqlIdent(argTokens, distinct ? 1 : 0);
       if (!argIdent || argIdent.pos !== argTokens.length) return sqlFail(`Argumen ${t[0].value.toUpperCase()} harus berupa satu kolom.`);
-      const resv = resolveSqlColumn(argIdent.name, baseId);
-      if (!resv || resv.kind !== 'measure') return sqlFail(`Kolom "${argIdent.name}" pada ${t[0].value.toUpperCase()} bukan ukuran yang dikenal pada tabel ${tableLabel}.`);
-      const m = resv.measures[0];
-      const agg = firstLow === 'count' ? 'count' : firstLow;
-      if (String(m.agg || 'sum').toLowerCase() !== agg) return sqlFail(`Fungsi agregasi ${t[0].value.toUpperCase()} tidak sesuai dengan ukuran "${m.label}" (${String(m.agg || 'sum').toUpperCase()}).`);
+      const agg = distinct ? 'distinct' : firstLow;
+      const name = argIdent.name.split('.').pop().toLowerCase();
+      const m = questionMetrics(null, baseId).find(m => m.col?.toLowerCase() === name && (m.agg || 'sum') === agg);
+      if (!m) return sqlFail('Agregasi tidak sesuai dengan kolom ' + argIdent.name + ' pada tabel ' + tableLabel + '.');
       if (measures.indexOf(m.id) < 0) measures.push(m.id);
       aggCols.push(firstLow);
     } else if (t[0].type === 'word' && t[1] && t[1].type === 'punct' && t[1].value === '(') {
@@ -3273,11 +3351,20 @@ function questionToModel(question, state, opts) {
     });
   });
   const measures = [];
+  const catalog = new Map(questionMetrics(state, question.base || resolveTable(question.table)).map(m => [m.id, m]));
+  if (fields.measures.some(id => !catalog.has(id))) return null;
+  // Simpan operand bersama Model agar rasio dihitung ulang pada granularitas dashboard.
+  function formula(id) {
+    const m = catalog.get(id);
+    return m.table ? { col: m.col, agg: m.agg, filterZone: m.filterZone, label: m.label }
+      : { op: m.op, scale: m.scale, a: formula(m.a), b: formula(m.b) };
+  }
   fields.measures.forEach(mid => {
-    const baseM = ((state && state.measures) || []).find(m => m && m.id === mid) || baseMeasureDefs().find(m => m.id === mid);
-    if (!baseM) return;
+    const baseM = catalog.get(mid);
     const newId = modelId + '__' + mid;
-    const modelMeasure = Object.assign({}, baseM, {
+    const modelMeasure = Object.assign({}, baseM.table ? baseM : {
+      label: baseM.label, fmt: baseM.fmt, desc: baseM.desc, formula: formula(mid)
+    }, {
       id: newId,
       table: mdlTable,
       status: 'Draft'

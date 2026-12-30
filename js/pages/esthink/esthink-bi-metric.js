@@ -27,19 +27,28 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     return noteDrafts[c.id] != null ? noteDrafts[c.id] : (c.methodNote || autoNote(c, studio.get()));
   };
   var draft = { label: '', a: 'pendapatan', op: '/', b: 'pengunjung', scale: 1, fmt: 'idr' };
-  var model = studio.get().datasets.find(d => d.id === ctx.params?.dataset);
-  var period = B.readViewParams(ctx.params, []).range || model?.range || B.DEFAULT_RANGE;
+  var question = B.can('question.create') && SH.metricContext(ctx.params?.question);
+  var model = !question && studio.get().datasets.find(d => d.id === ctx.params?.dataset);
+  var period = question?.range || B.readViewParams(ctx.params, []).range || model?.range || B.DEFAULT_RANGE;
   var fixed = model && B.reportTime({ dataset: model.id }, studio.get()) === 'fixed';
   function modelOptions(st) {
+    if (question) return B.questionMetrics(st, question.base);
     if (!model) return null;
     var fields = B.fieldsOf(model, st.measures, st.calcs);
     return fields.measures.concat(fields.calcs);
+  }
+  // Hanya operand agregasi yang benar-benar dipakai ikut disimpan bersama rumus.
+  function formState() {
+    var st = studio.get();
+    if (!question) return st;
+    var extra = modelOptions(st).filter(m => m.generated && !st.measures.some(x => x.id === m.id));
+    return { ...st, measures: st.measures.concat(extra) };
   }
   var options = modelOptions(studio.get());
   var savedMetric = options?.find(m => m.id === ctx.params?.metric)?.id;
   if (options?.length) Object.assign(draft, { a: options[0].id, b: (options[1] || options[0]).id, fmt: 'dec' });
   function syncMetricUrl() {
-    var params = { ...(model && { dataset: model.id }), ...(savedMetric && { metric: savedMetric }),
+    var params = { ...(question && { question: ctx.params.question }), ...(model && { dataset: model.id }), ...(savedMetric && { metric: savedMetric }),
       ...(!fixed && B.viewParams({ range: period })) };
     history.replaceState(null, '', '#/esthink-bi-metric?' + new URLSearchParams(params));
   }
@@ -57,7 +66,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   var listMsg = '';
   var openId = null;     // baris yang detailnya sedang terbuka
   // Datang dari Model Data (dataset tanpa metrik terpilih) berarti hendak membuat metrik.
-  var formOpen = !!(model && !savedMetric);
+  var formOpen = !!((question || model) && !savedMetric);
   var touched = {};      // galat formulir baru tampil setelah kolom disentuh atau Simpan ditekan
   var triedSave = false;
 
@@ -231,7 +240,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   // Input aktif tidak disentuh sama sekali — fokus dan kursor aman.
   function syncValidation() {
     if (disposed) return;
-    var st = studio.get();
+    var st = formState();
     var statusBox = el.querySelector('[data-bi-metric-form-status]');
     if (statusBox) {
       var v = formCheck(st);
@@ -247,7 +256,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (noteBox) noteBox.textContent = autoNote(draft, st);
   }
   function syncCardButtons(id) {
-    var st = studio.get();
+    var st = formState();
     var c = findMetric(st, id);
     if (!c) return;
     var isMeasureCard = isModelMeasure(c) && !(st.calcs || []).some(function (x) { return x && x.id === id; });
@@ -258,7 +267,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (act) act.disabled = !gateOk;
   }
   function renderBody() {
-    var st = studio.get();
+    var st = formState();
     options = modelOptions(st);
     if (savedMetric && !findDef(st, savedMetric)) savedMetric = null;
     var L = function (id) { return labelOf(st, id); };
@@ -278,7 +287,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       return h`id="bi-metric-${key}" aria-label="${label} metrik baru" aria-describedby="bi-metric-${key}-error" aria-invalid="${errorOf(fv, key) ? 'true' : 'false'}" data-bi-metric-field="${key}"`;
     };
     var formCard = !formOpen ? '' : ui.sectionCard({
-      title: model ? 'Metrik baru · ' + model.name : 'Metrik baru',
+      title: question ? 'Metrik baru · ' + question.table : model ? 'Metrik baru · ' + model.name : 'Metrik baru',
       style: 'gap:0;margin-bottom:10px',
       actions: h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-close>Tutup</button>`,
       body: h`<div class="bi-metric-form-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;align-items:start">
@@ -418,7 +427,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       title: 'Metric Builder',
       domain: 'Analytics Studio · Langkah 3',
       subtitle: 'Buat metrik turunan, validasi pembagi dan satuannya, lengkapi catatan metode, lalu Reviewed sebelum Certified',
-      actions: h`${SH.can('dashboard.create') && options?.length ? h`<label style="font-size:12px">Metrik laporan baru <select data-bi-report-metric class="select" style="max-width:210px">${selOpts(savedMetric || draft.a)}</select></label>` : ''}
+      actions: h`${question ? h`<button type="button" class="btn-sm-outline" data-return-question>Kembali ke Question</button>` : SH.can('dashboard.create') && options?.length ? h`<label style="font-size:12px">Metrik laporan baru <select data-bi-report-metric class="select" style="max-width:210px">${selOpts(savedMetric || draft.a)}</select></label>` : ''}
         ${canCreate() ? h`<button type="button" class="btn-sm" data-bi-metric-new aria-expanded="${formOpen ? 'true' : 'false'}">${App.icon(formOpen ? 'X' : 'Plus', 12)} ${formOpen ? 'Tutup formulir' : 'Metrik turunan baru'}</button>` : ''}`,
       body: h`<div><style>.bi-metric-form-grid .field{min-width:0}.bi-metric-form-grid .input,.bi-metric-form-grid .select{width:100%;min-width:0;max-width:100%}.bi-metric-table tbody tr td{vertical-align:middle}@media (max-width:600px){.bi-metric-form-grid{grid-template-columns:minmax(0,1fr)!important}.bi-metric-toolbar .input,.bi-metric-toolbar .select{width:100%!important;max-width:100%!important;flex:1 1 100%}.bi-metric-table,.bi-metric-table tbody{display:block;width:100%}.bi-metric-table tr{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.bi-metric-table td{display:block;min-width:0}.bi-metric-table td:nth-child(-n+2),.bi-metric-table td[colspan]{width:100%}.bi-metric-table thead{display:none}.bi-metric-table tbody{border-bottom:1px solid var(--border-dim);padding:6px 0}.bi-metric-table td{border:0!important;padding:2px 0!important;white-space:normal!important;overflow-wrap:anywhere}}</style>${SH.stepBar(3, reportParams(), SH.can('dashboard.create') ? { id: 'esthink-bi-builder', label: 'Report Builder', params: reportParams() } : null)}${(!scope || scope.all === false) ? h`<div style="font-size:11.5px;color:var(--text-300);margin:0 0 10px">Akun ini dibatasi pada ${((scope && (scope.names && scope.names.length ? scope.names : scope.outlets)) || []).join(', ') || 'tidak ada outlet'}.</div>` : ''}${formCard}${listCard}${edgeCard}${auditCard}</div>`
     }));
@@ -444,6 +453,10 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (t.closest && t.closest('[data-bi-metric-clear-filter]')) {
       searchQ = ''; statusFilter = 'all'; render(); return;
     }
+    if (question && t.closest('[data-return-question]')) {
+      App.navigate('esthink-bi-question', { resume: ctx.params.question });
+      return;
+    }
     var openBtn = t.closest && t.closest('[data-bi-metric-open]');
     if (openBtn) {
       var oid = openBtn.getAttribute('data-bi-metric-open');
@@ -467,7 +480,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     }
     if (t.closest && t.closest('[data-bi-metric-save]')) {
       if (!canCreate()) { ui.toast('error', 'Akun ini tidak berhak membuat metrik.'); return; }
-      var st = studio.get();
+      var st = formState();
       var v = formCheck(st);
       if (v.problems.length) { triedSave = true; syncValidation(); el.querySelector('[data-bi-metric-field="' + v.at[v.problems[0]] + '"]')?.focus(); ui.toast('error', 'Metrik belum valid: ' + v.problems[0]); return; }
       var rec = Object.assign({}, draft, {
@@ -479,8 +492,19 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       });
       var me = currentEmail();
       if (me) rec.createdBy = me;
-      var savedNew = studio.update(function (s) { return Object.assign({}, s, { calcs: s.calcs.concat([rec]) }); });
+      if (question && !B.questionMetrics({ ...st, calcs: st.calcs.concat(rec) }, question.base).some(m => m.id === rec.id)) {
+        ui.toast('error', 'Rumus tidak tersedia untuk tabel ini. Periksa operand dan tingkat rumus.');
+        return;
+      }
+      var savedNew = studio.update(function (s) {
+        var extra = st.measures.filter(m => m.generated && [rec.a, rec.b].includes(m.id) && !s.measures.some(x => x.id === m.id));
+        return { ...s, measures: s.measures.concat(extra), calcs: s.calcs.concat(rec) };
+      });
       if (!savedNew) return;
+      if (question) {
+        App.navigate('esthink-bi-question', { resume: ctx.params.question, metric: rec.id });
+        return;
+      }
       savedMetric = rec.id;
       syncMetricUrl();
       noteDrafts[rec.id] = rec.methodNote;

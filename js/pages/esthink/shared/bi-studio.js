@@ -121,6 +121,17 @@ import './intelligence-filters.js';
     return h`<span class="badge ${c}">${text}</span>`;
   }
   // Pilihan editor baru berlaku hanya di tab dan akun ini. URL eksplisit tetap diutamakan.
+  // Satu draf per tab dan akun. Token mencegah tautan lama memulihkan draf yang berbeda.
+  function metricContext(token, draft) {
+    var scope = syncStudioLib()?.studioScopeKey();
+    if (!scope || !token) return null;
+    var key = 'esthink.metricContext.' + scope;
+    try {
+      if (draft) sessionStorage.setItem(key, JSON.stringify({ token, draft }));
+      var saved = JSON.parse(sessionStorage.getItem(key));
+      return token && saved?.token === token ? saved.draft : null;
+    } catch (e) { return null; }
+  }
   function questionSelection(selection) {
     var key = 'esthink.question.' + currentEmail();
     try {
@@ -221,9 +232,7 @@ import './intelligence-filters.js';
   }
   /** Metrik hitung ini dibuat atau dimiliki akun aktif. */
   function isCreator(c) {
-    var me = currentEmail();
-    if (!me || !c) return false;
-    return [c.createdBy, c.ownerEmail].some(function (x) { return String(x || '').trim().toLowerCase() === me; });
+    return !!syncStudioLib()?.isMetricCreator(c);
   }
   function blockingUsers(B, st, id) {
     return B.usersOf(st, 'measure', id).filter(function (u) {
@@ -1121,6 +1130,7 @@ import './intelligence-filters.js';
     labelValue: labelValue,
     touchScope: touchScope,
     pill: pill,
+    metricContext: metricContext,
     questionSelection: questionSelection,
     stepBar: stepBar,
     KIND_ICON: KIND_ICON,
