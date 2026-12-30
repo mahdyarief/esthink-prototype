@@ -267,10 +267,10 @@ import './bi-drill-menu.js';
       });
       var empty = list.length ? '' : h`<div style="font-size:12px;color:var(--text-300);padding:16px">${showArchived ? 'Belum ada dashboard diarsipkan.' : 'Belum ada dashboard untuk domain ini.'}</div>`;
       el.innerHTML = String(ui.esthinkPage({
-        title: 'Dashboard', domain: 'Analytics Studio · Langkah 5',
+        title: 'Dashboard', domain: 'Analytics Studio',
         subtitle: 'Template domain dari Estrada dan dashboard buatan tim. Template bisa disalin lalu diubah sendiri; isinya tetap dibatasi site yang ditugaskan ke tiap user.',
         actions: canCreate ? h`<button type="button" class="btn-sm" data-bi-new-report>${App.icon('Plus', 13)} Buat dashboard</button>` : '',
-        body: h`<div>${SH.stepBar(5)}
+        body: h`<div>${SH.stepBar()}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px" role="group" aria-label="Filter domain">${chipBtns}</div>
           ${archiveChip ? h`<div style="margin-bottom:12px">${archiveChip}</div>` : ''}
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:16px">${cards}${empty}</div>
@@ -618,7 +618,7 @@ import './bi-drill-menu.js';
 
       var summaryLis = failed ? [] : summary.map(function (s) { return h`<li>${s}</li>`; });
       var summaryBody = failed
-        ? h`<div role="alert" style="font-size:12px;color:var(--down);line-height:1.6">Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><a href="#/esthink-sources" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-open-sources>${App.icon('Database', 12)} Buka Sumber Data</a></div>`
+        ? h`<div role="alert" style="font-size:12px;color:var(--down);line-height:1.6">Data gagal dimuat: ${failMsg}${failNames.length ? ' · Sumber: ' + failNames.join(', ') : ''}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><a href="#/esthink-sources" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-open-sources>${App.icon('Database', 12)} Buka Data Source</a></div>`
         : h`<ul style="margin:0;padding-left:18px;font-size:12px;line-height:1.7;color:var(--text-200)">${summaryLis.length ? summaryLis : h`<li>Belum cukup data untuk ringkasan.</li>`}</ul>`;
       var summaryCard = h`<div class="card px-[12px] py-[12px]" style="background:rgba(139,92,246,.06)">
         <div style="font-weight:700;font-size:12.5px;margin-bottom:4px">${App.icon('Sparkles', 13)} AI Insight · ringkasan halaman</div>

@@ -43,10 +43,11 @@ App.page('esthink-sources', async function (el, ctx) {
     return B.BI_TABLES ? B.BI_TABLES[id] : null;
   }
 
+  var addedSource = null;
   var questionParams = SH.questionSelection();
   function activeLabel() {
     var src = studio.get().sources.find(s => s.id === questionParams.source);
-    return src && (src.tables || []).includes(questionParams.table) && tableFor(questionParams.table)
+    return src && (src.tables || []).includes(questionParams.table) && B.questionTable(src, questionParams.table)
       ? src.name + ' · ' + questionParams.table : '';
   }
   if (!activeLabel()) questionParams = {};
@@ -311,6 +312,12 @@ App.page('esthink-sources', async function (el, ctx) {
         saveOk = false;
         if (!SH.requireSourceEdit(role)) return false;
         saveOk = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).concat([src]) }); }) !== false;
+        if (saveOk) {
+          addedSource = src;
+          questionParams = { source: src.id, table: src.tables.find(t => B.questionTable(src, t)) || src.tables[0] };
+          SH.questionSelection(questionParams);
+          render();
+        }
         return saveOk;
       },
       onClose: function () { wizHandle = null; }
@@ -338,8 +345,9 @@ App.page('esthink-sources', async function (el, ctx) {
         <td style="${SH.STICKY_TD}"><div style="display:flex;gap:4px;white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</div></td>
       </tr>`;
     });
-    var body = h`${SH.stepBar(1, null, canQ ? { id: 'esthink-bi-question', label: 'Question' } : null)}
-      ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Pilihan Question · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
+    var body = h`${SH.stepBar(null, SH.can('explore.use') && !addedSource ? { id: 'esthink-bi-explore', label: 'Data Explorer', params: questionParams } : null)}
+      ${addedSource && SH.can('explore.use') ? h`<div role="status" class="card" style="padding:12px;margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">${addedSource.name} terhubung<button class="btn-sm" data-bi-next>Jelajahi data</button></div>` : ''}
+      ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Tabel aktif · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
       <style>
         @media(max-width:600px){
           .bi-source-list,.bi-source-list tbody,.bi-source-list tr{display:block;width:100%;min-width:0}
@@ -359,7 +367,7 @@ App.page('esthink-sources', async function (el, ctx) {
       ${TC.html(W, B)}
       ${WIZ.catalogHtml(B, editOk)}`;
     el.innerHTML = String(SH.touchScope(ui.esthinkPage({
-      title: 'Sumber Data', domain: 'Analytics Studio · Langkah 1',
+      title: 'Data Source', domain: 'Analytics Studio',
       subtitle: 'Sumber analitik untuk Analytics Studio: database, berkas, dan modul ESOPT. Sumber hanya dibaca; tujuan ditulis setelah disetujui admin.',
       body: body
     })));
@@ -373,9 +381,9 @@ App.page('esthink-sources', async function (el, ctx) {
   function onClick(e) {
     var t = e.target;
     // Params dibaca saat klik: sumber terakhir yang dibuka ikut terbawa tanpa render ulang.
-    if (t.closest && t.closest('[data-bi-next]')) { e.preventDefault(); ctx.navigate('esthink-bi-question', questionParams); return; }
+    if (t.closest && t.closest('[data-bi-next]')) { e.preventDefault(); ctx.navigate('esthink-bi-explore', questionParams); return; }
     var stepBtn = t.closest && t.closest('[data-bi-step]');
-    if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, stepBtn.dataset.biStep === 'esthink-bi-question' ? questionParams : {}); return; }
+    if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, ['esthink-bi-question','esthink-bi-explore'].includes(stepBtn.dataset.biStep) ? questionParams : {}); return; }
     if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); } })) return;
     var add = t.closest && t.closest('[data-source-add]');
     if (add) { if (SH.requireSourceEdit()) openWizard(null, 1); return; }
@@ -386,12 +394,12 @@ App.page('esthink-sources', async function (el, ctx) {
       var src = (studio.get().sources || []).filter(function (s) { return s.id === det.getAttribute('data-source-detail'); })[0];
       if (src) {
         if (questionParams.source !== src.id) {
-          var table = (src.tables || []).find(tableFor);
+          var table = (src.tables || []).find(t => B.questionTable(src, t));
           if (table) {
+            addedSource = null;
             questionParams = { source: src.id, table: table };
+            render();
             SH.questionSelection(questionParams);
-            var label = el.querySelector('[data-source-active]');
-            if (label) label.textContent = activeLabel();
           }
         }
         openDetail(src, det);

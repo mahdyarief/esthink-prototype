@@ -904,7 +904,7 @@
         return;
       }
       clearSecrets(form);
-      toast('success', src.name + ' terhubung · lanjutkan ke Question untuk membuat pertanyaan');
+      toast('success', src.name + ' terhubung');
       if (handle) handle.close();
     }
 

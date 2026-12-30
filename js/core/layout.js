@@ -541,22 +541,14 @@ import './document-brief.js';
           tools.push(navItemHtml(I('Database', 'Data & Administration', 'esthink-admin')));
           tools.push(navItemHtml(I('Layers', 'Domain Pack Builder', 'esthink-domainpack')));
           var studioSections = [
-            { label: 'Pakai', items: [
-              { icon: 'LayoutDashboard', label: 'Dashboard', navId: 'esthink-bi-dash', action: 'dashboard.create' },
-              { icon: 'List', label: 'Explore', navId: 'esthink-bi-explore', action: 'explore.use' },
-              { icon: 'GitBranch', label: 'Lineage Explorer', navId: 'esthink-bi-lineage', action: 'lineage.view' },
+            { label: 'Analisis', items: window.STUDIO_STEPS },
+            { label: 'Model & laporan', items: [
+              ...window.STUDIO_TOOLS,
               { icon: 'FileText', label: 'Reports & Penjadwalan', navId: 'esthink-reports', allowed: can('reports') },
             ] },
-            { label: 'Siapkan data', items: [
-              { icon: 'Database', label: 'Sumber Data', navId: 'esthink-sources', action: 'source.edit' },
-              { icon: 'FileSearch', label: 'Question', navId: 'esthink-bi-question', action: 'question.create' },
-              { icon: 'Sliders', label: 'Data Preparation', navId: 'esthink-bi-prep', action: 'prep.view' },
+            { label: 'Monitoring', items: [
               { icon: 'Activity', label: 'Pipeline Monitor', navId: 'esthink-bi-pipeline', action: 'pipeline.view' },
-            ] },
-            { label: 'Susun', items: [
-              { icon: 'Layers', label: 'Model Data', navId: 'esthink-bi-model', action: 'model.edit' },
-              { icon: 'ClipboardCheck', label: 'Metric Builder', navId: 'esthink-bi-metric', action: 'metric.create' },
-              { icon: 'BarChart3', label: 'Report Builder', navId: 'esthink-bi-builder', action: 'dashboard.create' },
+              { icon: 'GitBranch', label: 'Lineage Explorer', navId: 'esthink-bi-lineage', action: 'lineage.view' },
             ] },
           ];
           var studioChildren = [];

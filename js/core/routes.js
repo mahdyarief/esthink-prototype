@@ -103,7 +103,7 @@ window.ROUTES = {
     {"id": "rules", "label": "Alert Rules"}
   ]},
   "esthink-csat-form": {"file": "js/pages/esthink/esthink-csat-form.js", "bc": ["ESTHINK", "Experience Setup", "Public Form (Preview)"], "screen": "esthink-csat-form"},
-  "esthink-sources": {"file": "js/pages/esthink/esthink-sources.js", "bc": ["ESTHINK", "Analytics Studio", "Sumber Data"], "screen": "esthink-sources"},
+  "esthink-sources": {"file": "js/pages/esthink/esthink-sources.js", "bc": ["ESTHINK", "Analytics Studio", "Data Source"], "screen": "esthink-sources"},
   "esthink-connectors": {"file": "js/pages/esthink/esthink-connectors.js", "bc": ["ESTHINK", "Data & Administration", "Registry Konektor"], "screen": "esthink-connectors"},
   "esthink-admin": {"file": "js/pages/esthink/esthink-admin.js", "bc": ["ESTHINK", "Data & Administration"], "screen": "esthink-admin", "tabs": [
     {"id": "devices", "label": "Perangkat & Collector"},
@@ -123,10 +123,10 @@ window.ROUTES = {
   "esthink-bi-dash": {"file": "js/pages/esthink/esthink-bi-dash.js", "bc": ["ESTHINK", "Analytics Studio", "Dashboard"], "screen": "esthink-bi-dash"},
   "esthink-pinned": {"file": "js/pages/esthink/esthink-pinned.js", "bc": ["ESTHINK", "Intelligence", "Dashboard"], "screen": "esthink-pinned"},
   "esthink-bi-metric": {"file": "js/pages/esthink/esthink-bi-metric.js", "bc": ["ESTHINK", "Analytics Studio", "Metric Builder"], "screen": "esthink-bi-metric"},
-  "esthink-bi-prep": {"file": "js/pages/esthink/esthink-bi-prep.js", "bc": ["ESTHINK", "Analytics Studio", "Data Preparation"], "screen": "esthink-bi-prep"},
-  "esthink-bi-pipeline": {"file": "js/pages/esthink/esthink-bi-pipeline.js", "bc": ["ESTHINK", "Analytics Studio", "Pipeline Monitor"], "screen": "esthink-bi-pipeline"},
+  "esthink-bi-prep": {"file": "js/pages/esthink/esthink-bi-prep.js", "bc": ["ESTHINK", "Analytics Studio", "Data Prep"], "screen": "esthink-bi-prep"},
+  "esthink-bi-pipeline": {"file": "js/pages/esthink/esthink-bi-pipeline.js", "bc": ["ESTHINK", "Analytics Studio", "Monitoring", "Pipeline Monitor"], "screen": "esthink-bi-pipeline"},
   "esthink-bi-lineage": {"file": "js/pages/esthink/esthink-bi-lineage.js", "bc": ["ESTHINK", "Analytics Studio", "Lineage Explorer"], "screen": "esthink-bi-lineage"},
-  "esthink-bi-explore": {"file": "js/pages/esthink/esthink-bi-explore.js", "bc": ["ESTHINK", "Analytics Studio", "Explore"], "screen": "esthink-bi-explore"},
+  "esthink-bi-explore": {"file": "js/pages/esthink/esthink-bi-explore.js", "bc": ["ESTHINK", "Analytics Studio", "Data Explorer"], "screen": "esthink-bi-explore"},
   "esthink-reports": {"file": "js/pages/esthink/esthink-reports.js", "bc": ["ESTHINK", "Analytics Studio", "Reports & Penjadwalan"], "screen": "esthink-reports"},
   "esthink-whitelabel": {"file": "js/pages/esthink/esthink-whitelabel.js", "bc": ["ESTHINK", "Phase 2", "White-label"], "screen": "esthink-whitelabel"},
   "esthink-savedviews": {"file": "js/pages/esthink/esthink-savedviews.js", "bc": ["ESTHINK", "Phase 2", "Saved Views"], "screen": "esthink-savedviews"},
@@ -161,3 +161,17 @@ window.ROUTES = {
   "admin/staff": {"file": "js/pages/admin/staff.js", "bc": ["Admin Console", "Pengguna Estrada"], "screen": "staff"},
 };
 window.ADMIN_ONLY = ['ai-packages','subscriptions','company-master'];
+
+// Urutan yang sama untuk menu dan navigasi antarhalaman Studio.
+window.STUDIO_STEPS = [
+  { icon: 'Database', navId: 'esthink-sources', action: 'source.edit' },
+  { icon: 'List', navId: 'esthink-bi-explore', action: 'explore.use' },
+  { icon: 'Sliders', navId: 'esthink-bi-prep', action: 'prep.view' },
+  { icon: 'ClipboardCheck', navId: 'esthink-bi-metric', action: 'metric.create' },
+  { icon: 'FileSearch', navId: 'esthink-bi-question', action: 'question.create' },
+  { icon: 'LayoutDashboard', navId: 'esthink-bi-dash', action: 'dashboard.create' },
+].map(item => ({ ...item, label: window.ROUTES[item.navId].bc.at(-1) }));
+window.STUDIO_TOOLS = [
+  { icon: 'Layers', navId: 'esthink-bi-model', action: 'model.edit' },
+  { icon: 'BarChart3', navId: 'esthink-bi-builder', action: 'dashboard.create' },
+].map(item => ({ ...item, label: window.ROUTES[item.navId].bc.at(-1) }));

@@ -43,7 +43,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
     var revoked = access === 'revoked';
     el.innerHTML = String(ui.esthinkPage({
       title: 'Model Data',
-      domain: 'Analytics Studio · Langkah 3',
+      domain: 'Analytics Studio',
       subtitle: 'Satukan tabel dari berbagai sumber: tentukan peran field, relasi, metrik turunan, dan siapa boleh melihat baris mana.',
       body: h`<div data-bi-model-access="${revoked ? 'revoked' : 'missing'}">${ui.emptyState({
         icon: revoked ? 'ShieldOff' : 'FileSearch',
@@ -179,7 +179,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       var refs = [shared.indexOf('outlet') >= 0 && 'Outlet', shared.indexOf('tanggal') >= 0 && 'Tanggal'].filter(Boolean);
       locationCard = ui.sectionCard({
         title: 'Lokasi data',
-        sub: 'Model ini diisi oleh pipeline di Data Preparation',
+        sub: 'Model ini diisi oleh pipeline di Data Prep',
         style: 'gap:0;margin-bottom:10px',
         body: h`<div data-bi-model-location style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
           ${cell('Database', ds.location.connName)}${cell('Skema', ds.location.schema)}${cell('Tabel', ds.location.table)}${cell('Butir data', ds.grain)}
@@ -316,10 +316,10 @@ App.page('esthink-bi-model', async function (el, ctx) {
 
     el.innerHTML = String(ui.esthinkPage({
       title: 'Model Data · ' + ds.name,
-      domain: 'Analytics Studio · Langkah 3',
+      domain: 'Analytics Studio',
       subtitle: 'Satukan tabel dari berbagai sumber: tentukan peran field, relasi, metrik turunan, dan siapa boleh melihat baris mana.',
       actions: actions,
-      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}.bi-model-tabs .tabs>nav{justify-content:flex-start;min-width:0;max-width:100%;box-sizing:border-box}@media(max-width:600px){.bi-model-tabs .tabs>nav{height:auto}.bi-model-tabs [role=tab]{flex:1;white-space:normal!important;padding:6px 4px!important;min-height:48px;justify-content:center}}</style>${SH.stepBar(3, { dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}<div class="bi-model-tabs" style="margin-bottom:10px">${ui.tabs({ id: 'bi-model-tabs', label: 'Bagian model', value: tab, tabs: TABS })}</div><div role="tabpanel" aria-label="${TABS.filter(function (x) { return x.id === tab; })[0].label}">${tab === 'tabel' ? [originCard, locationCard, freshCard, columnsCard, tablesCard, relCard] : tab === 'metrik' ? [h`<div style="display:grid;gap:16px;margin-bottom:16px">${dimsCard}${measCard}</div>`, calcsCard] : [usageCard, securityCard]}</div></div>`
+      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}.bi-model-tabs .tabs>nav{justify-content:flex-start;min-width:0;max-width:100%;box-sizing:border-box}@media(max-width:600px){.bi-model-tabs .tabs>nav{height:auto}.bi-model-tabs [role=tab]{flex:1;white-space:normal!important;padding:6px 4px!important;min-height:48px;justify-content:center}}</style>${SH.stepBar({ dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}<div class="bi-model-tabs" style="margin-bottom:10px">${ui.tabs({ id: 'bi-model-tabs', label: 'Bagian model', value: tab, tabs: TABS })}</div><div role="tabpanel" aria-label="${TABS.filter(function (x) { return x.id === tab; })[0].label}">${tab === 'tabel' ? [originCard, locationCard, freshCard, columnsCard, tablesCard, relCard] : tab === 'metrik' ? [h`<div style="display:grid;gap:16px;margin-bottom:16px">${dimsCard}${measCard}</div>`, calcsCard] : [usageCard, securityCard]}</div></div>`
     }));
   }
 

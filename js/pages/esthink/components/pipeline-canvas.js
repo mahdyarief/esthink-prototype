@@ -1,4 +1,4 @@
-// pipeline-canvas.js — kanvas Data Preparation: susun langkah, lihat pengaruhnya,
+// pipeline-canvas.js — kanvas Data Prep: susun langkah, lihat pengaruhnya,
 // uji, terbitkan, dan jalankan pipeline. Hitungan dan aturan ada di lib/biPipeline.js (P)
 // dan lib/biWarehouse.js (W); berkas ini hanya menggambar dan meneruskan perubahan.
 import '../../../../src/lib/format.js';
@@ -67,7 +67,8 @@ import '../../../../src/lib/format.js';
     var work = null, savedText = '', nodeId = null, calc = null, notice = null, tested = false;
     var studio = SH.createStudio(B, function () { if (!suppress) { calc = null; if (work && !dirty()) reload(); schedule(); } });
     var upload = window.__datasetUpload.create({ B: B, P: P, update: update, render: render, allowed: allowed });
-    var wanted = new URLSearchParams((location.hash.split('?')[1]) || '').get('pipe');
+    var params = Object.fromEntries(new URLSearchParams(location.hash.split('?')[1]));
+    var wanted = params.pipe;
 
     // ── Pembantu ──────────────────────────────────────────────────────────────
     function scopeKey() { return JSON.stringify(B.currentAccountInfo()); }
@@ -299,7 +300,7 @@ import '../../../../src/lib/format.js';
         var T = work.target, opts = W.targetOptions(), cur = opts.find(function (o) { return o.connId === T.connId; }), off = opts.filter(function (o) { return o.disabled; });
         return [
           select('Simpan ke', '', T.connId, opts.map(function (o) { return [o.connId, o.name + (o.disabled ? ' (' + o.reason + ')' : ''), o.disabled]; }), 'data-bi-target-conn'),
-          off.length ? h`<div data-bi-target-blocked style="font-size:12px;color:var(--text-200)">${off.map(function (o) { return h`<div>${o.name}: ${o.reason}.</div>`; })}<a href="#/esthink-sources" style="color:var(--cyan)">Buka Sumber Data</a></div>` : '',
+          off.length ? h`<div data-bi-target-blocked style="font-size:12px;color:var(--text-200)">${off.map(function (o) { return h`<div>${o.name}: ${o.reason}.</div>`; })}<a href="#/esthink-sources" style="color:var(--cyan)">Buka Data Source</a></div>` : '',
           T.connId === 'esthink' ? text('Nama dataset', '', T.table, { attr: 'data-bi-target-table' }) : [
             select('Lapisan', '', T.layer, ((cur && cur.schemas) || [T.layer]).filter(function (s) { return s !== 'raw'; }).map(function (s) { return [s, W.LAYER_LABEL[s] || s]; }), 'data-bi-target-layer'),
             text('Nama tabel', '', T.table, { attr: 'data-bi-target-table' }),
@@ -428,15 +429,22 @@ import '../../../../src/lib/format.js';
         return h`<div role="group" aria-label="${g[0]}"><div style="font-size:11px;color:var(--text-300);margin-bottom:4px">${g[0]}</div>${menuList(g[1].map(function (k) { return button('data-bi-prep-addstep="' + k + '"', KIND[k].icon, KIND[k].label, 'ghost'); }))}</div>`;
       })}</div>`);
     }
+    function outputSelection() {
+      var ds = studio.get().datasets.find(d => d.pipelineId === work.id);
+      if (!ds || dirty() || work.status !== 'Terbit' || ds.pipelineVersion !== work.version) return null;
+      return B.studioTable(studio.get(), { source: ds.sourceId, table: ds.tables[0] });
+    }
     function view() {
+      var output = outputSelection();
       var can = allowed('prep.edit'), edit = editable(), small = media.matches, pipes = P.pipelinesOf(studio.get()), n = nodeOf(nodeId), i = calc.info[n.id];
       return ui.esthinkPage({
-        title: 'Data Preparation', domain: 'Analytics Studio · Langkah 2',
+        title: 'Data Prep', domain: 'Analytics Studio',
         subtitle: 'Gabungkan, bersihkan, dan ringkas data tanpa kode. Koneksi dan run di prototipe ini adalah simulasi.',
-        body: h`<div class="bi-flow">${SH.stepBar(2, undefined, { id: 'esthink-bi-model', label: 'Model Data', params: P.modelParams(studio.get(), work) })}
+        body: h`<div class="bi-flow">${SH.stepBar()}
+          ${output ? h`<div class="bi-flow-row" style="margin-bottom:12px">Hasil terakhir · ${work.name} ${SH.tableActions(output, true)}</div>` : ''}
           <div class="bi-flow-row"><select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${options(pipes.map(function (p) { return [p.id, p.id === work.id ? work.name : p.name]; }), work.id)}</select>
             ${edit ? menuButton('settings', 'SlidersHorizontal', 'Pengaturan') : ''}
-            <div class="bi-flow-row" style="margin:0 0 0 auto">${edit ? button('data-bi-prep-save', 'Save', 'Simpan draf') : ''}${can ? button('data-bi-prep-test', 'ListChecks', 'Uji coba') : ''}${edit ? button('data-bi-prep-publish style="color:var(--cyan);border-color:var(--cyan)"', 'Send', 'Terbitkan') : ''}
+            <div class="bi-flow-row" style="margin:0 0 0 auto">${edit ? button('data-bi-prep-save', 'Save', 'Simpan draf') : ''}${can ? button('data-bi-prep-test', 'ListChecks', 'Uji coba') : ''}${can ? button('data-bi-prep-publish style="color:var(--cyan);border-color:var(--cyan)"', 'Send', 'Terbitkan') : ''}
             ${can ? h`<button type="button" class="btn-sm" data-bi-prep-run${work.published ? '' : ' disabled aria-describedby=bi-run-why'}>${App.icon('Play', 12)} Jalankan</button>` : ''}</div></div>
           ${can && !work.published ? h`<div id="bi-run-why" style="font-size:12px;color:var(--text-300);text-align:right;margin:-4px 0 8px">Terbitkan dulu sebelum menjalankan.</div>` : ''}
           <div class="bi-flow-row"><div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-right:auto">${statusText(can)}</div>
@@ -465,6 +473,16 @@ import '../../../../src/lib/format.js';
       clearTimeout(timer); timer = 0; waiting = false;
       if (scope !== scopeKey()) { scope = scopeKey(); work = null; notice = null; }
       if (!SH.guardPage(el, 'prep.view', B)) return;
+      if (!work && params.source && allowed('prep.edit') && !wanted) {
+        var initial = P.fromSelection(studio.get(), params);
+        if (!initial || !persist(s => P.savePipeline(s, initial))) {
+          el.innerHTML = String(ui.emptyState({ title: 'Tabel tidak tersedia atau draf gagal disimpan.', action: h`<a class="btn-sm" href="#/esthink-bi-explore">Data Explorer</a>` }));
+          return;
+        }
+        wanted = initial.id;
+        history.replaceState(history.state, '', '#/esthink-bi-prep?pipe=' + encodeURIComponent(wanted));
+        say('up', 'Tabel ' + params.table + ' siap. Periksa pratinjau, terbitkan alur, lalu jalankan untuk memakai hasilnya.');
+      }
       if (!work) load(wanted);
       calcNow();
       if (!nodeOf(nodeId)) nodeId = firstBad();
@@ -643,7 +661,11 @@ import '../../../../src/lib/format.js';
     // ── Kejadian ──────────────────────────────────────────────────────────────
     function onClick(e) {
       var t = e.target, hit = function (sel) { return t.closest(sel); }, b;
-      if ((b = hit('[data-bi-step]'))) { App.navigate(b.dataset.biStep, b.dataset.biStep === 'esthink-bi-model' ? P.modelParams(studio.get(), work) : {}); return; }
+      if ((b = hit('[data-bi-step]'))) {
+        var id = b.dataset.biStep;
+        var context = id === 'esthink-bi-model' ? P.modelParams(studio.get(), work)
+          : ['esthink-bi-metric', 'esthink-bi-question'].includes(id) && outputSelection();
+        App.navigate(id, context || {}); return; }
       if (upload.onClick(e)) { closeMenu(t); return; }
       if ((b = hit('[data-bi-node],[data-bi-issue-node]'))) {
         nodeId = b.getAttribute('data-bi-node') || b.getAttribute('data-bi-issue-node');
@@ -651,7 +673,7 @@ import '../../../../src/lib/format.js';
       }
       var acts = [
         ['[data-bi-prep-test]', test], ['[data-bi-prep-run]', run],
-        ['[data-bi-prep-save]', saveDraft, 1], ['[data-bi-prep-publish]', publish, 1], ['[data-bi-prep-new]', function () { create('kosong'); }, 1],
+        ['[data-bi-prep-save]', saveDraft, 1], ['[data-bi-prep-publish]', publish], ['[data-bi-prep-new]', function () { create('kosong'); }, 1],
         ['[data-bi-prep-from]', function (x) { create(x.getAttribute('data-bi-prep-from')); }, 1],
         ['[data-bi-prep-addstep]', function (x) { addStep(x.getAttribute('data-bi-prep-addstep')); }, 1],
         ['[data-bi-prep-delstep]', function (x) { delStep(x.getAttribute('data-bi-prep-delstep')); }, 1],

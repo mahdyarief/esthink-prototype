@@ -93,15 +93,7 @@ import './intelligence-filters.js';
   }
 
   // ── small shared UI (ported _ui.jsx) ──────────────────────────────────────
-  var STEPS = [
-    { n: 1, id: 'esthink-sources', label: 'Sumber Data', action: 'source.edit' },
-    { n: 2, id: 'esthink-bi-question', label: 'Question', action: 'question.create' },
-    { n: 2, id: 'esthink-bi-prep', label: 'Data Preparation', action: 'prep.view' },
-    { n: 3, id: 'esthink-bi-model', label: 'Model Data', action: 'model.edit' },
-    { n: 3, id: 'esthink-bi-metric', label: 'Metric Builder', action: 'metric.create' },
-    { n: 4, id: 'esthink-bi-builder', label: 'Report Builder', action: 'dashboard.create' },
-    { n: 5, id: 'esthink-bi-dash', label: 'Dashboard' }
-  ];
+  var STEPS = window.STUDIO_STEPS.concat(window.STUDIO_TOOLS).map(({ navId, label, action }) => ({ id: navId, label, action }));
   (function wireReportBuilderStep() {
     try {
       if (window.__biStepBuilderWired) return;
@@ -132,27 +124,30 @@ import './intelligence-filters.js';
       return token && saved?.token === token ? saved.draft : null;
     } catch (e) { return null; }
   }
+  function tableActions(selection, prepared) {
+    if (!selection || !can('question.create')) return '';
+    var query = new URLSearchParams({ source: selection.source, table: selection.table });
+    return h`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <a class="btn-sm" data-start-question href="#/esthink-bi-question?${query}&basic=1">${prepared ? 'Buat Question' : 'Mulai analisis'}</a>
+      ${!prepared && can('prep.edit') ? h`<a class="btn-sm-outline" data-start-prep href="#/esthink-bi-prep?${query}">Bersihkan data</a>` : ''}
+      ${can('metric.create') ? h`<a class="btn-sm-outline" data-start-metric href="#/esthink-bi-metric?${query}">Buat metrik</a>` : ''}
+    </div>`;
+  }
   function questionSelection(selection) {
-    var key = 'esthink.question.' + currentEmail();
+    var key = 'esthink.question.' + syncStudioLib().studioScopeKey();
     try {
       if (selection) sessionStorage.setItem(key, JSON.stringify(selection));
       return JSON.parse(sessionStorage.getItem(key)) || {};
     } catch (e) { return {}; }
   }
   /** Alur Studio dalam satu baris. `next` = { id, label, params } menaruh tombol lanjut di ujung kanan bar. */
-  function stepBar(current, report, next) {
+  function stepBar(report, next) {
     var here = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
     var shown = STEPS.filter(function (s) { return !s.action || can(s.action); });
     var items = shown.map(function (s, i) {
-      // Langkah 2 dan 3 punya dua halaman: yang disorot halaman yang sedang dibuka.
-      var on = s.n === current && (s.id === here || !shown.some(function (x) { return x.n === current && x.id === here; }) && shown.filter(function (x) { return x.n === current; })[0] === s);
-      var first = !i || shown[i - 1].n !== s.n;
-      var lead = !i ? '' : first ? App.icon('ChevronRight', 12) : h`<span aria-hidden="true" style="color:var(--text-300)">·</span>`;
-      var num = first ? h`<span aria-hidden="true" style="flex:none;width:17px;height:17px;border-radius:9px;display:grid;place-items:center;font-size:10px;background:${s.n === current ? 'var(--cyan)' : 'var(--bg-overlay)'};color:${s.n === current ? '#fff' : 'var(--text-300)'}">${s.n}</span>` : '';
-      var hint = s.n === 2 && current <= 2
-        ? (s.id === 'esthink-bi-question' ? ' · Analisis satu tabel' : ' · Bersihkan atau gabungkan tabel')
-        : '';
-      return h`<span class="bi-step-far" style="display:contents">${lead}</span><span class="${s.n === current ? '' : 'bi-step-far'}" style="display:contents">${num}</span><button type="button" class="btn-sm-ghost${on || (s.n === 2 && current <= 2) ? '' : ' bi-step-far'}" data-variant="ghost" data-size="sm" data-bi-step="${s.id}" data-report="${new URLSearchParams(report || {}).toString()}"${on ? h` aria-current="step"` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};font-weight:${on ? 700 : 500};padding:2px 6px;flex:none">${s.label}${hint}</button>`;
+      var on = s.id === here;
+      return h`<span class="bi-step-far" style="display:contents">${i ? App.icon('ChevronRight', 12) : ''}</span>
+        <button type="button" class="btn-sm-ghost${on ? '' : ' bi-step-far'}" data-bi-step="${s.id}" data-report="${new URLSearchParams(report || {}).toString()}"${on ? h` aria-current="step" disabled` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};flex:none">${s.label}</button>`;
     });
     var go = next ? h`<a href="#/${next.id}${next.params ? '?' + new URLSearchParams(next.params).toString() : ''}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next="${next.id}" style="margin-left:auto;flex:none">Lanjut: ${next.label} ${App.icon('ArrowRight', 12)}</a>` : '';
     return h`<nav class="bi-steps" style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;white-space:nowrap;margin-bottom:14px;padding:5px 8px;background:var(--bg-elevated);border:1px solid var(--border-dim);border-radius:var(--radius)" aria-label="Alur Analytics Studio"><div style="display:flex;align-items:center;gap:3px;min-width:0;overflow-x:auto;flex:1 1 140px">${items}</div>${go}</nav>`;
@@ -383,6 +378,9 @@ import './intelligence-filters.js';
     var res = B.runQuery(query);
     if (res.denied) return { rows: [], notes: [], denied: true };
     var rows = res.rows;
+    if (visual.questionOrder?.length && visual.sort === 'none') {
+      rows = B.sortQuestionRows(rows, visual.questionOrder.filter(o => dims.includes(o.id) || visual.values.includes(o.id)), dims);
+    }
     if (visual.sort && visual.sort !== 'none' && visual.axis && visual.axis[0] && !(visual.legend || []).length && visual.values[0]) {
       var m = visual.values[0];
       rows = rows.slice().sort(visual.sort === 'desc'
@@ -1131,6 +1129,7 @@ import './intelligence-filters.js';
     touchScope: touchScope,
     pill: pill,
     metricContext: metricContext,
+    tableActions: tableActions,
     questionSelection: questionSelection,
     stepBar: stepBar,
     KIND_ICON: KIND_ICON,

@@ -923,10 +923,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
         <tbody>${rows.slice(0, 5).map(row => h`<tr><td>${dim ? B.dimLabel(dim.id, row[dim.id]) : 'Total'}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${B.fmtValue(row[metric.id], metric.fmt)}</td></tr>`)}</tbody></table>
         <small>Menampilkan ${Math.min(5, rows.length)} dari ${rows.length} baris · ${dim ? 'Grafik batang' : 'Kartu KPI'} di editor</small>`;
     return ui.esthinkPage({
-      title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
+      title: 'Report Builder', domain: 'Analytics Studio',
       subtitle: 'Buat dashboard baru dari model data. Contoh bisa diubah dan belum disimpan.',
       actions: h`<button type="button" class="btn-sm-outline" data-bi-reset>${App.icon('RefreshCw', 13)} Reset contoh</button>`,
-      body: h`${SH.stepBar(4)}<div class="bi-report-start">
+      body: h`${SH.stepBar()}<div class="bi-report-start">
         <div class="card px-[14px] py-[12px]">
           <h3>1. Identitas dashboard</h3>${reportIdentity()}
           <h3>2. Data untuk visual pertama</h3>
@@ -964,8 +964,8 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     }
     if (blockedDash) {
       el.innerHTML = String(ui.esthinkPage({
-        title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
-        body: h`<div>${SH.stepBar(4)}${ui.emptyState({ icon: 'ShieldOff', title: 'Dashboard tidak dapat diubah', hint: 'Dashboard "' + blockedDash.name + '" milik ' + (blockedDash.owner || 'akun lain') + ' atau merupakan template, jadi tidak dapat diubah di sini. Kembali ke daftar dashboard lalu pilih Salin & ubah untuk membuat salinan Anda sendiri.', action: h`<button type="button" class="btn-sm" data-bi-back-dash>Semua dashboard</button>` })}</div>`
+        title: 'Report Builder', domain: 'Analytics Studio',
+        body: h`<div>${SH.stepBar()}${ui.emptyState({ icon: 'ShieldOff', title: 'Dashboard tidak dapat diubah', hint: 'Dashboard "' + blockedDash.name + '" milik ' + (blockedDash.owner || 'akun lain') + ' atau merupakan template, jadi tidak dapat diubah di sini. Kembali ke daftar dashboard lalu pilih Salin & ubah untuk membuat salinan Anda sendiri.', action: h`<button type="button" class="btn-sm" data-bi-back-dash>Semua dashboard</button>` })}</div>`
       }));
       rendering = false;
       return;
@@ -977,14 +977,14 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       var access = modelAccessOf(st, draft.dataset);
       var revoked = access === 'revoked';
       el.innerHTML = String(ui.esthinkPage({
-        title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
+        title: 'Report Builder', domain: 'Analytics Studio',
         subtitle: revoked ? 'Model data dashboard ini tidak dapat diakses akun aktif' : 'Model data belum tersedia',
-        body: h`<div data-bi-model-blocked="${access}">${SH.stepBar(4)}${ui.emptyState({
+        body: h`<div data-bi-model-blocked="${access}">${SH.stepBar()}${ui.emptyState({
           icon: revoked ? 'ShieldOff' : 'Layers',
           title: revoked ? 'Akses ke model dicabut' : 'Belum ada model data',
           hint: revoked
             ? 'Model data yang dipakai dashboard ini sudah dicabut aksesnya untuk akun Anda. Minta pemilik model membagikan dashboard asalnya lagi ke peran Anda; dashboard ini tidak dialihkan ke model lain.'
-            : 'Hubungkan sumber data di Langkah 1, buat Question di Langkah 2, lalu simpan sebagai Model di Langkah 3.'
+            : 'Hubungkan sumber data, buat Question, lalu simpan sebagai model.'
         })}</div>`
       }));
       return;
@@ -1083,10 +1083,10 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     var scopeBadge = !scope.all ? h`<span class="badge badge-warn" data-bi-scope-limited title="Data dibatasi ke outlet akun aktif">${App.icon('Filter', 11)} Data terbatas: ${(scope.names && scope.names.length ? scope.names : (scope.outlets || [])).join(', ') || 'outlet akun'}</span>` : '';
     var actions = h`${scopeBadge}${isQuestionModel ? SH.pill('Belum tersertifikasi', 'warn') : ''}${dirty ? h`<span class="badge badge-warn" data-bi-dirty-pill>Belum disimpan</span>` : ''}${isPublished && hasDraft ? h`<span class="badge badge-info" data-bi-draft-pill>Draf belum diterbitkan</span>` : ''}${undoButton(h`data-bi-undo`, 'Undo2', 'Urungkan', 'Ctrl+Z', past)}${undoButton(h`data-bi-redo`, 'Redo2', 'Ulangi', 'Ctrl+Shift+Z', future)}<button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-versions>${App.icon('History', 13)} Riwayat versi</button><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-save-draft>${App.icon('Save', 13)} Simpan draf</button><button type="button" class="btn-sm" data-bi-publish ${!draft.visuals.length ? h`disabled` : ''}>${App.icon('Eye', 13)} Terbitkan</button><span data-bi-autosave-status aria-live="polite" style="font-size:11px;color:var(--text-300);${autosaveMsg ? '' : 'display:none'}">${autosaveMsg}</span>`;
     el.innerHTML = String(ui.esthinkPage({
-      title: 'Report Builder', domain: 'Analytics Studio · Langkah 4',
+      title: 'Report Builder', domain: 'Analytics Studio',
       subtitle: 'Pilih visual, lalu ketuk dimensi dan metrik di panel Data. Draf tersimpan otomatis.',
       actions: actions,
-      body: h`<div style="container-type:inline-size"><style>.bi-builder-layout{width:100%;display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start}.bi-builder-layout>aside .select{width:100%;min-width:0}@container (max-width:1100px){.bi-builder-layout{grid-template-columns:200px minmax(0,1fr) 230px}}@container (max-width:1000px){.bi-canvas-grid>[data-bi-vis="kpi"][style*="span 2;"]{grid-column:span 3!important}}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}.page-hdr>div:first-child{flex:1 1 320px}</style>${reportStyle}${SH.stepBar(4)}${head}<div class="bi-builder-layout">${leftPanel}${canvas}${rightPanel}</div>${demoSimHtml()}</div>`
+      body: h`<div style="container-type:inline-size"><style>.bi-builder-layout{width:100%;display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:12px;align-items:start}.bi-builder-layout>aside .select{width:100%;min-width:0}@container (max-width:1100px){.bi-builder-layout{grid-template-columns:200px minmax(0,1fr) 230px}}@container (max-width:1000px){.bi-canvas-grid>[data-bi-vis="kpi"][style*="span 2;"]{grid-column:span 3!important}}@media (max-width:900px){.bi-builder-layout{grid-template-columns:minmax(0,1fr)!important}.bi-builder-layout>aside{position:static!important;max-height:none!important}.bi-canvas-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}.bi-add-card{grid-column:span 6!important}.bi-canvas-grid>[data-bi-card]{grid-column:span 6!important}}.page-hdr>div:first-child{flex:1 1 320px}</style>${reportStyle}${SH.stepBar()}${head}<div class="bi-builder-layout">${leftPanel}${canvas}${rightPanel}</div>${demoSimHtml()}</div>`
     }));
     widgetMetas.forEach(function (wm) {
       var cardEl = el.querySelector('[data-bi-card="' + wm.vid + '"]');

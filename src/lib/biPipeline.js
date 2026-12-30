@@ -146,8 +146,9 @@ function describeSource(state, connId, table, trail) {
   const conn = ((state && state.sources) || []).concat(B.BI_SOURCES_SEED).find(s => s && s.id === connId);
   const branch = D.BRANCH_TABLES.find(t => t.connId === connId && t.table === table);
   if (branch) return { conn: conn || { id: connId, name: 'DB Cabang ' + connId.slice(-1), unit: 'cabang', sim: 'ok' }, columns: flagOutlets(publicCols(branch.columns), branch.rows), dropped: branch.columns.filter(c => c.pii).map(c => c.name), rows: branch.rows };
-  const t = B.BI_TABLES[table];
-  if (!t || t.source !== connId) return null;
+  const selected = B.studioTable(state || { sources: [] }, { source: connId, table });
+  const t = B.BI_TABLES[selected?.base || table];
+  if (!t || (!selected && t.source !== connId)) return null;
   return { conn: conn || { id: connId, name: connId, sim: 'ok' }, columns: flagOutlets(publicCols(t.columns), t.rows), dropped: t.columns.filter(c => c.pii).map(c => c.name), siteColumn: t.siteColumn || null, rows: t.rows };
 }
 /** Satu-satunya jalan membaca baris sumber. Kolom data pribadi dibuang di sini, tanpa pilihan. */
@@ -179,6 +180,10 @@ exports.sourceCatalog = state => {
     connId: s.id, name: s.name, connector: s.connector, sim: s.sim || 'ok',
     tables: D.BRANCH_TABLES.filter(t => t.connId === s.id).map(t => desc(t.table, t))
       .concat(Object.values(B.BI_TABLES).filter(t => t.source === s.id && t.id.indexOf('mdl_') !== 0).map(t => desc(t.id, t)))
+      .concat((s.tables || []).flatMap(entry => {
+        const t = B.BI_TABLES[B.questionTable(s, entry)];
+        return t && (entry !== t.id || t.source !== s.id || entry.startsWith('mdl_')) ? [desc(entry, t)] : [];
+      }))
   }));
   W.targets().forEach(c => out.push({
     connId: c.id, name: c.name, connector: c.connector, sim: c.sim || 'ok',
@@ -781,6 +786,17 @@ exports.fromTemplate = id => {
   return { id: B.uid('pl'), name, ownerEmail: account(), owner: accountName(), status: 'Draf', version: 0, schedule, nodes, target, published: null, versions: [], updatedAt: fmtAt(new Date()) };
 };
 
+exports.fromSelection = (state, params) => {
+  const selected = B.studioTable(state, params);
+  if (!selected) return null;
+  const p = exports.fromTemplate('kosong');
+  const t = B.BI_TABLES[selected.base];
+  p.name = p.target.table = 'Hasil ' + t.label;
+  Object.assign(p.nodes[0].config, { connId: selected.source, table: selected.table });
+  if (t.siteColumn) p.nodes[1].config.col = t.siteColumn;
+  return p;
+};
+
 exports.addNode = (pipeline, kind, afterId) => {
   const p = clone(pipeline);
   if (!KIND[kind] || kind === 'target') return { pipeline: p, nodeId: null };
@@ -997,7 +1013,7 @@ function datasetRecord(p, res, at, old, sourceId) {
   const legacy = p.legacy && !mart ? modelTableFromObjects(res.rows[0] ? Object.keys(res.rows[0]) : res.columns.map(c => c.name), res.rows) : null;
   if (legacy) legacy.cols.forEach(c => { const agg = colOf(res.columns, c.name).agg; if (agg) c.agg = agg; });
   const model = legacy || { cols: clone(res.columns), rows: res.rows, siteColumn: res.siteColumn, range: B.dataRange(res.rows, res.columns) || { ...B.DEFAULT_RANGE } };
-  const dims = (mart && has('date', 'date') ? ['tanggal', 'bulan', 'hari'] : []).concat(mart && has('outlet_id') && res.siteColumn === 'outlet_id' ? ['outlet', 'region', 'format'] : []);
+  const dims = (has('date', 'date') ? ['tanggal', 'bulan', 'hari'] : []).concat(has('outlet_id') && res.siteColumn === 'outlet_id' ? ['outlet', 'region', 'format'] : []);
   const cov = res.coverage;
   const runHealth = { kind: cov.missing.length ? 'sebagian' : 'ok', at, dataAt: at, ok: cov.ok, total: cov.total, unit: cov.unit, missing: cov.missing, rejected: cov.rejected, error: '' };
   const end = 't:' + tableId;

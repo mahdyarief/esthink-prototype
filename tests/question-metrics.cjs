@@ -25,7 +25,15 @@ for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors']]) {
   const sum = values.reduce((a,b) => a+b, 0);
   assert.deepEqual(ids.map(id => row[id]), [sum, sum/values.length, Math.min(...values), Math.max(...values), values.length, new Set(values).size]);
 }
+const selected = { source:'src-esthink', table:'transactions' };
+assert.deepEqual(B.studioTable(state, selected), { ...selected, base:'transactions' });
+assert.equal(B.studioTable(state, { ...selected, source:'unknown' }), null);
 const table = B.BI_TABLES.transactions;
+const basic = B.questionExample(table, [], metrics(table.id), { basic:1 });
+assert.deepEqual(basic.measures, ['agg:transactions:trx:sum']);
+assert.deepEqual(B.questionExample(table, [], metrics(table.id), { metric:'transaksi' }).measures, ['transaksi']);
+const counts = metrics(table.id).filter(m => m.generated && m.col === 'date');
+assert.deepEqual(B.questionExample(table, [], counts, { basic:1 }).measures, [counts[0].id]);
 table.columns.push({ name: 'bonus', type: 'number' });
 table.rows.forEach((r,i) => r.bonus = [null, 0, 4, 4][i % 4]);
 const inputs = metrics('transactions').filter(m => m.col === 'bonus');
@@ -45,6 +53,10 @@ const q = { id:'q', base:'transactions', table:'transactions', dims:['outlet'], 
 const preview = B.runQuestion(JSON.parse(JSON.stringify(q)), state);
 assert.ok(preview.rows.length);
 const model = B.questionToModel(q, state, { id:'test' });
+const widget = B.questionWidget({ ...q, order:{ id:'ratio', desc:true }, limit:2 }, model);
+assert.deepEqual(widget.questionOrder, [{ id:'test__ratio', desc:true }]);
+assert.equal(widget.topN, 2);
+assert.deepEqual(widget.values, model.measures.map(m => m.id));
 state.datasets.push(model.dataset);
 state.questions.push(q);
 state.measures.push(...model.measures);

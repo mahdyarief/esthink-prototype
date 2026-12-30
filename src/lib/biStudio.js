@@ -2700,11 +2700,34 @@ exports.questionTable = function (source, entry) {
     t.columns.every(c => headers.has(c.name)));
   return match ? match.id : null;
 };
-exports.questionExample = function (table, dims, measures) {
+// Mart hasil Prep dapat berasal dari koneksi tujuan yang bukan sumber langsung.
+function questionSources(state) {
+  const sources = (state?.sources || []).filter(s => s.role !== 'target');
+  const outputs = new Map();
+  for (const d of state?.datasets || []) {
+    if (!d.pipelineId || !d.sourceId || !d.tables?.[0] || modelAccess(state, d.id) !== 'ok') continue;
+    if (sources.some(s => s.id === d.sourceId)) continue;
+    if (!outputs.has(d.sourceId)) outputs.set(d.sourceId, { id: d.sourceId, name: d.location?.connName || d.name, tables: [] });
+    outputs.get(d.sourceId).tables.push(d.tables[0]);
+  }
+  return sources.concat([...outputs.values()]);
+}
+exports.questionSources = questionSources;
+
+// Validasi pasangan dari URL sebelum menggunakan alias tabel simulasi.
+exports.studioTable = function (state, selection) {
+  const src = questionSources(state).find(s => s.id === selection?.source);
+  const table = selection?.table;
+  if (!src?.tables?.includes(table)) return null;
+  const base = exports.questionTable(src, table);
+  return base && BI_TABLES[base] ? { source: src.id, table, base } : null;
+};
+exports.questionExample = function (table, dims, measures, params) {
   const groups = ['outlet', 'tanggal', 'bulan'].map(id => dims.find(d => d.id === id))
     .filter(Boolean).slice(0, 2);
   if (!groups.length && dims.length) groups.push(dims[0]);
-  const measure = measures[0];
+  const basic = params?.basic && (measures.find(m => m.generated && m.agg === 'sum') || measures.find(m => m.generated));
+  const measure = measures.find(m => m.id === params?.metric) || basic || measures[0];
   const subject = measure ? measure.label : table.label;
   const by = groups.map(d => d.label).join(' dan ');
   return {
@@ -2816,6 +2839,21 @@ function effectiveQuestionFields(question) {
   }
   return { dims, measures, filters };
 }
+function sortQuestionRows(rows, order, dims) {
+  // Nilai kosong selalu di akhir, ke arah mana pun diurutkan.
+  const keys = order.map(o => ({ ...o, compare: o.by || (dims.includes(o.id) ? dimSort(o.id) : (a, b) => a - b) }));
+  if (keys.length) rows = rows.slice().sort((a, b) => {
+    for (const { id, desc, compare } of keys) {
+      if ((a[id] == null) !== (b[id] == null)) return a[id] == null ? 1 : -1;
+      const c = a[id] == null ? 0 : compare(a[id], b[id]);
+      if (c) return desc ? -c : c;
+    }
+    return 0;
+  });
+  return rows;
+}
+exports.sortQuestionRows = sortQuestionRows;
+
 function runQuestion(question, state, opts) {
   opts = opts || {};
   if (!question) return { rows: [], notes: [], truncated: false, error: 'Question tidak ditemukan.' };
@@ -2857,15 +2895,7 @@ function runQuestion(question, state, opts) {
     return { rows: [], notes: [], truncated: false, error: (e && e.message) || 'Query gagal dijalankan.' };
   }
   let rows = res.rows || [];
-  // Nilai kosong selalu di akhir, ke arah mana pun diurutkan.
-  if (order.length) rows = rows.slice().sort((a, b) => {
-    for (const { id, desc, by } of order) {
-      if ((a[id] == null) !== (b[id] == null)) return a[id] == null ? 1 : -1;
-      const c = a[id] == null ? 0 : by(a[id], b[id]);
-      if (c) return desc ? -c : c;
-    }
-    return 0;
-  });
+  rows = sortQuestionRows(rows, order, dims);
   if (limit && limit > 0) rows = rows.slice(0, limit);
   let truncated = false; // dihitung setelah batas baris, supaya "dipotong" hanya muncul bila memang terpotong di batas sistem
   if (rows.length > MAX_QUESTION_ROWS) {
@@ -3323,6 +3353,17 @@ function parseSelect(sql, tableName, sampleBase) {
   };
 }
 exports.parseSelect = parseSelect;
+exports.questionWidget = function (question, model) {
+  const { dims, measures } = effectiveQuestionFields(question);
+  const values = model.measures.map(m => m.id);
+  const sql = question.kind === 'sql' && parseSelect(question.sql, question.table, question.base);
+  const order = sql ? sql.order : question.order ? [question.order] : [];
+  const questionOrder = order.map(({ id, desc }) => ({ id: values[measures.indexOf(id)] || id, desc }));
+  const type = !dims.length && values.length === 1 ? 'kpi' : 'table';
+  return { id: uid('v'), title: question.name, type, axis: dims, legend: [], values,
+    w: 12, h: type === 'kpi' ? 1 : 2, filters: {}, sort: 'none', questionOrder, topN: (sql || question).limit || 0, labels: false };
+};
+
 function questionToModel(question, state, opts) {
   opts = opts || {};
   if (!question) return null;
@@ -3596,7 +3637,7 @@ function syncModelTables(state) {
         dim.tables = [mdlId];
       }
     });
-    state.measures = state.measures.filter(m => !(m && m.table === mdlId && !expectedMeasures.has(m.id)));
+    state.measures = state.measures.filter(m => !(m && m.table === mdlId && !m.generated && !expectedMeasures.has(m.id)));
     const siteCol = ds.siteColumn ? cols.find(c => String(c.name).trim().toLowerCase() === String(ds.siteColumn).trim().toLowerCase() || String(c.label || '').trim().toLowerCase() === String(ds.siteColumn).trim().toLowerCase()) : null;
     ds.siteMapped = !!siteCol && !!siteCol.dimId;
     ds.rls = ds.siteMapped;
