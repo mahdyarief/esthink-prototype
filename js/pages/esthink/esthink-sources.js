@@ -348,7 +348,9 @@ App.page('esthink-sources', async function (el, ctx) {
     var body = h`${SH.stepBar(null, SH.can('explore.use') && !addedSource ? { id: 'esthink-bi-explore', label: 'Data Explorer', params: questionParams } : null)}
       ${addedSource && SH.can('explore.use') ? h`<div role="status" class="card" style="padding:12px;margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">${addedSource.name} terhubung<button class="btn-sm" data-bi-next>Jelajahi data</button></div>` : ''}
       ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Tabel aktif · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
+      ${SH.can('prep.view') ? h`<div data-source-prep-hint style="margin-bottom:12px;font-size:12.5px">${B.PREP_WIDTH_HINT}</div>` : ''}
       <style>
+        @media(min-width:${B.PREP_MIN_WIDTH}px){[data-source-prep-hint]{display:none}}
         @media(max-width:600px){
           .bi-source-list,.bi-source-list tbody,.bi-source-list tr{display:block;width:100%;min-width:0}
           .bi-source-list thead{display:none}

@@ -28,6 +28,20 @@ for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors']]) {
 const selected = { source:'src-esthink', table:'transactions' };
 assert.deepEqual(B.studioTable(state, selected), { ...selected, base:'transactions' });
 assert.equal(B.studioTable(state, { ...selected, source:'unknown' }), null);
+const pos = metrics('transactions');
+const count = pos.find(m => m.generated && m.sql === 'COUNT(trx)');
+const sumTrx = pos.find(m => m.generated && m.sql === 'SUM(trx)');
+assert.equal(count.label, 'Baris berisi nilai · COUNT(trx)');
+assert.equal(sumTrx.label, 'Total transaksi · SUM(trx)');
+assert.deepEqual(pos.filter(m => m.aggregationId === sumTrx.id).map(m => m.id), ['transaksi']);
+assert.ok(!pos.some(m => m.aggregationId === count.id));
+const day = '2026-11-01';
+const flagship = B.runQuestion({
+  base: 'transactions', range: { from: day, to: day },
+  filters: { outlet: ['Kelapa Gading Flagship'] }, measures: [count.id, sumTrx.id]
+}, state).rows[0];
+assert.deepEqual([flagship[count.id], flagship[sumTrx.id]], [3, 380]);
+
 const table = B.BI_TABLES.transactions;
 const basic = B.questionExample(table, [], metrics(table.id), { basic:1 });
 assert.deepEqual(basic.measures, ['agg:transactions:trx:sum']);
@@ -36,8 +50,18 @@ const counts = metrics(table.id).filter(m => m.generated && m.col === 'date');
 assert.deepEqual(B.questionExample(table, [], counts, { basic:1 }).measures, [counts[0].id]);
 table.columns.push({ name: 'bonus', type: 'number' });
 table.rows.forEach((r,i) => r.bonus = [null, 0, 4, 4][i % 4]);
+const custom = { ...state, measures: [
+  { id: 'other', table: 'visits', col: 'bonus', label: 'Total bonus' },
+  { id: 'local', table: 'transactions', col: 'bonus', label: 'Angka' },
+  { id: 'rows', table: 'transactions', col: 'bonus', agg: 'count', label: 'Total bonus' }
+] };
+const defs = B.questionMetrics(custom, 'transactions');
+assert.ok(!defs.some(m => m.id === 'other'));
 const inputs = metrics('transactions').filter(m => m.col === 'bonus');
 const ids = inputs.map(m => m.id);
+assert.equal(defs.find(m => m.id === 'local').aggregationId, ids[0]);
+assert.equal(defs.find(m => m.id === 'rows').aggregationId, ids[4]);
+assert.equal(inputs[0].label, 'Total bonus · SUM(bonus)');
 const row = query('transactions', ids).rows[0];
 assert.equal(row[ids[4]], table.rows.filter(r => r.bonus != null).length);
 assert.equal(row[ids[5]], 2);

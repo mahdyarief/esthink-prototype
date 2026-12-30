@@ -550,10 +550,12 @@ App.page('esthink-bi-question', async function (el, ctx) {
     };
     var remaining = measures.filter(m => !draft.measures.includes(m.id));
     var saved = remaining.filter(m => !m.generated);
+    var selectedAggregates = new Set(measures.filter(m => m.generated && draft.measures.includes(m.id)).map(m => m.id));
     var metricMenu = h`<details class="q-add" data-q-add-menu="measure">
       <summary class="btn-sm-ghost">${App.icon('Plus', 12)} Tambah metrik</summary>
       <div class="q-add-list">
         <details><summary><b>Metrik dasar</b> · Hitung dari kolom</summary>
+        <span>COUNT menghitung baris yang memiliki nilai. SUM menjumlahkan nilai kolom angka.</span>
         ${baseT.columns.map(c => {
           var choices = remaining.filter(m => m.generated && m.col === c.name);
           return choices.length ? h`<details><summary>${c.label || c.name} · ${c.type}</summary>
@@ -563,7 +565,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         ${remaining.some(m => m.generated) ? '' : 'Semua agregasi sudah dipilih.'}
         </details>
         <details><summary><b>Metrik tersimpan</b> · ${saved.length} tersedia</summary>
-        ${saved.length ? saved.map(m => h`<button type="button" class="btn-sm-ghost" data-q-add="measure" data-id="${m.id}">${m.label} · ${m.status || 'Certified'}</button>`) : h`<span>Tak ada metrik lain yang sesuai.</span>`}
+        ${saved.length ? saved.map(m => h`<button type="button" class="btn-sm-ghost" data-q-add="measure" data-id="${m.id}">${m.label} · ${m.status || 'Certified'}${selectedAggregates.has(m.aggregationId) ? ' · Setara dengan ' + m.sql + ' yang dipilih' : ''}</button>`) : h`<span>Tak ada metrik lain yang sesuai.</span>`}
         </details>
         ${B.can('metric.create') && measures.length >= 2 ? h`<button type="button" class="btn-sm-outline" data-q-create-metric>${App.icon('Plus', 12)} Buat metrik baru</button>` : ''}
       </div></details>`;

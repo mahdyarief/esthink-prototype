@@ -8,7 +8,6 @@ import '../../../../src/lib/format.js';
   // Simbol yang sama dengan shared/bi-studio.js, supaya dua layar tidak terpasang di wadah yang sama.
   var CLEANUP = Symbol.for('esthink.studio.cleanup');
   var NODE_W = 138, NODE_H = 60, GAP_X = 28, GAP_Y = 14, PAD = 12;
-  var SMALL = '(max-width:1023px)';
   var PREVIEW_ROWS = 8;
   var SCHEDULES = ['Manual', 'Setiap jam', 'Setiap hari 03:00', 'Saat data baru masuk'];
   var MODES = [['ganti', 'Ganti seluruh isi'], ['tambah', 'Tambah baris baru'], ['upsert', 'Tambah atau perbarui']];
@@ -61,7 +60,7 @@ import '../../../../src/lib/format.js';
     if (el[CLEANUP]) el[CLEANUP]();
     var B = ctx.B, W = ctx.W, P = ctx.P, SH = ctx.SH;
     var KIND = Object.fromEntries(P.KINDS.map(function (k) { return [k.kind, k]; }));
-    var media = window.matchMedia(SMALL);
+    var media = window.matchMedia('(max-width:' + (B.PREP_MIN_WIDTH - 1) + 'px)');
     var suppress = false, destroyed = false, timer = 0, pointerDown = false, waiting = false, focusNext = '';
     var scope = scopeKey();
     var work = null, savedText = '', nodeId = null, calc = null, notice = null, tested = false;
@@ -453,7 +452,7 @@ import '../../../../src/lib/format.js';
           ${edit ? [menu('settings', 'Pengaturan pipeline', h`<div class="bi-prep-settings bi-flow-g">${text('Nama pipeline', '', work.name, { attr: 'data-bi-prep-name' })}${select('Jadwal', '', work.schedule, SCHEDULES.map(function (s) { return [s, s]; }), 'data-bi-prep-schedule')}</div>`),
             menu('new', 'Pipeline baru', menuList([button('data-bi-prep-new', 'Plus', 'Mulai kosong', 'ghost')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', 'Templat: ' + t.name, 'ghost'); }))))] : ''}
           ${menu('data', 'Unggah data', menuList(upload.controlsHtml()))}
-          ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">Menyusun alur memerlukan layar lebih lebar (minimal 1024 px).</div>` : ''}
+          ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">${B.PREP_WIDTH_HINT}</div>` : ''}
           ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}
           ${edit ? [h`<div class="bi-flow-row">${menuButton('add', 'Plus', 'Tambah langkah')}<span style="font-size:12px;color:var(--text-300)">${n.kind === 'target' ? 'sebelum' : 'setelah'} ${titleOf(n)}</span></div>`, addMenu(n)] : ''}
           ${small ? h`<ol class="bi-flow-list" data-bi-flow-list aria-label="Langkah pipeline">${calc.order.map(function (x) { return h`<li>${nodeButton(x)}${x === n ? h`<div style="margin-top:8px">${previewHtml(x)}</div>` : ''}</li>`; })}</ol>${emptyHtml()}`

@@ -5,6 +5,8 @@ Object.defineProperty(exports, "__esModule", {
   value: true
 });
 exports.dashDomain = exports.NO_AXIS_NEEDED = exports.BI_VISUALS = exports.BI_TODAY = exports.BI_TABLES = exports.BI_SOURCES_SEED = exports.BI_RELATIONS = exports.BI_OUTLETS = exports.BI_MEASURES_SEED = exports.BI_DRILL = exports.BI_DOMAIN_TEMPLATES = exports.BI_DOMAINS = exports.BI_DIMS = exports.BI_CONNECTORS = exports.BI_CALCS_SEED = void 0;
+exports.PREP_MIN_WIDTH = 1024;
+exports.PREP_WIDTH_HINT = 'Untuk menyusun alur di Data Preparation, gunakan layar dengan lebar minimal ' + exports.PREP_MIN_WIDTH + ' px.';
 exports.dimLabel = dimLabel;
 // Pilihan jadwal dan cache sumber, dipakai wizard sumber dan Model Data.
 exports.GSHEET_ACCESS_MODES = [['service-account', 'Akun layanan (service account)'], ['oauth', 'Akun Google (OAuth)']];
@@ -325,7 +327,7 @@ const BI_TABLES = exports.BI_TABLES = {
     kind: 'fakta',
     // Tunjungan Plaza turun di November: cerita demo "pendapatan turun, cari penyebabnya".
     rows: _biDomainData.withHistory(transactions, r => r.outlet_id === 'O-TNJ' ? { trx: 1.45, revenue: 1.45, qty: 1.45 } : null),
-    columns: [col('date', 'date'), col('outlet_id', 'text'), col('kategori', 'text'), col('trx', 'number'), col('revenue', 'number'), col('qty', 'number')]
+    columns: [col('date', 'date'), col('outlet_id', 'text'), col('kategori', 'text'), col('trx', 'number', 'transaksi'), col('revenue', 'number'), col('qty', 'number')]
   },
   energy: {
     id: 'energy',
@@ -2752,14 +2754,17 @@ function questionMetrics(state, table) {
   const columns = BI_TABLES[table]?.columns || [];
   const allowed = new Map();
   const generated = [];
+  const aggregationId = (col, agg) => ['agg', table, col, agg].map(encodeURIComponent).join(':');
   for (const c of columns) {
     const ops = c.type === 'number' ? NUMBER_OPS : COUNT_OPS;
     allowed.set(c.name, ops);
     for (const agg of ops) {
-      const id = ['agg', table, c.name, agg].map(encodeURIComponent).join(':');
+      const id = aggregationId(c.name, agg);
       const fmt = COUNT_OPS.includes(agg) ? 'int' : agg === 'avg' ? 'dec' : c.fmt || 'dec';
       const sql = aggregationSql({ agg, col: c.name });
-      generated.push({ id, table, col: c.name, agg, label: sql, sql, fmt, generated: true });
+      const label = agg === 'sum' ? 'Total ' + (c.label || c.name) + ' · ' + sql
+        : agg === 'count' ? 'Baris berisi nilai · ' + sql : sql;
+      generated.push({ id, table, col: c.name, agg, label, sql, fmt, generated: true });
     }
   }
   const defs = new Map();
@@ -2767,7 +2772,7 @@ function questionMetrics(state, table) {
     (m.status === 'Draft' && can('metric.create') && isMetricCreator(m));
   for (const m of new Map([...baseMeasureDefs(), ...(state?.measures || [])].map(m => [m.id, m])).values()) {
     if (!m.generated && m.table === table && allowed.get(m.col)?.includes(m.agg || 'sum') && visible(m)) {
-      defs.set(m.id, { ...m, sql: aggregationSql(m) });
+      defs.set(m.id, { ...m, sql: aggregationSql(m), aggregationId: aggregationId(m.col, m.agg || 'sum') });
     }
   }
   const byColumn = new Map(generated.map(m => [m.id, m]));
