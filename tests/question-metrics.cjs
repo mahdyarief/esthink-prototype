@@ -43,6 +43,28 @@ assert.equal(count.label, 'Baris berisi nilai · COUNT(trx)');
 assert.equal(sumTrx.label, 'Total transaksi · SUM(trx)');
 assert.deepEqual(pos.filter(m => m.aggregationId === sumTrx.id).map(m => m.id), ['transaksi']);
 assert.ok(!pos.some(m => m.aggregationId === count.id));
+// Dua koneksi memakai skema simulasi yang sama. ID agregasi tidak membuktikan asal.
+const origin = { sourceId:'src-esthink', table:'transaksi_pos_harian' };
+const alias = { sourceId:'src-other', table:'public.penjualan_harian' };
+const legacy = Object.freeze({ id:'legacy', a:sumTrx.id, b:count.id, op:'/', status:'Certified' });
+const scoped = { ...legacy, id:'scoped', sourceId:origin.sourceId, sourceTable:origin.table };
+const other = { ...legacy, id:'other-source', sourceId:alias.sourceId, sourceTable:alias.table };
+const one = { ...state, sources:state.sources.filter(s => s.id === origin.sourceId),
+  calcs:[...state.calcs, legacy, scoped, other, { ...legacy, id:'nested', a:'legacy' }] };
+const two = { ...one, sources:[...one.sources, { id:alias.sourceId, tables:[alias.table] }] };
+const formulas = (st, ctx) => B.questionMetrics(st, 'transactions', ctx)
+  .filter(m => ['legacy', 'scoped', 'other-source', 'nested'].includes(m.id)).map(m => m.id);
+assert.deepEqual(formulas(one, origin), ['legacy', 'scoped', 'nested']);
+const roundTrip = [origin, alias, origin].map(ctx => formulas(two, ctx));
+assert.deepEqual(roundTrip, [['scoped'], ['other-source'], ['scoped']]);
+assert.deepEqual(formulas({ ...two, sources:two.sources.slice(1) }, alias), ['other-source']);
+const bound = { ...two, calcs:[scoped, { ...legacy, a:'scoped' }] };
+assert.deepEqual(formulas(bound, origin), ['scoped', 'legacy']);
+assert.deepEqual(formulas(bound, alias), []);
+assert.ok(B.runQuestion({ ...alias, base:'transactions', measures:['legacy'] }, two).error);
+assert.ok(B.runQuestion({ ...origin, base:'transactions', measures:['scoped'] }, two).rows.length);
+assert.deepEqual(formulas(one, origin), ['legacy', 'scoped', 'nested']);
+console.log('OK: asal / pindah / kembali', roundTrip);
 const day = '2026-11-01';
 const flagship = B.runQuestion({
   base: 'transactions', range: { from: day, to: day },

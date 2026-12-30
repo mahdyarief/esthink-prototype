@@ -2758,10 +2758,25 @@ function aggregationSql(m) {
 
 // ID stabil agar Question lama tetap berupa daftar ID, tanpa menyalin katalog ke penyimpanan.
 function questionMetrics(state, table, context) {
-  // Beberapa koneksi dapat memakai skema contoh yang sama. Rumus lama tanpa
-  // identitas koneksi tetap mengikuti kompatibilitas operand.
   const matches = m => !context || ((!m.sourceId || m.sourceId === context.sourceId) &&
     (!m.sourceTable || m.sourceTable === context.table));
+  // ID agregasi hanya menyimpan skema simulasi. Untuk rumus pengguna lama,
+  // cocokkan asal yang tersisa hanya bila ada satu pasangan sumber dan tabel.
+  let origins;
+  function formulaMatches(c, a, b) {
+    if (!context?.sourceId || (c.sourceId && c.sourceTable) || seedDefinitionSets().calcs.has(c.id)) return true;
+    // Operand yang sudah lolos seleksi dapat mengikat rumus ke koneksi asal.
+    if ([a, b].some(m => m.sourceId && m.sourceTable)) return true;
+    // Alias yang tersisa setelah koneksi asli dihapus bukan bukti asal.
+    if (!c.sourceId && !c.sourceTable && BI_TABLES[table]?.source !== context.sourceId) return false;
+    origins ??= questionSources(state).flatMap(src => (src.tables || [])
+      .filter(entry => exports.questionTable(src, entry) === table)
+      .map(entry => ({ sourceId: src.id, table: BI_TABLES[entry]?.name || entry })));
+    const candidates = origins.filter(o => (!c.sourceId || o.sourceId === c.sourceId) &&
+      (!c.sourceTable || o.table === c.sourceTable));
+    return candidates.length === 1 && candidates[0].sourceId === context.sourceId &&
+      candidates[0].table === context.table;
+  }
   const columns = BI_TABLES[table]?.columns || [];
   const allowed = new Map();
   const generated = [];
@@ -2797,7 +2812,7 @@ function questionMetrics(state, table, context) {
     const a = resolve(c.a, depth + 1), b = resolve(c.b, depth + 1);
     const level = 1 + Math.max(levels.get(c.a) || 0, levels.get(c.b) || 0);
     const scale = Number(c.scale ?? 1);
-    if (!a || !b || level > 6 || !Number.isFinite(scale) || scale <= 0) return;
+    if (!a || !b || level > 6 || !Number.isFinite(scale) || scale <= 0 || !formulaMatches(c, a, b)) return;
     levels.set(id, level);
     const rhs = c.op === '/' ? 'NULLIF(' + b.sql + ', 0)' : b.sql;
     const expr = '(' + a.sql + ' ' + c.op + ' ' + rhs + ')';
