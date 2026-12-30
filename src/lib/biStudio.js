@@ -2724,11 +2724,18 @@ exports.studioTable = function (state, selection) {
   const base = exports.questionTable(src, table);
   return base && BI_TABLES[base] ? { source: src.id, table, base } : null;
 };
+// Draf menyimpan nama fisik tabel, sedangkan pemilih memakai ID atau alias koneksi.
+exports.draftTable = function (state, draft) {
+  const src = questionSources(state).find(s => s.id === draft?.sourceId);
+  const table = src?.tables?.find(entry => exports.questionTable(src, entry) === draft.base &&
+    (entry === draft.table || BI_TABLES[entry]?.name === draft.table));
+  return table ? { source: src.id, table } : null;
+};
 exports.questionExample = function (table, dims, measures, params) {
   const groups = ['outlet', 'tanggal', 'bulan'].map(id => dims.find(d => d.id === id))
     .filter(Boolean).slice(0, 2);
   if (!groups.length && dims.length) groups.push(dims[0]);
-  const basic = params?.basic && (measures.find(m => m.generated && m.agg === 'sum') || measures.find(m => m.generated));
+  const basic = measures.find(m => m.generated && m.agg === 'sum') || measures.find(m => m.generated);
   const measure = measures.find(m => m.id === params?.metric) || basic || measures[0];
   const subject = measure ? measure.label : table.label;
   const by = groups.map(d => d.label).join(' dan ');
@@ -2750,7 +2757,11 @@ function aggregationSql(m) {
 }
 
 // ID stabil agar Question lama tetap berupa daftar ID, tanpa menyalin katalog ke penyimpanan.
-function questionMetrics(state, table) {
+function questionMetrics(state, table, context) {
+  // Beberapa koneksi dapat memakai skema contoh yang sama. Rumus lama tanpa
+  // identitas koneksi tetap mengikuti kompatibilitas operand.
+  const matches = m => !context || ((!m.sourceId || m.sourceId === context.sourceId) &&
+    (!m.sourceTable || m.sourceTable === context.table));
   const columns = BI_TABLES[table]?.columns || [];
   const allowed = new Map();
   const generated = [];
@@ -2771,7 +2782,7 @@ function questionMetrics(state, table) {
   const visible = m => !m.status || ['Reviewed', 'Certified'].includes(m.status) ||
     (m.status === 'Draft' && can('metric.create') && isMetricCreator(m));
   for (const m of new Map([...baseMeasureDefs(), ...(state?.measures || [])].map(m => [m.id, m])).values()) {
-    if (!m.generated && m.table === table && allowed.get(m.col)?.includes(m.agg || 'sum') && visible(m)) {
+    if (!m.generated && m.table === table && allowed.get(m.col)?.includes(m.agg || 'sum') && matches(m) && visible(m)) {
       defs.set(m.id, { ...m, sql: aggregationSql(m), aggregationId: aggregationId(m.col, m.agg || 'sum') });
     }
   }
@@ -2782,7 +2793,7 @@ function questionMetrics(state, table) {
     if (byColumn.has(id)) return byColumn.get(id);
     if (defs.has(id)) return defs.get(id);
     const c = calcs.get(id);
-    if (!c || depth >= 6 || !visible(c) || !['+', '-', '*', '/'].includes(c.op)) return;
+    if (!c || depth >= 6 || !matches(c) || !visible(c) || !['+', '-', '*', '/'].includes(c.op)) return;
     const a = resolve(c.a, depth + 1), b = resolve(c.b, depth + 1);
     const level = 1 + Math.max(levels.get(c.a) || 0, levels.get(c.b) || 0);
     const scale = Number(c.scale ?? 1);
@@ -2879,7 +2890,7 @@ function runQuestion(question, state, opts) {
     if (o && (dims.indexOf(o.id) >= 0 || measures.indexOf(o.id) >= 0)) order = [{ id: o.id, desc: !!o.desc, by: dims.indexOf(o.id) >= 0 ? dimSort(o.id) : (a, b) => a - b }];
     limit = Number(question.limit) || null;
   }
-  const catalog = questionMetrics(state, question.base || resolveTable(question.table));
+  const catalog = questionMetrics(state, question.base || resolveTable(question.table), question);
   if (!measures.length || measures.some(id => !catalog.some(m => m.id === id))) {
     return { rows: [], notes: [], truncated: false, error: 'Metrik tidak tersedia untuk tabel atau akun ini. Pilih ulang metrik.' };
   }
@@ -3397,7 +3408,7 @@ function questionToModel(question, state, opts) {
     });
   });
   const measures = [];
-  const catalog = new Map(questionMetrics(state, question.base || resolveTable(question.table)).map(m => [m.id, m]));
+  const catalog = new Map(questionMetrics(state, question.base || resolveTable(question.table), question).map(m => [m.id, m]));
   if (fields.measures.some(id => !catalog.has(id))) return null;
   // Simpan operand bersama Model agar rasio dihitung ulang pada granularitas dashboard.
   function formula(id) {

@@ -14,14 +14,19 @@ App.page('esthink-bi-explore', async function (el, ctx) {
   var trail = [];     // rincian yang sudah dilalui: { row, col, picks: { dim: nilai }, had: [dim yang sudah tersaring sebelumnya] }
   var emptySlicers = []; // filter yang baru ditambah dan belum punya nilai
   var shown = null;   // yang sedang tampil: { ds, visuals, rows, cols, at }
-  var view = fromLink();
+  var examples = new Set(B.seedStudio().datasets.map(d => d.id));
+  var view = ctx.params?.source || ctx.params?.table ? null : fromLink();
   var selection = ctx.params?.source ? { source: ctx.params.source, table: ctx.params.table } : SH.questionSelection();
 
   function tablesHtml(st) {
-    if (!B.can('question.create')) return '';
+    if (!B.can('question.create')) return modelPicker(st);
     var sources = B.questionSources(st).filter(s => s.tables?.length);
     var src = sources.find(s => s.id === selection.source) || sources[0];
-    if (!src) return h`<a class="btn-sm" href="#/esthink-sources">Tambah sumber</a>`;
+    if (!src) {
+      selection = {};
+      SH.questionSelection(selection);
+      return h`<a class="btn-sm" href="#/esthink-sources">Tambah sumber</a>${modelPicker(st)}`;
+    }
     var tables = src.tables.map(id => {
       var base = B.questionTable(src, id);
       return { id, label: base ? B.BI_TABLES[base].label + ' · ' + id : id, base };
@@ -29,16 +34,37 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     var entry = tables.find(t => t.id === selection.table) || tables.find(t => B.BI_TABLES[t.base]?.kind === 'fakta') || tables.find(t => t.base) || tables[0];
     selection = { source: src.id, table: entry.id };
     var table = B.BI_TABLES[entry.base];
+    SH.questionSelection(table ? selection : {});
+    var sample = table?.rows.slice(0, 5) || [];
     return h`${SH.stepBar()}<section class="card" style="padding:16px;display:grid;gap:12px;margin-bottom:16px">
       <strong>Analisis satu tabel</strong>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px">
         ${selectHtml('Sumber', h` data-explore-source`, optionsHtml(sources.map(s => ({ id:s.id, label:s.name })), src.id))}
         ${selectHtml('Tabel', h` data-explore-table`, optionsHtml(tables, entry.id))}
       </div>
-      ${table ? h`<div style="font-size:12px;overflow-wrap:anywhere">${table.columns.map(c => c.name).join(' · ')}</div>
-        <div>Mulai dengan hitungan dasar di Question. Jika perlu, bersihkan data atau buat rumus sendiri.</div>
+      ${table ? h`<div style="overflow:auto;min-width:0" data-explore-preview>
+        <table class="table" style="white-space:nowrap;width:100%">
+          <caption style="text-align:left">Pratinjau contoh · ${table.label} · ${sample.length} baris</caption>
+          <thead><tr>${table.columns.map(c => h`<th scope="col">${c.name} · ${c.type}</th>`)}</tr></thead>
+          <tbody>${sample.map(row => h`<tr>${table.columns.map(c => h`<td>${row[c.name] ?? '—'}</td>`)}</tr>`)}</tbody>
+        </table></div>
+        <div>Mulai dengan agregasi dasar di Question. Data Prep dan rumus tambahan bersifat opsional.</div>
         ${SH.tableActions(selection)}` : 'Metadata tabel belum tersedia. Pilih tabel lain untuk memulai analisis.'}
-    </section><h3>Jelajahi model data</h3>`;
+      ${table ? modelPicker(st, entry.base) : ''}
+    </section>`;
+  }
+  function modelPicker(st, base) {
+    var models = modelsOf(st).filter(d => {
+      if (!base || d.tables.includes(base)) return true;
+      if (!d.questionId) return false;
+      var origin = B.draftTable(st, st.questions.find(q => q.id === d.questionId));
+      return origin?.source === selection.source && origin.table === selection.table;
+    });
+    if (!models.length) return base ? '' : ui.emptyState({ title: 'Belum ada model data' });
+    return selectHtml(base ? 'Model terkait (opsional)' : 'Model data', h` data-bi-explore-ds`,
+      optionsHtml([{ id: '', label: 'Pilih model untuk dijelajahi' }, ...models.map(d => ({
+        id: d.id, label: (examples.has(d.id) ? 'Contoh · ' : '') + d.name
+      }))], ''));
   }
 
   // ── tampilan ──────────────────────────────────────────────────────────────
@@ -51,14 +77,14 @@ App.page('esthink-bi-explore', async function (el, ctx) {
   function has(list, id) { return list.some(function (x) { return x.id === id; }); }
   function defaultsOf(st, ds) {
     var ms = fieldsOf(st, ds).measures;
-    var first = has(ms, 'pendapatan') ? 'pendapatan' : ms[0] && ms[0].id;
+    var first = ms[0]?.id;
     return { dataset: ds.id, row: null, col: null, measures: first ? [first] : [], range: App.clone(ds.range || B.DEFAULT_RANGE), filters: {} };
   }
   function fromLink() {
     var st = studio.get(), params = ctx.params || {}, link = B.readExploreParams(params, st);
     if (!link) {
       if (params.model) notes.push('Model data di tautan tidak tersedia untuk akun ini. Yang tampil adalah tampilan bawaan.');
-      return modelsOf(st)[0] ? defaultsOf(st, modelsOf(st)[0]) : null;
+      return null;
     }
     var ds = st.datasets.find(function (d) { return d.id === link.dataset; }), ms = fieldsOf(st, ds).measures;
     if (link.dropped.length) notes.push('Filter ' + link.dropped.join(', ') + ' di tautan tidak tersedia untuk akun ini, jadi tidak dipakai.');
@@ -68,8 +94,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
   }
   /** Cocokkan tampilan dengan model dan ukurannya: yang tidak bisa merinci semua ukuran dilepas dan disebutkan. */
   function fit(st) {
-    var models = modelsOf(st), ds = models.find(function (d) { return view && d.id === view.dataset; });
-    if (!ds) { ds = models[0]; view = defaultsOf(st, ds); }
+    var ds = modelsOf(st).find(d => d.id === view.dataset);
     var F = fieldsOf(st, ds);
     view.measures = view.measures.filter(function (id) { return has(F.measures, id); });
     if (!view.measures.length) view.measures = defaultsOf(st, ds).measures;
@@ -243,7 +268,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     var grid = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px;align-items:end';
     return h`<div class="card px-[15px] py-[15px]" style="display:grid;gap:12px;margin-bottom:12px">
       <div style="${grid}">
-        ${selectHtml('Model data', h` data-bi-explore-ds`, SH.datasetOptions(modelsOf(st), f.ds.id))}
+        ${selectHtml('Model data', h` data-bi-explore-ds`, SH.datasetOptions(modelsOf(st).map(d => examples.has(d.id) ? { ...d, name: 'Contoh · ' + d.name } : d), f.ds.id))}
         ${view.row ? selectHtml('Baris', h` data-bi-explore-row`, optionsHtml(f.dims, view.row)) : ''}
         ${cols.length ? selectHtml('Kolom', h` data-bi-explore-col`, optionsHtml([{ id: '', label: 'Tanpa kolom' }].concat(cols), view.col || '')) : ''}
       </div>
@@ -279,7 +304,6 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     return !el.contains(a) ? '' : Array.from(a.attributes).filter(function (x) { return x.name.indexOf('data-bi-') === 0; }).map(function (x) { return '[' + x.name + '="' + CSS.escape(x.value) + '"]'; }).join('');
   }
   function draw(page) {
-    page.body = h`${tablesHtml(studio.get())}${page.body}`;
     el.innerHTML = String(ui.esthinkPage(page));
     // Dilepas sesudah isi baru terpasang; bila sebelumnya, tinggi halaman menyusut dan gulirannya melompat.
     SH.releaseCards(mounts, destroys);
@@ -289,16 +313,20 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     if (disposed || !SH.guardPage(el, 'explore.use', B)) return;
     var st = studio.get(), key = focusKey(), specs = [];
     var page = { title: 'Data Explorer', domain: 'Analytics Studio', subtitle: 'Pilih tabel untuk membuat Question atau jelajahi model yang sudah ada.' };
-    if (!modelsOf(st).length) {
-      page.body = ui.emptyState({ icon: 'Layers', title: 'Belum ada model data', hint: 'Buat model data lebih dulu supaya bisa dijelajahi.' });
+    if (!view || !has(modelsOf(st), view.dataset)) {
+      view = shown = null;
+      page.body = h`${notes.join(' ')}${tablesHtml(st)}`;
       draw(page);
+      replaceUrl(B.can('question.create') ? selection : {});
       return;
     }
+    page.subtitle = 'Mode model data · Metrik dapat berasal dari beberapa tabel.';
     var f = fit(st), scope = SH.scopeOf();
     shown = { ds: f.ds, visuals: [], rows: [] };
     var results = view.measures.length ? resultsHtml(st, specs)
       : h`<div class="card" data-bi-explore-no-measure>${ui.emptyState({ icon: 'Sigma', title: 'Model ini belum punya metrik', hint: 'Tambahkan metrik di Model Data, atau pilih model lain.', action: B.can('model.edit') ? h`<a class="btn-sm-outline" href="#/esthink-bi-model?open=${encodeURIComponent(f.ds.id)}">Buka Model Data</a>` : '' })}</div>`;
-    page.actions = h`${B.can('question.sql') ? h`<a class="btn-sm-ghost" data-variant="ghost" data-size="sm" href="#/esthink-bi-question?new=1" data-bi-explore-sql>${App.icon('FileSearch', 12)} Tulis SQL di Question</a>` : ''}
+    page.actions = h`<button type="button" class="btn-sm-outline" data-explore-back>Kembali ke pilihan</button>
+      ${B.can('question.sql') ? h`<a class="btn-sm-ghost" data-variant="ghost" data-size="sm" href="#/esthink-bi-question?new=1" data-bi-explore-sql>${App.icon('FileSearch', 12)} Tulis SQL di Question</a>` : ''}
       <button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-explore-export${shown.rows.length ? '' : h` disabled`}>${App.icon('Download', 12)} Ekspor CSV</button>`;
     var last = trail[trail.length - 1];
     var path = [].concat.apply([], trail.map(function (s) { return Object.keys(s.picks).map(function (d) { return { dim: d, value: s.picks[d] }; }); }));
@@ -320,12 +348,16 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     var again = key && (el.querySelector(key) || el.querySelector('[data-bi-card-action="drill-up"]') || el.querySelector('[data-bi-explore-row]'));
     if (again) again.focus({ preventScroll: true });
     // Halaman bisa selesai dimuat sesudah pengguna pindah; alamat halaman lain tidak boleh ditimpa.
-    if (/^#\/esthink-bi-explore(\?|$)/.test(location.hash)) history.replaceState({ exploreTrail: trail }, '', '#/esthink-bi-explore?' + new URLSearchParams({ ...B.exploreParams(view), ...(B.can('question.create') && selection) }));
+    replaceUrl(B.exploreParams(view));
+  }
+  function replaceUrl(params) {
+    if (/^#\/esthink-bi-explore(\?|$)/.test(location.hash)) history.replaceState({ exploreTrail: trail }, '', '#/esthink-bi-explore?' + new URLSearchParams(params));
   }
 
   // ── kejadian ──────────────────────────────────────────────────────────────
   function onClick(e) {
     var hit = function (sel) { return e.target.closest(sel); }, b;
+    if (hit('[data-explore-back]')) { resetView(); render(); return; }
     if ((b = hit('[data-bi-step]'))) {
       var id = b.dataset.biStep;
       App.navigate(id, ['esthink-bi-question', 'esthink-bi-metric', 'esthink-bi-prep'].includes(id) && B.studioTable(studio.get(), selection) ? selection : {});
@@ -342,12 +374,16 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     if (text === '' || value === undefined) delete view.filters[dim]; else view.filters[dim] = [value];
     emptySlicers = emptySlicers.filter(function (d) { return d !== dim; });
   }
+  function resetView() {
+    view = shown = null;
+    notes = []; trail = []; emptySlicers = [];
+  }
   function onChange(e) {
     var t = e.target, value = t.value, is = function (sel) { return t.matches(sel); };
     if (is('[data-explore-source],[data-explore-table]')) {
+      resetView();
       selection = is('[data-explore-source]') ? { source: value } : { ...selection, table: value };
       render();
-      if (B.studioTable(studio.get(), selection)) SH.questionSelection(selection);
       return;
     }
     if (is('[data-bi-from]') || is('[data-bi-to]')) {
@@ -361,7 +397,7 @@ App.page('esthink-bi-explore', async function (el, ctx) {
     change(function () {
       if (is('[data-bi-explore-ds]')) {
         var st = studio.get();
-        view = defaultsOf(st, st.datasets.find(function (d) { return d.id === value; }));
+        view = value ? defaultsOf(st, st.datasets.find(function (d) { return d.id === value; })) : null;
         trail = []; emptySlicers = [];
       } else if (is('[data-bi-explore-row]')) view.row = value;
       else if (is('[data-bi-explore-col]')) view.col = value || null;

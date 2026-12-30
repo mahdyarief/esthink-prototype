@@ -124,6 +124,16 @@ import './intelligence-filters.js';
       return token && saved?.token === token ? saved.draft : null;
     } catch (e) { return null; }
   }
+  function resumeQuestion(st, token, params) {
+    var B = syncStudioLib(), draft = metricContext(token);
+    if (!draft || !Array.isArray(draft.measures) || !Array.isArray(draft.dims) || params?.source || params?.table) return null;
+    var active = questionSelection();
+    var entry = B.draftTable(st, draft);
+    if (!entry || (active.source && (entry.source !== active.source || entry.table !== active.table))) return null;
+    var metrics = B.questionMetrics(st, draft.base, draft);
+    draft.measures = draft.measures.filter(id => metrics.some(m => m.id === id));
+    return draft;
+  }
   function tableActions(selection, prepared) {
     if (!selection || !can('question.create')) return '';
     var query = new URLSearchParams({ source: selection.source, table: selection.table });
@@ -1129,6 +1139,7 @@ import './intelligence-filters.js';
     touchScope: touchScope,
     pill: pill,
     metricContext: metricContext,
+    resumeQuestion: resumeQuestion,
     tableActions: tableActions,
     questionSelection: questionSelection,
     stepBar: stepBar,

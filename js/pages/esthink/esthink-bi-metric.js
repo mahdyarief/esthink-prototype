@@ -27,14 +27,24 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     return noteDrafts[c.id] != null ? noteDrafts[c.id] : (c.methodNote || autoNote(c, studio.get()));
   };
   var draft = { label: '', a: 'pendapatan', op: '/', b: 'pengunjung', scale: 1, fmt: 'idr' };
-  var resumed = B.can('question.create') && SH.metricContext(ctx.params?.question);
-  var selection = B.can('question.create') && B.studioTable(studio.get(), ctx.params);
-  var question = resumed || selection;
+  var resumed = B.can('question.create') && SH.resumeQuestion(studio.get(), ctx.params?.question, ctx.params);
+  var requested = ctx.params?.source || ctx.params?.table ? ctx.params : SH.questionSelection();
+  var selection = !resumed && (!ctx.params?.dataset || ctx.params?.source) && B.can('question.create') && B.studioTable(studio.get(), requested);
+  if (!selection && !resumed && B.can('question.create') && (ctx.params?.source || ctx.params?.table || ctx.params?.question)) {
+    el.innerHTML = String(ui.esthinkPage({ title: 'Metric Builder', body: h`<p>Tabel tidak tersedia. Pilih kembali sumber dan tabel.</p><a class="btn-sm" href="#/esthink-bi-explore">Buka Data Explorer</a>` }));
+    studio.dispose();
+    return;
+  }
+  if (selection) SH.questionSelection({ source: selection.source, table: selection.table });
+  var question = resumed || (selection && {
+    sourceId: selection.source, base: selection.base,
+    table: selection.table === selection.base ? B.BI_TABLES[selection.base].name : selection.table
+  });
   var model = !question && studio.get().datasets.find(d => d.id === ctx.params?.dataset);
   var period = question?.range || B.readViewParams(ctx.params, []).range || model?.range || B.DEFAULT_RANGE;
   var fixed = model && B.reportTime({ dataset: model.id }, studio.get()) === 'fixed';
   function modelOptions(st) {
-    if (question) return B.questionMetrics(st, question.base);
+    if (question) return B.questionMetrics(st, question.base, question);
     if (!model) return null;
     var fields = B.fieldsOf(model, st.measures, st.calcs);
     return fields.measures.concat(fields.calcs);
@@ -54,7 +64,9 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       ...(!fixed && B.viewParams({ range: period })) };
     history.replaceState(null, '', '#/esthink-bi-metric?' + new URLSearchParams(params));
   }
+  if (selection || resumed) syncMetricUrl();
   function reportParams() {
+    if (question) return {};
     var st = studio.get(), metric = savedMetric || draft.a;
     var tables = B.tablesOfMeasure(metric, st.measures, st.calcs);
     var ds = model || st.datasets.find(d => tables.length && tables.every(t => d.tables.includes(t)));
@@ -293,7 +305,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       style: 'gap:0;margin-bottom:10px',
       actions: h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-metric-close>${resumed ? 'Batal' : 'Tutup'}</button>`,
       body: h`<div class="bi-metric-form-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;align-items:start">
-        ${fld('label', 'Nama metrik', h`<input ${attrs('label', 'Nama')} value="${draft.label}" placeholder="cth. Pendapatan per staf" class="input">`)}
+        ${fld('label', 'Nama metrik', h`<input ${attrs('label', 'Nama')} value="${draft.label}" placeholder="cth. Rasio harian" class="input">`)}
         ${fld('a', 'Metrik A', h`<select ${attrs('a', 'Metrik A')} class="select">${selOpts(draft.a)}</select>`)}
         ${fld('op', 'Operasi', h`<select ${attrs('op', 'Operasi')} class="select">${opOpts}</select>`)}
         ${fld('b', 'Metrik B', h`<select ${attrs('b', 'Metrik B')} class="select">${selOpts(draft.b)}</select>`)}
@@ -459,7 +471,10 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
       var stepId = stepBtn.getAttribute('data-bi-step');
-      App.navigate(stepId, model && stepId === 'esthink-bi-model' ? { open: model.id } : {});
+      var active = resumed ? B.draftTable(studio.get(), resumed) : selection;
+      if (active && ['esthink-bi-explore', 'esthink-bi-prep'].includes(stepId)) {
+        App.navigate(stepId, { source: active.source, table: active.table });
+      } else App.navigate(stepId, model && stepId === 'esthink-bi-model' ? { open: model.id } : {});
       return;
     }
     if (t.closest && t.closest('[data-bi-metric-clear-filter]')) {
@@ -493,6 +508,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       if (v.problems.length) { triedSave = true; syncValidation(); el.querySelector('[data-bi-metric-field="' + v.at[v.problems[0]] + '"]')?.focus(); ui.toast('error', 'Metrik belum valid: ' + v.problems[0]); return; }
       var rec = Object.assign({}, draft, {
         id: B.uid('m'), scale: +draft.scale,
+        ...(question && { sourceId: question.sourceId, sourceTable: question.table }),
         desc: labelOf(st, draft.a) + ' ' + draft.op + ' ' + labelOf(st, draft.b) + (+draft.scale !== 1 ? ' × ' + draft.scale : ''),
         status: 'Draft', version: 1, owner: 'Analyst', custom: true,
         methodNote: autoNote(draft, st),
@@ -500,7 +516,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       });
       var me = currentEmail();
       if (me) rec.createdBy = me;
-      if (question && !B.questionMetrics({ ...st, calcs: st.calcs.concat(rec) }, question.base).some(m => m.id === rec.id)) {
+      if (question && !B.questionMetrics({ ...st, calcs: st.calcs.concat(rec) }, question.base, question).some(m => m.id === rec.id)) {
         ui.toast('error', 'Rumus tidak tersedia untuk tabel ini. Periksa operand dan tingkat rumus.');
         return;
       }

@@ -70,7 +70,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (!baseT) return { entry: raw, resolvable: false, base: null, table: raw, label: raw, baseT: null };
     var rawIsKey = B.BI_TABLES && Object.prototype.hasOwnProperty.call(B.BI_TABLES, raw) && B.BI_TABLES[raw] === baseT;
     var tableName = rawIsKey ? baseT.name : raw;
-    return { entry: raw, resolvable: true, base: base, table: tableName, label: baseT.label || raw, baseT: baseT };
+    return { sourceId: src.id, entry: raw, resolvable: true, base: base, table: tableName, label: baseT.label || raw, baseT: baseT };
   }
   function sourceEntries(st) {
     return B.questionSources(st).map(function (src) {
@@ -172,7 +172,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     return out;
   }
   function exampleFor(tbl, st, params) {
-    return B.questionExample(tbl.baseT, availableDims(tbl.base, tbl.baseT), B.questionMetrics(st, tbl.base), params);
+    return B.questionExample(tbl.baseT, availableDims(tbl.base, tbl.baseT), B.questionMetrics(st, tbl.base, tbl), params);
   }
   /** full: semua metrik dan syarat WHERE dari draf, untuk "Lihat SQL". */
   function sampleSql(tableObj, st, example, full) {
@@ -193,7 +193,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var pickedDims = example.dims.map(function (id) { return { col: colForDim(id) }; }).filter(function (d) { return d.col; });
     var selectParts = pickedDims.map(function (d) { return d.col; });
     example.measures.slice(0, full ? undefined : 1).forEach(function (id) {
-      var measure = full ? measureInfo(st, id) : B.questionMetrics(st, tableObj.base).find(m => m.id === id);
+      var measure = full ? measureInfo(st, id) : B.questionMetrics(st, tableObj.base, tableObj).find(m => m.id === id);
       if (measure) selectParts.push(measure.sql);
     });
     if (!selectParts.length) {
@@ -668,7 +668,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     }
     var baseId = draft.base;
     var baseT = baseId && B.BI_TABLES ? B.BI_TABLES[baseId] : null;
-    var measures = B.questionMetrics(st, baseId);
+    var measures = B.questionMetrics(st, baseId, draft);
     catalog = new Map(measures.map(m => [m.id, m]));
     var sourceOpts = sources.map(function (x) {
       return h`<option value="${x.src.id}"${draft.sourceId === x.src.id ? h` selected` : ''}>${x.src.name}</option>`;
@@ -808,6 +808,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
       if (def) { d.sourceId = def.src.id; d.table = def.table.table; d.base = def.table.base; }
     }
     draft = d;
+    SH.questionSelection(B.draftTable(st, d) || {});
     filterEdit = null;
     if (d.kind === 'sql' && !String(d.sql || '').trim()) {
       var info = currentTableInfo(st);
@@ -820,17 +821,19 @@ App.page('esthink-bi-question', async function (el, ctx) {
   }
   function applyTable(st, sourceId, tbl, params) {
     var old = draft.sourceId && currentTableInfo(st);
-    var previous = old && exampleFor(old, st);
+    var previous = old && exampleFor(old, st, { metric: draft.exampleMetric });
     var example = exampleFor(tbl, st, params);
     // Preserve custom text and saved metadata when switching datasets.
     ['name', 'desc'].forEach(function (key) {
       if (!draft.id && (!previous || draft[key] === previous[key])) draft[key] = example[key];
     });
-    if (!draft.id) {
+    draft.exampleMetric = example.measures[0];
+    SH.questionSelection({ source: sourceId, table: tbl.entry });
+    if (draft.id) syncOpenHash(draft.id);
+    else {
       var selection = { source: sourceId, table: tbl.entry };
       if (params?.basic) selection.basic = 1;
-      if (params?.metric) selection.metric = params.metric;
-      SH.questionSelection({ source: sourceId, table: tbl.entry });
+      if (params?.metric && example.measures.includes(params.metric)) selection.metric = params.metric;
       history.replaceState(history.state, '', '#/esthink-bi-question?' + new URLSearchParams(selection));
     }
     draft.sourceId = sourceId;
@@ -915,7 +918,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var qId = action === 'copy' ? B.uid('q') : (draft.id || B.uid('q'));
     var q = buildQuestion(qId, { name: effectiveName });
     var reasons = [];
-    var available = B.questionMetrics(st, q.base);
+    var available = B.questionMetrics(st, q.base, q);
     if (q.measures.some(id => !available.some(m => m.id === id))) reasons.push('Metrik tidak tersedia untuk tabel atau akun ini. Pilih ulang metrik.');
     if (action !== 'copy' && stored) {
       var models = usedModelsForId(st, stored.id);
@@ -1192,7 +1195,8 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (t.closest && t.closest('[data-q-to-model]')) { openModelModal(); return; }
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
-      App.navigate(stepBtn.getAttribute('data-bi-step'));
+      var step = stepBtn.dataset.biStep;
+      App.navigate(step, draft && ['esthink-bi-explore', 'esthink-bi-prep'].includes(step) ? B.draftTable(studio.get(), draft) : {});
       return;
     }
   }
@@ -1261,6 +1265,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     if (draft && (t.closest('[data-q-create-metric]') || t.closest('[data-bi-step="esthink-bi-metric"]')) && B.can('metric.create')) {
       var token = B.uid('ctx');
       if (SH.metricContext(token, draft)) {
+        SH.questionSelection(B.draftTable(studio.get(), draft) || {});
         history.replaceState(history.state, '', '#/esthink-bi-question?resume=' + encodeURIComponent(token));
         App.navigate('esthink-bi-metric', { question: token });
       } else ui.toast('error', 'Draf Question gagal disimpan di tab ini.');
@@ -1335,15 +1340,22 @@ App.page('esthink-bi-question', async function (el, ctx) {
   el.addEventListener('input', onInput);
   el.addEventListener('keydown', onKeydown);
   var openId = ctx.params && ctx.params.open ? ctx.params.open : null;
-  var resumed = SH.metricContext(ctx.params?.resume);
+  var resumed = SH.resumeQuestion(studio.get(), ctx.params?.resume, ctx.params);
   if (resumed && canCreate()) {
     draft = resumed;
+    var dims = availableDims(draft.base, B.BI_TABLES[draft.base]).map(d => d.id);
+    draft.dims = draft.dims.filter(id => dims.includes(id));
+    draft.filters = Object.fromEntries(Object.entries(draft.filters || {}).filter(([id]) => dims.includes(id)));
+    draft.exclude = (draft.exclude || []).filter(id => draft.filters[id]);
+    if (draft.order && !draft.dims.includes(draft.order.id) && !draft.measures.includes(draft.order.id)) draft.order = null;
     view = 'editor';
     var metric = ctx.params.metric;
-    if (metric && !draft.measures.includes(metric) && B.questionMetrics(studio.get(), draft.base).some(m => m.id === metric)) draft.measures.push(metric);
+    if (metric && B.questionMetrics(studio.get(), draft.base, draft).some(m => m.id === metric)) {
+      if (!draft.measures.includes(metric)) draft.measures.push(metric);
+    } else if (metric) history.replaceState(history.state, '', '#/esthink-bi-question?resume=' + encodeURIComponent(ctx.params.resume));
     render();
     if (draft.measures.length) runPreview();
-  } else if (openId) {
+  } else if (openId && !ctx.params?.source) {
     var st0 = studio.get();
     if ((st0.questions || []).some(function (q) { return q.id === openId; })) openQuestion(openId);
     else render();

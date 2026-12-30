@@ -132,6 +132,63 @@ async function check(browser, width) {
   await click('[data-q-add=measure][data-id="agg:transactions:trx:avg"]');
   assert.equal(await page.locator('[data-tone=metric]').count(), 4);
   await dashboard('Tanpa Prep', 'transactions', 'src-esthink');
+  await page.locator('[data-explore-source]').waitFor();
+  await page.evaluate(() => App.navigate('esthink-bi-explore', {
+    source:'src-pg-hris', table:'attendance', model:'ds-kinerja', ukuran:'pendapatan'
+  }));
+  await page.locator('[data-explore-preview]:has-text("staff_present")').waitFor();
+  assert.equal(await page.locator('[data-explore-preview] tbody tr').count(), 5);
+  assert.equal(await value('[data-bi-explore-ds]'), '');
+  assert.equal(await page.locator('[data-bi-explore-summary]').count(), 0);
+  assert.doesNotMatch(page.url(), /model=|pendapatan/);
+  assert.match(await page.textContent('[data-bi-explore-ds]'), /Contoh · Kinerja Outlet/);
+  await page.selectOption('[data-bi-explore-ds]', 'ds-kinerja');
+  await page.locator('[data-bi-explore-summary]').waitFor();
+  await click('[data-explore-back]');
+  await click('[data-start-question]');
+  const hrSum = '[data-q-rm][data-id="agg:attendance:staff_planned:sum"]';
+  await page.locator(hrSum).waitFor();
+  assert.doesNotMatch(await page.textContent(menu), /pendapatan|revenue|Nilai per transaksi/i);
+  await click('[data-q-run]');
+  await page.locator('[data-q-preview] tbody tr').first().waitFor();
+  await page.selectOption('[data-q-source]', 'src-esthink');
+  await page.selectOption('[data-q-table]', 'transactions');
+  assert.match(await page.textContent(menu), /Nilai per transaksi/);
+  assert.doesNotMatch(await page.textContent(menu), /staff_present/);
+  await page.selectOption('[data-q-source]', source);
+  assert.equal(await value('[data-q-table]'), 'public.penjualan_harian');
+  assert.doesNotMatch(await page.textContent(menu), /Nilai per transaksi/);
+  await page.selectOption('[data-q-order]', 'agg:transactions:trx:sum');
+  await page.selectOption('[data-q-source]', 'src-pg-hris');
+  await page.locator(hrSum).waitFor();
+  assert.equal(await value('[data-q-order]'), '');
+  assert.doesNotMatch(await value('[data-q-name]'), /transaksi/i);
+  await click(menu + ' > summary');
+  await click('[data-q-create-metric]');
+  await page.fill(metric, 'Proporsi staf');
+  assert.doesNotMatch(await page.textContent('[data-bi-metric-field=a]'), /pendapatan|revenue/i);
+  assert.equal(await page.locator('[data-bi-metric-id]:has-text("Nilai per transaksi")').count(), 0);
+  await click('[data-bi-metric-save]');
+  await click('[data-use-question]');
+  await page.locator(hrSum).waitFor();
+  assert.equal(await page.locator('[data-tone=metric]').count(), 2);
+  await page.selectOption('[data-q-source]', 'src-esthink');
+  await page.selectOption('[data-q-table]', 'transactions');
+  assert.doesNotMatch(await page.textContent(menu), /Proporsi staf/);
+  await page.selectOption('[data-q-source]', 'src-pg-hris');
+  assert.match(await page.textContent(menu), /Proporsi staf/);
+  await page.evaluate(() => App.navigate('esthink-bi-question', {
+    source:'src-pg-hris', table:'attendance', metric:'pendapatan', open:'q-kehadiran-staf'
+  }));
+  await page.waitForURL(url => !url.hash.includes('pendapatan') && !url.hash.includes('open='));
+  await page.locator(hrSum).waitFor();
+  await page.evaluate(() => App.navigate('esthink-bi-metric'));
+  await page.locator('[data-bi-metric-field=a]').waitFor();
+  assert.doesNotMatch(await page.textContent('[data-bi-metric-field=a]'), /pendapatan|revenue/i);
+  if (width >= 1024) await click('[data-bi-step="esthink-bi-explore"]');
+  else await page.evaluate(() => App.navigate('esthink-bi-explore'));
+  assert.equal(await value('[data-explore-table]'), 'attendance');
+  console.log(width, 'HRIS, transaksi, model eksplisit, agregasi dan rumus OK');
   assert.deepEqual(errors, []);
   await page.close();
 }

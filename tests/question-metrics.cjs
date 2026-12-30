@@ -15,7 +15,7 @@ const state = B.seedStudio();
 const metrics = table => B.questionMetrics(state, table);
 const query = (base, measures) => B.runQuestion({ base, measures }, state);
 assert.ok(B.runQuestion(state.questions[0], state).rows.length);
-for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors']]) {
+for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors'], ['attendance', 'staff_present']]) {
   const catalog = metrics(base);
   const ops = name => catalog.filter(m => m.generated && m.col === name);
   for (const name of ['outlet_id', 'date']) assert.deepEqual(ops(name).map(m => m.agg), ['count', 'distinct']);
@@ -25,6 +25,14 @@ for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors']]) {
   const sum = values.reduce((a,b) => a+b, 0);
   assert.deepEqual(ids.map(id => row[id]), [sum, sum/values.length, Math.min(...values), Math.max(...values), values.length, new Set(values).size]);
 }
+const hr = metrics('attendance');
+assert.ok(hr.some(m => m.id === 'staf_hadir'));
+assert.ok(!hr.some(m => /pendapatan|revenue/i.test(m.label + m.sql)));
+assert.deepEqual(B.questionExample(B.BI_TABLES.attendance, [], hr, { metric:'pendapatan' }).measures,
+  ['agg:attendance:staff_planned:sum']);
+const draft = { sourceId:'src-pg-hris', table:'public.absensi_harian', base:'attendance' };
+assert.deepEqual(B.draftTable(state, draft), { source:draft.sourceId, table:'attendance' });
+assert.equal(B.draftTable(state, { ...draft, base:'transactions' }), null);
 const selected = { source:'src-esthink', table:'transactions' };
 assert.deepEqual(B.studioTable(state, selected), { ...selected, base:'transactions' });
 assert.equal(B.studioTable(state, { ...selected, source:'unknown' }), null);
