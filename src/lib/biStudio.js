@@ -1651,19 +1651,26 @@ function measureDefById(state, id) {
   return null;
 }
 // Format angka tidak membedakan energi dari jumlah baris pada model pipeline.
-exports.additionUnit = function additionUnit(state, id, depth = 0) {
+function metricUnit(state, id, depth = 0) {
   const m = measureDefById(state, id)?.def;
-  if (!m) return 'int';
-  const unit = m.unit || BI_MEASURES_SEED.find(seed => seed.id === m.id)?.unit;
-  if (unit) return unit;
-  if (m.agg === 'count' || m.col === 'rows') return 'jumlah baris';
-  if (/^kwh(?:_|$)/i.test(m.col)) return 'kWh';
-  if (depth < 6 && (m.op === '+' || m.op === '-')) {
-    const a = additionUnit(state, m.a, depth + 1);
-    if (a === additionUnit(state, m.b, depth + 1)) return a;
+  if (!m) return { unit: 'int', money: false };
+  // Rasio mempertahankan kedua satuan meski tampil sebagai Rupiah atau Persen.
+  if (depth < 6 && ['+', '-', '/'].includes(m.op)) {
+    const a = metricUnit(state, m.a, depth + 1);
+    const b = metricUnit(state, m.b, depth + 1);
+    if (m.op === '/') {
+      const denominator = b.unit.includes('/') ? '(' + b.unit + ')' : b.unit;
+      return { unit: a.unit + '/' + denominator, money: a.money && !b.money };
+    }
+    if (a.unit === b.unit) return a;
   }
-  return m.fmt || 'int';
-};
+  let unit = m.unit || BI_MEASURES_SEED.find(seed => seed.id === id)?.unit;
+  if (!unit && (m.agg === 'count' || m.col === 'rows')) unit = 'jumlah baris';
+  if (!unit && /^kwh(?:_|$)/i.test(m.col)) unit = 'kWh';
+  unit = unit || m.fmt || 'int';
+  return { unit, money: unit === 'idr' };
+}
+exports.additionUnit = (state, id, depth) => metricUnit(state, id, depth).unit;
 
 function measureStatus(state, measureId) {
   const hit = measureDefById(state, measureId);
@@ -2196,9 +2203,9 @@ exports.metricUnitErrors = (def, a, b, state = { measures: [a, b] }, add = () =>
     add(field, message);
     return [message];
   };
-  const left = exports.additionUnit(state, a?.id), right = exports.additionUnit(state, b?.id);
-  const moneyA = left === 'idr', moneyB = right === 'idr';
-  const label = u => u === 'idr' ? 'Rupiah' : u;
+  const { unit: left, money: moneyA } = metricUnit(state, a?.id);
+  const { unit: right, money: moneyB } = metricUnit(state, b?.id);
+  const label = u => u.replace(/\bidr\b/g, 'Rupiah');
   if (def.op === '+' && left !== right)
     return error('b', 'Tidak dapat menjumlahkan ' + label(left) + ' dengan ' + label(right) + '. Pilih metrik B dengan satuan yang sama dengan A.');
   if (def.op === '-' && left !== right)
