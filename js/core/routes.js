@@ -162,16 +162,15 @@ window.ROUTES = {
 };
 window.ADMIN_ONLY = ['ai-packages','subscriptions','company-master'];
 
-// Urutan yang sama untuk menu dan navigasi antarhalaman Studio.
+// Urutan yang sama untuk menu dan navigasi antarhalaman Studio. Tiap langkah hanya memakai hasil langkah sebelumnya;
+// halaman di kelompok Analisis adalah pilihan, bukan langkah berurutan.
 window.STUDIO_STEPS = [
-  { icon: 'Database', navId: 'esthink-sources', action: 'source.edit' },
-  { icon: 'List', navId: 'esthink-bi-explore', action: 'explore.use' },
-  { icon: 'Sliders', navId: 'esthink-bi-prep', action: 'prep.view' },
-  { icon: 'ClipboardCheck', navId: 'esthink-bi-metric', action: 'metric.create' },
-  { icon: 'FileSearch', navId: 'esthink-bi-question', action: 'question.create' },
-  { icon: 'LayoutDashboard', navId: 'esthink-bi-dash', action: 'dashboard.create' },
-].map(item => ({ ...item, label: window.ROUTES[item.navId].bc.at(-1) }));
-window.STUDIO_TOOLS = [
-  { icon: 'Layers', navId: 'esthink-bi-model', action: 'model.edit' },
-  { icon: 'BarChart3', navId: 'esthink-bi-builder', action: 'dashboard.create' },
+  { group: 'Siapkan data', icon: 'Database', navId: 'esthink-sources', action: 'source.edit' },
+  { group: 'Siapkan data', icon: 'Sliders', navId: 'esthink-bi-prep', action: 'prep.view' },
+  { group: 'Siapkan data', icon: 'Layers', navId: 'esthink-bi-model', action: 'model.edit' },
+  { group: 'Siapkan data', icon: 'ClipboardCheck', navId: 'esthink-bi-metric', action: 'metric.create' },
+  { group: 'Analisis', icon: 'List', navId: 'esthink-bi-explore', action: 'explore.use' },
+  { group: 'Analisis', icon: 'FileSearch', navId: 'esthink-bi-question', action: 'question.create' },
+  { group: 'Sajikan', icon: 'BarChart3', navId: 'esthink-bi-builder', action: 'dashboard.create' },
+  { group: 'Sajikan', icon: 'LayoutDashboard', navId: 'esthink-bi-dash', action: 'dashboard.create' },
 ].map(item => ({ ...item, label: window.ROUTES[item.navId].bc.at(-1) }));

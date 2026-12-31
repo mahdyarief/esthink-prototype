@@ -64,12 +64,13 @@ App.page('esthink-sources', async function (el, ctx) {
     if (empty) empty.hidden = n > 0;
     if (wrap) wrap.hidden = n === 0;
   }
-  function tablePreview(id) {
+  function tablePreview(sourceId, id) {
     var t = tableFor(id);
     if (!t) return h`<div style="font-size:12px;margin-bottom:10px">${id} · menunggu sinkron pertama</div>`;
     return h`<div style="margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:6px"><b style="font-size:12.5px">${t.name}</b>
-        ${SH.can('question.create') ? h`<button class="btn-sm-ghost" data-source-question="${id}">Lanjut ke Question</button>` : ''}<span style="font-size:11px;color:var(--text-300)">${(t.rows || []).length.toLocaleString('id-ID')} baris · ${t.kind}</span></div>
+        <span style="font-size:11px;color:var(--text-300)">${(t.rows || []).length.toLocaleString('id-ID')} baris · ${t.kind}</span></div>
+      <div style="margin-bottom:8px">${SH.tableActions(B.studioTable(studio.get(), { source: sourceId, table: id }))}</div>
       <div style="overflow-x:auto;border:1px solid var(--border-dim);border-radius:6px"><table class="table dtable"><thead><tr>${(t.columns || []).map(function (c) { return h`<th>${c.name}<div style="font-size:9.5px;font-weight:400;opacity:.7">${c.type}</div></th>`; })}</tr></thead>
       <tbody>${(t.rows || []).slice(0, 5).map(function (r) { return h`<tr>${(t.columns || []).map(function (c) { return h`<td style="font-size:11.5px;font-family:${c.type === 'number' ? 'var(--font-mono)' : 'inherit'}">${c.type === 'date' && B.dimLabel ? B.dimLabel('tanggal', r[c.name]) : String(r[c.name])}</td>`; })}</tr>`; })}</tbody></table></div>
     </div>`;
@@ -193,7 +194,7 @@ App.page('esthink-sources', async function (el, ctx) {
     var curKey = simMeta(src).key;
     return h`<div>
       ${isApi ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'info', body: 'Simulasi read-only: tidak ada request HTTP nyata, kredensial tidak disimpan, dan data contoh tidak masuk DB ESTHINK. Sinkron manual/terjadwal menjalankan pipeline ke ODS DB Analitik eksternal.' })}</div>` : ''}
-      ${isGsheet ? (gTabs || (src.tables || []).map(function (t) { return tablePreview(t); })) : (isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(t); }))}
+      ${isGsheet ? (gTabs || (src.tables || []).map(function (t) { return tablePreview(src.id, t); })) : (isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(src.id, t); }))}
       ${hasKnown || (isGsheet && gTabs) ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
       ${connectionSummary(src)}
       ${versionsHtml(src, ds)}
@@ -265,12 +266,7 @@ App.page('esthink-sources', async function (el, ctx) {
     detailHandle.el.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest || !detailHandle) return;
-      var pick = t.closest('[data-source-question]');
-      if (pick) {
-        detailHandle.close();
-        ctx.navigate('esthink-bi-question', { source: src.id, table: pick.dataset.sourceQuestion });
-        return;
-      }
+      if (t.closest('[data-start-question],[data-start-prep],[data-start-metric]')) { detailHandle.close(); return; }
       var ft = t.closest('[data-version-failed]');
       if (ft) {
         var fid = ft.getAttribute('data-version-failed');
@@ -386,9 +382,8 @@ App.page('esthink-sources', async function (el, ctx) {
         <td style="${SH.STICKY_TD}"><div style="display:flex;gap:4px;white-space:nowrap"><button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-detail="${s.id}">${App.icon('Eye', 12)} Tabel</button>${editOk && s.connector !== 'esthink' && s.mode !== 'Live' ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-source-sync="${s.id}">${App.icon('RefreshCw', 12)} Sinkron</button>` : ''}</div></td>
       </tr>`;
     });
-    var body = h`${SH.stepBar(null, SH.can('explore.use') && !addedSource ? { id: 'esthink-bi-explore', label: 'Data Explorer', params: questionParams } : null)}
-      ${addedSource && SH.can('explore.use') ? h`<div role="status" class="card" style="padding:12px;margin-bottom:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">${addedSource.name} terhubung<button class="btn-sm" data-bi-next>Jelajahi data</button></div>` : ''}
-      ${canQ ? h`<div style="margin-bottom:12px;overflow-wrap:anywhere">Tabel aktif · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>` : ''}
+    var body = h`${SH.stepBar()}
+      ${canQ ? h`<div class="card" data-source-next${addedSource ? h` role="status"` : ''} style="padding:12px 16px;margin-bottom:12px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;overflow-wrap:anywhere"><div>${addedSource ? h`<div>${addedSource.name} terhubung</div>` : ''}Tabel aktif · <strong data-source-active>${activeLabel() || 'Pilih tabel dari sumber'}</strong></div>${activeLabel() ? SH.tableActions(questionParams) : ''}</div>` : ''}
       ${SH.can('prep.view') ? h`<div data-source-prep-hint style="margin-bottom:12px;font-size:12.5px">${B.PREP_WIDTH_HINT}</div>` : ''}
       <style>
         @media(min-width:${B.PREP_MIN_WIDTH}px){[data-source-prep-hint]{display:none}}
@@ -429,10 +424,8 @@ App.page('esthink-sources', async function (el, ctx) {
 
   function onClick(e) {
     var t = e.target;
-    // Params dibaca saat klik: sumber terakhir yang dibuka ikut terbawa tanpa render ulang.
-    if (t.closest && t.closest('[data-bi-next]')) { e.preventDefault(); ctx.navigate('esthink-bi-explore', questionParams); return; }
     var stepBtn = t.closest && t.closest('[data-bi-step]');
-    if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, ['esthink-bi-question','esthink-bi-explore'].includes(stepBtn.dataset.biStep) ? questionParams : {}); return; }
+    if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, stepBtn.dataset.biStep === 'esthink-bi-question' ? questionParams : {}); return; }
     if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); } })) return;
     var add = t.closest && t.closest('[data-source-add]');
     if (add) { if (SH.requireSourceEdit()) openWizard(null, 1); return; }
