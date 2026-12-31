@@ -176,15 +176,18 @@ exports.readSource = readSource;
 
 exports.sourceCatalog = state => {
   const desc = (table, t) => ({ table, label: t.label || table, rowCount: t.rowCount != null ? t.rowCount : t.rows.length, columns: t.columns.map(c => ({ name: c.name, label: c.label || c.name, type: c.type, pii: !!c.pii })) });
-  const out = ((state && state.sources) || []).filter(s => s && s.role !== 'target').map(s => ({
-    connId: s.id, name: s.name, connector: s.connector, sim: s.sim || 'ok',
-    tables: D.BRANCH_TABLES.filter(t => t.connId === s.id).map(t => desc(t.table, t))
-      .concat(Object.values(B.BI_TABLES).filter(t => t.source === s.id && t.id.indexOf('mdl_') !== 0).map(t => desc(t.id, t)))
-      .concat((s.tables || []).flatMap(entry => {
-        const t = B.BI_TABLES[B.questionTable(s, entry)];
-        return t && (entry !== t.id || t.source !== s.id || entry.startsWith('mdl_')) ? [desc(entry, t)] : [];
-      }))
-  }));
+  const out = ((state && state.sources) || []).filter(s => s && s.role !== 'target').map(s => {
+    const tables = D.BRANCH_TABLES.filter(t => t.connId === s.id).map(t => desc(t.table, t))
+      .concat(Object.values(B.BI_TABLES).filter(t => t.source === s.id && t.id.indexOf('mdl_') !== 0).map(t => desc(t.id, t)));
+    (s.tables || []).forEach(entry => {
+      if (tables.some(t => t.table === entry)) return;
+      const base = B.questionTable(s, entry);
+      const t = base && B.BI_TABLES[base];
+      if (t && entry !== t.id) tables.push(desc(entry, t));
+      else if (t && !tables.some(x => x.table === t.id)) tables.push(desc(t.id, t));
+    });
+    return { connId: s.id, name: s.name, connector: s.connector, sim: s.sim || 'ok', tables };
+  });
   W.targets().forEach(c => out.push({
     connId: c.id, name: c.name, connector: c.connector, sim: c.sim || 'ok',
     tables: W.tables({ connId: c.id }).filter(t => t.schema !== 'raw').map(t => desc(t.schema + '.' + t.table, Object.assign({}, t, { label: t.schema + '.' + t.table })))

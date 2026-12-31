@@ -48,11 +48,192 @@ function parseSpreadsheetId(input) {
   return /^[A-Za-z0-9_-]{20,}$/.test(raw) ? raw : '';
 }
 exports.parseSpreadsheetId = parseSpreadsheetId;
+
+// ── REST API simulasi read-only ───────────────────────────────────────────────
+// Data dan aturan REST ada di sini; wizard dan halaman hanya membacanya.
+// Tidak ada request HTTP nyata dan nilai rahasia tidak pernah disimpan.
+exports.REST_AUTH_MODES = [['api-key', 'API Key'], ['bearer', 'Bearer token']];
+exports.REST_PAGINATION_MODES = [['none', 'Tanpa paginasi'], ['page', 'Nomor halaman'], ['offset', 'Offset & limit'], ['cursor', 'Cursor']];
+exports.COLUMN_TYPES = [['text', 'Teks'], ['number', 'Angka'], ['date', 'Tanggal']];
+exports.REST_TEST_OPTIONS = [['ok', 'Berhasil'], ['unauthorized', 'Autentikasi ditolak (401)'], ['forbidden', 'Akses ditolak (403)'], ['notfound', 'Endpoint tidak ditemukan (404)'], ['timeout', 'Timeout'], ['ratelimit', 'Batas permintaan (429)'], ['cors', 'Diblokir CORS di browser']];
+exports.REST_PREVIEW_OPTIONS = [['ok', 'Berhasil'], ['empty', 'Data kosong'], ['cors', 'Diblokir CORS'], ['error', 'Server gagal (500)']];
+exports.REST_TEST_RESULT = {
+  ok: ['ok', 'Terhubung · endpoint HTTPS GET terbaca (read-only, simulasi).'],
+  unauthorized: ['fail', 'Autentikasi ditolak (401) · periksa API Key atau Bearer token (simulasi).'],
+  forbidden: ['fail', 'Akses ditolak (403) · kredensial tidak punya izin baca (simulasi).'],
+  notfound: ['fail', 'Endpoint tidak ditemukan (404) · periksa URL (simulasi).'],
+  timeout: ['fail', 'Tes koneksi timeout setelah 30 detik (simulasi).'],
+  ratelimit: ['fail', 'Batas permintaan API terlampaui (429) · coba lagi nanti (simulasi).'],
+  cors: ['fail', 'Diblokir CORS · browser menolak respons lintas domain. Server harus mengizinkan origin ini atau gunakan backend; prototipe tidak membuat proxy (simulasi).']
+};
+exports.restPreviewResult = (sim, root) => {
+  const label = String(root || 'data');
+  if (sim === 'empty') return { state: 'empty', message: 'Respons berhasil (200) tetapi daftar data pada root "' + label + '" kosong. Periksa parameter kueri, root data, atau filter endpoint.' };
+  if (sim === 'cors') return { state: 'error', message: 'Diblokir CORS: browser menolak membaca respons lintas domain karena header Access-Control-Allow-Origin tidak mengizinkan origin ini. Prototipe tidak membuat proxy; minta server mengizinkan origin atau sediakan backend pembaca di implementasi nyata (simulasi).' };
+  if (sim === 'error') return { state: 'error', message: 'Gagal memuat pratinjau: server mengembalikan status 500. Periksa endpoint lalu coba lagi (simulasi).' };
+  return { state: 'ready', message: '' };
+};
+const REST_SAMPLE_RECORDS = [{
+  id: 'ORD-20261124-01', tanggal: '2026-11-24', outlet_id: 'O-KGF', kanal: 'web', status: 'selesai', jumlah: 1250000, item: 14, pelanggan: { kota: 'Jakarta' }
+}, {
+  id: 'ORD-20261124-02', tanggal: '2026-11-24', outlet_id: 'O-KMG', kanal: 'aplikasi', status: 'selesai', jumlah: 640000, item: 7, pelanggan: { kota: 'Jakarta' }
+}, {
+  id: 'ORD-20261124-03', tanggal: '2026-11-24', outlet_id: 'O-SNP', kanal: 'web', status: 'batal', jumlah: 310000, item: 3, pelanggan: { kota: 'Jakarta' }
+}, {
+  id: 'ORD-20261125-01', tanggal: '2026-11-25', outlet_id: 'O-PIM', kanal: 'web', status: 'selesai', jumlah: 980000, item: 11, pelanggan: { kota: 'Jakarta' }
+}, {
+  id: 'ORD-20261125-02', tanggal: '2026-11-25', outlet_id: 'O-TNJ', kanal: 'aplikasi', status: 'selesai', jumlah: 720000, item: 9, pelanggan: { kota: 'Surabaya' }
+}, {
+  id: 'ORD-20261125-03', tanggal: '2026-11-25', outlet_id: 'O-DGO', kanal: 'web', status: 'selesai', jumlah: 410000, item: 5, pelanggan: { kota: 'Bandung' }
+}];
+exports.REST_SAMPLE_RESPONSE = {
+  data: REST_SAMPLE_RECORDS,
+  meta: { page: 1, per_page: 100, total: REST_SAMPLE_RECORDS.length, next_page: 2 }
+};
+exports.REST_SAMPLE = {
+  url: 'https://api.perusahaan.co.id/v1/orders?updated_since=2026-11-25',
+  authMode: 'api-key', header: 'X-API-Key', secret: 'kunci-contoh-simulasi',
+  params: [{ key: 'updated_since', value: '2026-11-25' }],
+  headers: [{ key: 'Accept', value: 'application/json' }, { key: 'X-Request-Source', value: 'esthink-studio' }],
+  pagination: { mode: 'page', pageParam: 'page', sizeParam: 'per_page', pageSize: 100 },
+  root: 'data', table: 'orders', records: REST_SAMPLE_RECORDS
+};
+exports.REST_DEFAULT_MAPPING = [
+  { path: 'id', name: 'id', type: 'text', include: true },
+  { path: 'tanggal', name: 'tanggal', type: 'date', include: true },
+  { path: 'outlet_id', name: 'outlet_id', type: 'text', include: true },
+  { path: 'kanal', name: 'kanal', type: 'text', include: true },
+  { path: 'status', name: 'status', type: 'text', include: true },
+  { path: 'jumlah', name: 'jumlah', type: 'number', include: true },
+  { path: 'item', name: 'item', type: 'number', include: true },
+  { path: 'pelanggan.kota', name: 'kota', type: 'text', include: true }
+];
+function restPathValue(obj, path) {
+  return String(path == null ? '' : path).split('.').reduce((cur, part) => (cur != null && typeof cur === 'object' ? cur[part] : undefined), obj);
+}
+exports.restDefaultMapping = () => (exports.REST_DEFAULT_MAPPING || []).map(x => Object.assign({}, x));
+exports.restValueAt = restPathValue;
+function restParsePairs(text) {
+  const out = [];
+  String(text == null ? '' : text).split(/\r?\n/).forEach(line => {
+    const s = line.trim();
+    if (!s || s.charAt(0) === '#') return;
+    const i = s.search(/[=:]/);
+    if (i < 1) return;
+    const key = s.slice(0, i).trim(), value = s.slice(i + 1).trim();
+    if (key) out.push({ key, value });
+  });
+  return out;
+}
+exports.restParsePairs = restParsePairs;
+exports.restPairLines = list => (list || []).map(x => x.key + '=' + (x.value == null ? '' : x.value)).join('\n');
+function restSensitiveKey(key) {
+  const k = String(key || '').trim().toLowerCase();
+  return ['authorization', 'cookie', 'set-cookie', 'proxy-authorization'].indexOf(k) >= 0 || /(api[-_ ]?key|token|secret|password|passwd|session)/.test(k);
+}
+exports.restSensitiveKey = restSensitiveKey;
+exports.restSafePairs = list => (list || []).filter(x => x && String(x.key || '').trim() && !restSensitiveKey(x.key))
+  .map(x => ({ key: String(x.key).trim(), value: String(x.value == null ? '' : x.value) }));
+exports.restEndpointUrl = raw => {
+  try {
+    const u = new URL(String(raw == null ? '' : raw).trim());
+    return u.protocol === 'https:' && u.hostname ? u.origin + u.pathname.replace(/\/+$/, '') || (u.origin + u.pathname) : '';
+  } catch (e) { return ''; }
+};
+exports.restSourceDetail = raw => {
+  const base = exports.restEndpointUrl(raw);
+  return (base || String(raw == null ? '' : raw).trim()) + ' · REST API (simulasi, read-only)';
+};
+exports.restValidate = f => {
+  const raw = String((f && f.restUrl) || '').trim();
+  if (!raw) return 'Endpoint HTTPS wajib diisi.';
+  let u;
+  try { u = new URL(raw); } catch (e) { return 'Endpoint tidak valid. Gunakan URL HTTPS lengkap.'; }
+  if (u.protocol !== 'https:') return 'Endpoint wajib memakai HTTPS (metode GET).';
+  if (!u.hostname) return 'Endpoint tidak valid: host wajib diisi.';
+  const mode = f.restAuthMode === 'bearer' ? 'bearer' : 'api-key';
+  if (mode === 'api-key' && !String(f.restHeader || '').trim()) return 'Nama header API Key wajib diisi.';
+  if (!String(f.restSecret || '').trim()) return (mode === 'bearer' ? 'Bearer token' : 'API Key') + ' dummy wajib diisi (tidak disimpan).';
+  const p = String(f.restPagination || 'page');
+  if (!exports.REST_PAGINATION_MODES.some(x => x[0] === p)) return 'Jenis paginasi tidak dikenal.';
+  if (p !== 'none') {
+    if (!String(f.restPageParam || '').trim()) return 'Nama parameter halaman/cursor wajib diisi.';
+    const size = Number(f.restPageSize);
+    if (!Number.isFinite(size) || size < 1 || Math.floor(size) !== size) return 'Ukuran halaman minimal 1.';
+  }
+  return '';
+};
+exports.restMappingError = map => {
+  const list = (map || []).filter(x => x && x.include !== false);
+  if (!list.length) return 'Pilih minimal satu kolom untuk dipetakan.';
+  if (list.some(x => !String(x.name || '').trim())) return 'Nama kolom tidak boleh kosong.';
+  const names = list.map(x => String(x.name).trim());
+  if (new Set(names).size !== names.length) return 'Nama kolom harus unik.';
+  if (list.some(x => ['text', 'number', 'date'].indexOf(x.type) < 0)) return 'Tipe kolom tidak dikenal.';
+  return '';
+};
+function restMappingColumns(map) {
+  if (exports.restMappingError(map)) return [];
+  return (map || []).filter(x => x && x.include !== false).map(x => ({ path: String(x.path || ''), name: String(x.name).trim(), label: String(x.name).trim(), type: x.type }));
+}
+function restRowsForMapping(map, records) {
+  const cols = restMappingColumns(map);
+  const list = Array.isArray(records) ? records : ((exports.REST_SAMPLE && exports.REST_SAMPLE.records) || []);
+  const dateCol = cols.find(c => c.type === 'date');
+  return list.map(rec => {
+    const row = {};
+    cols.forEach(c => { const v = restPathValue(rec, c.path); row[c.name] = v == null ? '' : v; });
+    // Dimensi Tanggal/Bulan/Hari Question membaca properti date; kolom tanggal bisa bernama lain.
+    if (dateCol && row[dateCol.name] != null && dateCol.name !== 'date') row.date = row[dateCol.name];
+    return row;
+  });
+}
+exports.restPreviewTable = map => {
+  const cols = restMappingColumns(map);
+  return { columns: cols.map(c => ({ name: c.name, type: c.type })), rows: restRowsForMapping(map) };
+};
+function restTableFromSource(source) {
+  if (!source || source.connector !== 'api') return null;
+  const map = source.restMapping || exports.REST_DEFAULT_MAPPING;
+  const cols = restMappingColumns(map);
+  if (!cols.length) return null;
+  const slug = String(source.restTableName || 'data').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'data';
+  const id = source.restTableId || ('rest_' + slug);
+  return {
+    id, source: source.id, name: source.restTableName || 'data',
+    label: source.name + ' · ' + (source.restTableName || 'data'),
+    kind: 'fakta', rows: restRowsForMapping(map), columns: cols, restSimulated: true
+  };
+}
+exports.restTableForSource = restTableFromSource;
+function restEnsureTable(source) {
+  const t = restTableFromSource(source);
+  if (!t) return null;
+  BI_TABLES[t.id] = t;
+  if (typeof BI_DIMS !== 'undefined' && Array.isArray(BI_DIMS)) {
+    const names = t.columns.map(c => String(c.name).toLowerCase());
+    const hasDate = t.columns.some(c => c.type === 'date');
+    BI_DIMS.forEach(d => {
+      const ok = (d.id === 'outlet' && names.indexOf('outlet_id') >= 0)
+        || ((d.id === 'tanggal' || d.id === 'bulan' || d.id === 'hari') && hasDate)
+        || (d.from && ['tanggal', 'bulan', 'hari', 'outlet'].indexOf(d.id) < 0 && names.indexOf(String(d.from).toLowerCase()) >= 0);
+      if (ok && Array.isArray(d.tables) && d.tables.indexOf(t.id) < 0) d.tables.push(t.id);
+    });
+  }
+  return t;
+}
+exports.restEnsureTable = restEnsureTable;
+
 function isFileLikeConnector(key) {
   const k = String(key == null ? '' : key).toLowerCase();
   return k === 'file' || k === 'gsheet';
 }
 exports.isFileLikeConnector = isFileLikeConnector;
+function isScheduleOnlyConnector(key) {
+  const k = String(key == null ? '' : key).toLowerCase();
+  return isFileLikeConnector(k) || k === 'api';
+}
+exports.isScheduleOnlyConnector = isScheduleOnlyConnector;
 exports.SYNC_OPTIONS = ['Setiap 15 menit', 'Setiap 1 jam', 'Setiap hari 02:00', 'Setiap Senin 02:00'];
 exports.FREQ_OPTIONS = ['Harian', 'Mingguan', 'Bulanan']; // jadwal kirim laporan dan dashboard
 exports.CACHE_OPTIONS = [[60, '60 detik'], [300, '5 menit'], [900, '15 menit']];
@@ -254,18 +435,12 @@ const BI_CONNECTORS = exports.BI_CONNECTORS = [{
   key: 'api',
   group: 'Lainnya',
   name: 'REST API',
-  desc: 'Menyusul.',
-  status: 'soon'
+  desc: 'Sumber read-only simulasi: endpoint HTTPS GET, API Key/Bearer, paginasi, pratinjau JSON, dan pemetaan kolom.',
+  status: 'ready'
 }, {
   key: 'elastic',
   group: 'Database',
   name: 'Elasticsearch',
-  desc: 'Menyusul setelah database umum.',
-  status: 'soon'
-}, {
-  key: 'mongo',
-  group: 'Database',
-  name: 'MongoDB',
   desc: 'Menyusul setelah database umum.',
   status: 'soon'
 }];
@@ -2697,6 +2872,14 @@ exports.resolveTable = resolveTable;
 // Data dan Sheet1 adalah nama generik dari wizard unggah. Cocokkan skema
 // versi aktif sebelum menawarkan simulasi dari katalog.
 exports.questionTable = function (source, entry) {
+  if (source && source.connector === 'api') {
+    const id = source.restTableId || ((source.tables || [])[0]) || ((typeof restTableFromSource === 'function' && restTableFromSource(source) || {}).id);
+    const raw = String(entry == null ? '' : entry);
+    if (id && (raw === id || raw === String(source.restTableName || '') || raw === '')) {
+      if (!BI_TABLES[id] || BI_TABLES[id].source !== source.id) restEnsureTable(source);
+      return BI_TABLES[id] && BI_TABLES[id].source === source.id ? id : null;
+    }
+  }
   const known = resolveTable(entry);
   if (known || source.connector !== 'file') return known;
   const active = (source.versions || []).find(v => source.activeVersionId ? v.id === source.activeVersionId : v.status === 'active');
@@ -3411,7 +3594,8 @@ function questionToModel(question, state, opts) {
   const source = ((state && state.sources) || []).find(s => s && s.id === question.sourceId) || null;
   const info = currentAccountInfo();
   const ownerEmail = String(opts.ownerEmail || question.ownerEmail || (info && info.email) || '').trim().toLowerCase();
-  const mode = opts.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
+  // REST API, berkas, dan Google Sheets tidak pernah memakai mode Live.
+  const mode = opts.mode === 'Terjadwal' || isScheduleOnlyConnector(source && source.connector) ? 'Terjadwal' : 'Live';
   const sourceCache = source && source.cacheSec != null ? Number(source.cacheSec) : NaN;
   const wantedCache = opts.cacheSec != null ? Number(opts.cacheSec) : sourceCache;
   const cacheSec = mode === 'Live' ? (isFinite(wantedCache) && wantedCache > 0 ? wantedCache : 60) : null;
@@ -3538,13 +3722,16 @@ function applyMeasureOwner(m, owner) {
 }
 function syncModelTables(state) {
   Object.keys(BI_TABLES).forEach(k => {
-    if (k.indexOf('mdl_') === 0) delete BI_TABLES[k];
+    if (k.indexOf('mdl_') === 0 || k.indexOf('rest_') === 0) delete BI_TABLES[k];
   });
   for (let i = BI_DIMS.length - 1; i >= 0; i--) {
     if (BI_DIMS[i] && BI_DIMS[i]._dyn) BI_DIMS.splice(i, 1);
   }
   BI_DIMS.forEach(d => {
-    if (Array.isArray(d.tables)) d.tables = d.tables.filter(t => String(t).indexOf('mdl_') !== 0);
+    if (Array.isArray(d.tables)) d.tables = d.tables.filter(t => String(t).indexOf('mdl_') !== 0 && String(t).indexOf('rest_') !== 0);
+  });
+  ((state && state.sources) || []).forEach(s => {
+    if (s && s.connector === 'api') { try { restEnsureTable(s); } catch (e) { /* tabel REST tidak terbentuk */ } }
   });
   const datasets = (state && state.datasets) || [];
   const questions = (state && state.questions) || [];

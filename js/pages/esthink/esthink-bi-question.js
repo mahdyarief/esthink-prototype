@@ -1004,7 +1004,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
     var parsedSql = v.parsed || null;
     var hasLimit = draft.kind === 'sql' ? !!(parsedSql && parsedSql.ok && parsedSql.limit != null) : !!draft.limit;
     var src = B.questionSources(st).find(function (s) { return s.id === draft.sourceId; }) || {};
-    var scheduleOnly = B.isFileLikeConnector ? B.isFileLikeConnector(src.connector) : String(src.connector || '').toLowerCase() === 'file';
+    var scheduleOnly = B.isScheduleOnlyConnector ? B.isScheduleOnlyConnector(src.connector) : B.isFileLikeConnector(src.connector);
     var effectiveDims = draft.kind === 'sql' && parsedSql && parsedSql.ok ? parsedSql.dims : (draft.dims || []);
     var outletSelected = effectiveDims.indexOf('outlet') >= 0;
     var form = { name: String(draft.name || '').trim(), desc: String(draft.desc || '').trim(), mode: scheduleOnly ? 'Terjadwal' : 'Live', orgData: false };
@@ -1018,7 +1018,7 @@ App.page('esthink-bi-question', async function (el, ctx) {
         ${err ? h`<div role="alert" style="margin-bottom:10px;font-size:12px;color:var(--down)">${err}</div>` : ''}
         ${ui.field({ label: 'Nama Model', required: true, id: 'q-model-name', control: h`<input id="q-model-name" data-q-model-name class="input" value="${form.name}" aria-label="Nama Model">` })}
         ${ui.field({ label: 'Deskripsi', id: 'q-model-desc', control: h`<textarea id="q-model-desc" data-q-model-desc class="textarea" aria-label="Deskripsi Model">${form.desc}</textarea>` })}
-        ${ui.field({ label: 'Mode data', id: 'q-model-mode', hint: scheduleOnly ? 'Sumber berkas dan Google Sheets hanya mendukung mode Terjadwal.' : 'Live memakai cache ' + (Number(src.cacheSec) || 60) + ' detik.', control: h`<select id="q-model-mode" data-q-model-mode class="select" aria-label="Mode data Model">${modeOpts}</select>` })}
+        ${ui.field({ label: 'Mode data', id: 'q-model-mode', hint: scheduleOnly ? 'Sumber berkas, Google Sheets, dan REST API hanya mendukung mode Terjadwal.' : 'Live memakai cache ' + (Number(src.cacheSec) || 60) + ' detik.', control: h`<select id="q-model-mode" data-q-model-mode class="select" aria-label="Mode data Model">${modeOpts}</select>` })}
         ${hasLimit ? ui.inlineNotice({ tone: 'info', body: 'Batas baris hanya berlaku untuk Question. Model memuat semua baris.' }) : ''}
         ${!outletSelected ? h`<div data-q-model-no-outlet>
           ${ui.inlineNotice({ tone: 'warn', body: h`<b>Tanpa kolom Outlet.</b> Model dari Question ini tidak memuat dimensi Outlet. Petakan dengan memilih dimensi Outlet di definisi Question, atau tandai Model sebagai <b>Data organisasi</b> sebelum menyimpan.` })}
