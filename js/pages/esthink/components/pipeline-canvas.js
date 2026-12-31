@@ -511,6 +511,15 @@ import '../../../../src/lib/format.js';
         say('up', 'Tabel ' + params.table + ' siap. Periksa pratinjau, terbitkan alur, lalu jalankan untuk memakai hasilnya.');
       }
       if (!work) load(wanted);
+      if (params.cast && editable() && work.id === wanted) {
+        // Router bisa memasang halaman dua kali untuk satu tautan, jadi pesan ini juga berlaku bila langkahnya sudah ada.
+        var names = params.cast.split(','), fixed = P.castToNumber(studio.get(), work, names);
+        delete params.cast;
+        if (fixed.nodeId) { setWork(fixed.pipeline); nodeId = fixed.nodeId; }
+        else nodeId = (work.nodes.find(function (n) { return n.kind === 'cast' && n.config.cols.some(function (c) { return names.indexOf(c.col) >= 0; }); }) || {}).id;
+        say('up', dirty() || work.status !== 'Terbit' ? 'Kolom ' + names.join(', ') + ' diubah menjadi angka. Periksa pratinjau, lalu Terbitkan dan Jalankan.'
+          : 'Kolom ' + names.join(', ') + ' sudah angka di alur ini. Jalankan supaya model ikut berubah.');
+      }
       calcNow();
       if (!nodeOf(nodeId)) nodeId = startNode();
       var a = document.activeElement, had = el.contains(a), key = keyOf(a), caret = null;

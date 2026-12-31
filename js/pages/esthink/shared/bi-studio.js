@@ -932,7 +932,7 @@ import './intelligence-filters.js';
         var mDef = (st.measures || []).find(function (m) { return m && m.id === rest; });
         if (mDef) {
           var dsM = (st.datasets || []).find(function (d) { return d && (d.tables || []).indexOf(mDef.table) >= 0; });
-          if (dsM) return { href: '#/esthink-bi-model?open=' + encodeURIComponent(dsM.id) + '&tab=metrik', label: 'Buka Model Data' };
+          if (dsM) return { href: '#/esthink-bi-model?open=' + encodeURIComponent(dsM.id), label: 'Buka Model Data' };
         }
         return { href: '#/esthink-bi-metric', label: 'Buka Metric Builder' };
       }
