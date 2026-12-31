@@ -87,6 +87,9 @@ App.page('esthink-sources', async function (el, ctx) {
   function getSource(id) {
     return (studio.get().sources || []).filter(function (x) { return x.id === id; })[0] || null;
   }
+  function sourceLocked(src) {
+    return !src || src.builtin === true || src.connector === 'esthink' || src.owner === 'Sistem';
+  }
   function versionById(src, id) {
     return (src.versions || []).filter(function (v) { return v.id === id; })[0] || null;
   }
@@ -308,11 +311,13 @@ App.page('esthink-sources', async function (el, ctx) {
     });
   }
 
-  function openWizard(connector, step, role) {
+  function openWizard(connector, step, role, source) {
     if (!SH.requireSourceEdit(role)) return;
+    var editingId = source && source.id ? source.id : null;
     var saveOk = true;
     wizHandle = WIZ.open({
       connector: connector || null,
+      source: source || null,
       step: step || 1,
       role: role,
       libs: { B: B, W: W },
@@ -320,6 +325,14 @@ App.page('esthink-sources', async function (el, ctx) {
       onSave: function (src) {
         saveOk = false;
         if (!SH.requireSourceEdit(role)) return false;
+        if (editingId) {
+          var cur = getSource(editingId);
+          if (!cur || cur.connector !== src.connector) return false;
+          var merged = B.mergeEditedSource ? B.mergeEditedSource(cur, src) : Object.assign({}, cur, src, { id: cur.id });
+          saveOk = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === editingId ? merged : x; }) }); }) !== false;
+          if (saveOk) render();
+          return saveOk;
+        }
         saveOk = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).concat([src]) }); }) !== false;
         if (saveOk) {
           addedSource = src;
@@ -329,8 +342,23 @@ App.page('esthink-sources', async function (el, ctx) {
         }
         return saveOk;
       },
-      onClose: function () { wizHandle = null; }
+      onClose: function () {
+        wizHandle = null;
+        if (editingId && !disposed) {
+          setTimeout(function () {
+            if (disposed) return;
+            var btn = el.querySelector('[data-source-edit="' + String(editingId).replace(/["\\]/g, '\\$&') + '"]');
+            if (btn && btn.isConnected) btn.focus();
+          }, 0);
+        }
+      }
     });
+  }
+
+  function openEdit(src, trigger) {
+    if (sourceLocked(src)) return;
+    if (!SH.requireSourceEdit()) return;
+    openWizard(src.connector, 1, undefined, src);
   }
 
   function render() {
@@ -344,8 +372,12 @@ App.page('esthink-sources', async function (el, ctx) {
       var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === s.connector; })[0] || null;
       var Icon = WIZ.ICON[s.connector] || 'Database';
       var meta = simMeta(s);
-      return h`<tr data-source-row="${(s.name + ' ' + (c ? c.name : '')).toLowerCase()}">
-        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.name}${s.connector === 'api' ? h`<span class="badge badge-info" style="font-size:9.5px">Simulasi</span>` : ''}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
+      var editable = editOk && !sourceLocked(s);
+      var nameHtml = editable
+        ? h`<button type="button" data-source-edit="${s.id}" class="bi-source-edit-name" aria-label="Ubah sumber ${s.name}" title="Klik untuk mengubah konfigurasi sumber">${s.name}${App.icon('Pencil', 12, { style: 'opacity:.75;flex:none' })}</button>`
+        : h`<span>${s.name}</span>`;
+      return h`<tr data-source-row="${(s.name + ' ' + (c ? c.name : '')).toLowerCase()}"${editable ? h` data-source-row-edit="${s.id}" class="bi-src-editable" title="Klik untuk mengubah sumber ${s.name}"` : ''}>
+        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${nameHtml}${s.connector === 'api' ? h`<span class="badge badge-info" style="font-size:9.5px">Simulasi</span>` : ''}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
         <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
         <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
         <td style="font-family:var(--font-mono);font-size:12px">${(String(s.lastSync).match(/^(.*?)(?: (\d{2}:\d{2}))?$/) || []).slice(1).filter(Boolean).map(function (part) { return h`<div style="white-space:nowrap">${part}</div>`; })}</td>
@@ -360,6 +392,11 @@ App.page('esthink-sources', async function (el, ctx) {
       ${SH.can('prep.view') ? h`<div data-source-prep-hint style="margin-bottom:12px;font-size:12.5px">${B.PREP_WIDTH_HINT}</div>` : ''}
       <style>
         @media(min-width:${B.PREP_MIN_WIDTH}px){[data-source-prep-hint]{display:none}}
+        .bi-src-editable{cursor:pointer}
+        .bi-src-editable:hover{background:var(--bg-overlay)}
+        .bi-source-edit-name{display:inline-flex;align-items:center;gap:5px;background:none;border:0;padding:0;margin:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left;border-radius:4px}
+        .bi-source-edit-name:hover{color:var(--cyan)}
+        .bi-source-edit-name:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
         @media(max-width:600px){
           .bi-source-list,.bi-source-list tbody,.bi-source-list tr{display:block;width:100%;min-width:0}
           .bi-source-list thead{display:none}
@@ -370,6 +407,7 @@ App.page('esthink-sources', async function (el, ctx) {
           .bi-source-list td:before{content:attr(data-label);flex:0 0 110px;font-size:12px;font-weight:600}
           .bi-source-list td:first-child:before,.bi-source-list td:last-child:before{display:none}
           .bi-source-list td:nth-child(4)>div:last-child{flex-basis:100%}
+          .bi-source-edit-name{min-height:44px}
         }
       </style>
       ${ui.sectionCard({ title: 'Sumber untuk Analytics Studio', sub: sources.length + ' sumber · database, berkas, dan modul ESOPT yang dipakai di model data dan dashboard. Sumber hanya dibaca.', pad: false, style: 'gap:0;margin-bottom:12px',
@@ -398,6 +436,13 @@ App.page('esthink-sources', async function (el, ctx) {
     if (TC.onClick(e, { openWizard: function () { openWizard(null, 1, 'target'); } })) return;
     var add = t.closest && t.closest('[data-source-add]');
     if (add) { if (SH.requireSourceEdit()) openWizard(null, 1); return; }
+    var editTrigger = t.closest && t.closest('[data-source-edit]');
+    if (editTrigger) {
+      e.preventDefault();
+      var editTarget = getSource(editTrigger.getAttribute('data-source-edit'));
+      if (editTarget) openEdit(editTarget, editTrigger);
+      return;
+    }
     var conn = t.closest && t.closest('[data-admin-action="analytics-connect"]');
     if (conn) { if (SH.requireSourceEdit()) openWizard(conn.getAttribute('data-connector'), 2); return; }
     var det = t.closest && t.closest('[data-source-detail]');
@@ -426,6 +471,13 @@ App.page('esthink-sources', async function (el, ctx) {
       var savedSync = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { lastSync: '25 Nov 2026 14:35', status: 'ok' }) : x; }) }); }) !== false;
       if (savedSync) ui.toast('success', curSrc && curSrc.connector === 'api' ? 'Sinkron simulasi selesai · data contoh siap dipakai pipeline ke ODS' : 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
       return;
+    }
+    var rowEdit = t.closest && t.closest('[data-source-row-edit]');
+    if (rowEdit) {
+      if (rowEdit.lastElementChild && rowEdit.lastElementChild.contains(t)) return;
+      if (t.closest('button, a, input, select, textarea, label, summary, details')) return;
+      var rowSrc = getSource(rowEdit.getAttribute('data-source-row-edit'));
+      if (rowSrc) openEdit(rowSrc, rowEdit.querySelector('[data-source-edit]'));
     }
   }
 

@@ -103,6 +103,36 @@ function restPathValue(obj, path) {
   return String(path == null ? '' : path).split('.').reduce((cur, part) => (cur != null && typeof cur === 'object' ? cur[part] : undefined), obj);
 }
 exports.restDefaultMapping = () => (exports.REST_DEFAULT_MAPPING || []).map(x => Object.assign({}, x));
+/** Pemetaan kolom untuk form edit: field yang tidak dipakai tetap tampil dengan include false. */
+exports.restMappingForEdit = source => {
+  const saved = Array.isArray(source && source.restMapping) ? source.restMapping : null;
+  if (!saved) return exports.restDefaultMapping();
+  const byPath = new Map();
+  saved.forEach(item => {
+    if (item && item.path != null) byPath.set(String(item.path), item);
+  });
+  const out = exports.REST_DEFAULT_MAPPING.map(def => {
+    const hit = byPath.get(String(def.path));
+    if (!hit) return Object.assign({}, def, { include: false });
+    byPath.delete(String(def.path));
+    return {
+      path: def.path,
+      name: String(hit.name == null ? def.name : hit.name).trim() || def.name,
+      type: hit.type === 'number' || hit.type === 'date' ? hit.type : 'text',
+      include: true
+    };
+  });
+  byPath.forEach(item => {
+    if (!item || item.path == null) return;
+    out.push({
+      path: String(item.path),
+      name: String(item.name == null ? '' : item.name).trim() || String(item.path),
+      type: item.type === 'number' || item.type === 'date' ? item.type : 'text',
+      include: true
+    });
+  });
+  return out;
+};
 exports.restValueAt = restPathValue;
 function restParsePairs(text) {
   const out = [];
@@ -4166,6 +4196,27 @@ function withSourceDefaults(src) {
   if (!out.role) out.role = 'source';
   return out;
 }
+/** Gabungkan hasil ubah wizard ke sumber yang sama; metadata dan riwayat berkas lama tetap. */
+exports.mergeEditedSource = (original, next) => {
+  if (!original || typeof original !== 'object') return next;
+  if (!next || typeof next !== 'object') return original;
+  const out = Object.assign({}, original, next);
+  out.id = original.id;
+  ['owner', 'status', 'sim', 'role', 'unit'].forEach(k => {
+    if (original[k] !== undefined) out[k] = original[k];
+  });
+  if (!Array.isArray(next.versions)) {
+    if (original.lastSync !== undefined) out.lastSync = original.lastSync;
+    if (Array.isArray(original.versions)) {
+      out.versions = original.versions;
+      ['activeVersionId', 'fileName', 'rowCount', 'sha256', 'schemaFingerprint'].forEach(k => {
+        if (original[k] !== undefined) out[k] = original[k];
+      });
+      if (original.detail !== undefined) out.detail = original.detail;
+    }
+  }
+  return out;
+};
 function seedStudio() {
   return {
     sources: [...BI_SOURCES_SEED, ..._biDomainData.DOMAIN_SOURCES].map(withSourceDefaults),
