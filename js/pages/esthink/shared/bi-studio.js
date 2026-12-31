@@ -299,8 +299,14 @@ import './intelligence-filters.js';
       pending.then(function (d) { if (!d) return; if (gone()) { try { d(); } catch (e) {} } else keep(d); });
     });
   }
+  // Asal model, dipakai daftar pilihan model dan halaman Model Data.
+  var MODEL_ORIGINS = [['pipeline', 'Dari Data Prep'], ['question', 'Dari Question'], ['upload', 'Unggahan file'], ['seed', 'Contoh bawaan']];
+  function modelOrigin(d) { return MODEL_ORIGINS.some(function (o) { return o[0] === d.origin; }) ? d.origin : 'seed'; }
   function datasetOptions(datasets, selected) {
-    return datasets.map(function (d) { return h`<option value="${d.id}"${selected === d.id ? h` selected` : ''}>${d.domain ? d.domain + ' · ' : ''}${d.name}</option>`; });
+    return MODEL_ORIGINS.map(function (o) {
+      var list = datasets.filter(function (d) { return modelOrigin(d) === o[0]; });
+      return list.length ? h`<optgroup label="${o[1]}">${list.map(function (d) { return h`<option value="${d.id}"${selected === d.id ? h` selected` : ''}>${d.domain ? d.domain + ' · ' : ''}${d.name}</option>`; })}</optgroup>` : '';
+    });
   }
   function failedCard(v, text, attrs) {
     return h`<div class="card px-[12px] py-[12px]"${attrs || ''} data-bi-fail style="grid-column:span ${v.w || 6};min-height:96px;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start">
@@ -1116,6 +1122,7 @@ import './intelligence-filters.js';
     mountCards: mountCards,
     releaseCards: releaseCards,
     datasetOptions: datasetOptions,
+    modelOrigin: modelOrigin,
     failedCard: failedCard,
     crossTag: crossTag,
     isFlatType: isFlatType,
