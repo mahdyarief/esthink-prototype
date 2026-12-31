@@ -20,7 +20,7 @@ const accountName = () => { try { return window.App.state.auth.name || account()
 const fmtAt = exports.fmtAt = W.fmtAt;
 
 const KINDS = exports.KINDS = [
-  ['source', 'Sumber', 'Database', 0, 0, 'Sumber'], ['filter', 'Filter baris', 'Filter', 1, 1, 'Bersihkan'],
+  ['source', 'Sumber', 'Database', 0, 0], ['filter', 'Filter baris', 'Filter', 1, 1, 'Bersihkan'],
   ['columns', 'Pilih kolom', 'ListChecks', 1, 1, 'Bersihkan'], ['cast', 'Ubah tipe', 'Type', 1, 1, 'Bersihkan'],
   ['clean', 'Bersihkan teks', 'Eraser', 1, 1, 'Bersihkan'], ['dedup', 'Hapus duplikat', 'Copy', 1, 1, 'Bersihkan'],
   ['fill', 'Isi nilai kosong', 'Droplet', 1, 1, 'Bersihkan'], ['map', 'Cocokkan kode', 'ArrowLeftRight', 1, 1, 'Bersihkan'],
@@ -28,7 +28,7 @@ const KINDS = exports.KINDS = [
   ['aggregate', 'Agregasi', 'Group', 1, 1, 'Ringkas'], ['derive', 'Kolom turunan', 'Calculator', 1, 1, 'Ringkas'],
   ['site', 'Petakan outlet', 'MapPin', 1, 1, 'Gabungkan'], ['check', 'Periksa', 'ShieldCheck', 1, 1, 'Periksa'],
   ['target', 'Tujuan', 'HardDrive', 1, 1]
-].map(([kind, label, icon, min, max, group]) => ({ kind, label, icon, min, max, group })); // group: kelompok di menu Tambah langkah
+].map(([kind, label, icon, min, max, group]) => ({ kind, label, icon, min, max, group })); // group: kelompok di menu tambah langkah
 const KIND = Object.fromEntries(KINDS.map(k => [k.kind, k]));
 
 // ── Unggahan dan model lama (dipindah apa adanya dari shared/bi-studio.js) ────
@@ -565,6 +565,18 @@ function orderTo(p, endId) {
   return visit(endId) ? out : null;
 }
 const inputCountOk = n => (n.inputs || []).length >= KIND[n.kind].min && (n.inputs || []).length <= KIND[n.kind].max;
+const upstream = (p, id) => orderTo(p, id) || [];
+/** Alur yang sampai ke Tujuan, termasuk Tujuan. */
+const usedNodes = p => upstream(p, (targetNode(p) || {}).id);
+const lacksInput = (p, n) => n.inputs.filter(i => nodeOf(p, i)).length < KIND[n.kind].min;
+/** Celah: langkah pertama di alur Tujuan yang masukannya kurang. */
+const gapOf = p => usedNodes(p).find(n => lacksInput(p, n));
+/** Ujung lepas: langkah di luar alur Tujuan yang tidak menjadi masukan langkah lain. */
+function looseEnds(p) {
+  const used = usedNodes(p);
+  return p.nodes.filter(n => n.kind !== 'target' && used.indexOf(n) < 0 && !p.nodes.some(x => x.inputs.indexOf(n.id) >= 0));
+}
+const sourcesOf = (p, id) => upstream(p, id).filter(n => n.kind === 'source');
 const EMPTY = { columns: [], siteColumn: null, orgData: false };
 // Tanda organisasi tidak ikut dari tabel sumber; pipeline berikutnya harus memilihnya sendiri.
 const pickSource = d => ({ columns: d.columns, siteColumn: d.siteColumn || null, orgData: false });
@@ -800,24 +812,36 @@ exports.fromSelection = (state, params) => {
   return p;
 };
 
-exports.addNode = (pipeline, kind, afterId) => {
-  const p = clone(pipeline);
-  if (!KIND[kind] || kind === 'target') return { pipeline: p, nodeId: null };
+/** Tambahkan node sebelum Tujuan dalam daftar; sambungannya diatur pemanggil. */
+function insertNode(p, kind, inputs) {
   let i = 1;
   while (nodeOf(p, kind + '-' + i)) i++;
-  const n = mk(kind + '-' + i, kind, [], STEP[kind].init()), t = targetNode(p);
-  if (kind === 'source') {
-    n.config.saveRaw = p.target.connId !== 'esthink';
-  } else {
-    const after = nodeOf(p, afterId) && nodeOf(p, afterId).kind !== 'target' ? afterId : t && t.inputs[0];
-    if (after) {
-      n.inputs = [after];
-      const next = afterId === after ? p.nodes : [t];
-      next.forEach(x => { x.inputs = x.inputs.map(y => y === after ? n.id : y); });
-    } else if (t) t.inputs = [n.id];
-  }
+  const n = mk(kind + '-' + i, kind, inputs, STEP[kind].init()), t = targetNode(p);
   p.nodes.splice(t ? p.nodes.indexOf(t) : p.nodes.length, 0, n);
+  return n;
+}
+exports.addSource = (pipeline, { connId, table }) => {
+  const p = clone(pipeline), gap = gapOf(p), n = insertNode(p, 'source', []);
+  Object.assign(n.config, { connId, table, saveRaw: p.target.connId !== 'esthink' });
+  if (gap) gap.inputs.push(n.id);
   return { pipeline: p, nodeId: n.id };
+};
+/** Sisipkan langkah setelah `afterId`; `withId` = masukan kedua untuk gabungan. nodeId null bila tidak bisa. */
+exports.addNode = (pipeline, kind, afterId, withId) => {
+  const no = { pipeline, nodeId: null }, p = clone(pipeline);
+  const usable = id => { const n = nodeOf(p, id); return !!n && n.kind !== 'target'; };
+  if (!KIND[kind] || kind === 'source' || kind === 'target' || !usable(afterId)) return no;
+  const second = KIND[kind].min > 1 ? withId : null;
+  if (second && (!usable(second) || second === afterId)) return no;
+  const used = usedNodes(p).map(n => n.id);
+  const swap = second && used.indexOf(afterId) < 0 && used.indexOf(second) >= 0;
+  const at = swap ? second : afterId, inputs = !second ? [at] : [at, swap ? afterId : second];
+  const gap = looseEnds(p).some(n => n.id === at) ? gapOf(p) : null;
+  const n = insertNode(p, kind, inputs);
+  p.nodes.forEach(x => { if (x !== n) x.inputs = x.inputs.map(y => y === at ? n.id : y); });
+  // Cabang yang bercabang dari celah itu sendiri tidak bisa mengisinya.
+  if (gap && upstream(p, n.id).indexOf(gap) < 0) gap.inputs.push(n.id);
+  return orderTo(p, n.id) ? { pipeline: p, nodeId: n.id } : no;
 };
 exports.removeNode = (pipeline, id) => {
   const p = clone(pipeline), gone = nodeOf(p, id);
@@ -873,6 +897,13 @@ function chainOf(state, connId, table, id, seen) {
 const ownerSlug = email => String(email || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'anon';
 const datasetIdOf = p => 'ds-pipe-' + (String(p.id == null ? '' : p.id).replace(/[^A-Za-z0-9_-]/g, '-') || 'pipeline') + '-' + ownerSlug(account());
 
+const dateCols = x => x.columns.filter(c => c.type === 'date').map(c => c.name);
+/** Pasangan tanggal untuk kunci join: yang namanya sama, atau satu-satunya tanggal di tiap sisi. */
+function datePairs(ins, on) {
+  const [L, R] = ins.map(dateCols), same = L.filter(c => R.includes(c)).map(c => ({ left: c, right: c }));
+  const all = same.length ? same : L.length === 1 && R.length === 1 ? [{ left: L[0], right: R[0] }] : [];
+  return all.filter(d => !on.some(k => k.left === d.left || k.right === d.right));
+}
 /**
  * Hak lihat hasil join mengikuti satu kolom outlet, jadi setiap masukan harus jelas haknya lebih dulu,
  * dan dua masukan per outlet harus dipasangkan pada outlet yang sama.
@@ -883,46 +914,131 @@ function joinAccess(p, n, shape) {
   ins.forEach((x, i) => {
     if (x.siteColumn || x.orgData && !outletNames(x).length) return;
     const from = Array.from(new Set((orderTo(p, n.inputs[i]) || []).filter(s => s.kind === 'source').map(s => s.config.table))).join(', ');
-    out.push({ code: 'gabung-belum-petakan', text: 'Masukan ' + (i ? 'kanan' : 'kiri') + ' (' + from + ') belum dipetakan. Tambahkan langkah Petakan outlet pada masukan itu sebelum Gabungkan kolom, lalu pilih kolom outletnya atau tandai data organisasi.' });
+    out.push({ code: 'gabung-belum-petakan', input: n.inputs[i], text: 'Masukan ' + (i ? 'kanan' : 'kiri') + ' (' + from + ') belum dipetakan. Tambahkan langkah Petakan outlet pada masukan itu sebelum Gabungkan kolom, lalu pilih kolom outletnya atau tandai data organisasi.' });
   });
   const [l, r] = ins.map(i => i.siteColumn);
-  if (l && r && !n.config.on.some(k => k.left === l && k.right === r)) out.push({ code: 'kunci-outlet', text: 'Kedua masukan berisi data per outlet. Tambahkan kunci ' + l + ' (kiri) dan ' + r + ' (kanan), supaya angka outlet lain tidak ikut tergabung.' });
+  const paired = l && r && n.config.on.some(k => k.left === l && k.right === r), dates = ins.map(dateCols);
+  if (paired && dates.every(d => d.length) && !n.config.on.some(k => dates[0].includes(k.left) && dates[1].includes(k.right))) out.push({ code: 'kunci-tanggal', level: 'peringatan', fixable: datePairs(ins, n.config.on).length > 0, text: 'Tanggal kedua masukan belum dipasangkan. Setiap baris bisa tergabung dengan semua tanggal di outlet yang sama, sehingga angkanya berlipat.' });
+  if (l && r && !paired) out.push({ code: 'kunci-outlet', text: 'Kedua masukan berisi data per outlet. Tambahkan kunci ' + l + ' (kiri) dan ' + r + ' (kanan), supaya angka outlet lain tidak ikut tergabung.' });
   return out;
 }
-/** Isi pasangan kunci outlet pada langkah Gabungkan kolom bila kedua masukannya sudah dipetakan. */
+/** Isi pasangan kunci outlet, beserta tanggalnya, bila kedua masukan Gabungkan kolom sudah dipetakan. */
 exports.pairOutletKeys = (state, pipeline, id) => {
   const p = clone(pipeline), n = nodeOf(p, id);
   if (!n || n.kind !== 'join' || n.inputs.length !== 2) return p;
-  const shape = shapeOf(state, p), [left, right] = n.inputs.map(i => (shape[i] || EMPTY).siteColumn), on = n.config.on || [];
-  if (left && right && !on.some(k => k.left === left && k.right === right)) n.config.on = [{ left, right }].concat(on.filter(k => k.left || k.right));
+  const shape = shapeOf(state, p), ins = n.inputs.map(i => shape[i] || EMPTY), [left, right] = ins.map(i => i.siteColumn), on = (n.config.on || []).filter(k => k.left || k.right);
+  if (!left || !right) return p;
+  // Tanpa tanggal, data harian terpasang ke semua hari di outlet yang sama dan angkanya berlipat.
+  n.config.on = (on.some(k => k.left === left && k.right === right) ? [] : [{ left, right }]).concat(datePairs(ins, on), on);
   return p;
 };
 
+// ── Saran langkah ─────────────────────────────────────────────────────────────
+/** Nama sumber yang dibaca pengguna. */
+function sourceName(state, c) {
+  const conn = ((state && state.sources) || []).concat(B.BI_SOURCES_SEED).find(s => s && s.id === c.connId);
+  return conn && conn.unit === 'cabang' && c.table ? conn.name : (B.BI_TABLES[c.table] || {}).label || c.table;
+}
+exports.sourceName = sourceName;
+const sourceNames = (state, p, id) => Array.from(new Set(sourcesOf(p, id).map(n => sourceName(state, n.config)).filter(Boolean))).join(', ');
+const countCombine = p => p.nodes.filter(n => KIND[n.kind].min > 1).length;
+/** Alasan langkah jenis ini tidak bisa ditambah lagi; kosong bila bisa. */
+const limitReason = (p, kind) => p.nodes.length >= MAX_NODES ? 'Maksimal ' + MAX_NODES + ' langkah'
+  : KIND[kind].min > 1 && countCombine(p) >= MAX_COMBINE ? 'Maksimal ' + MAX_COMBINE + ' langkah gabungan' : '';
+/** Cabang yang bisa digabung dengan `afterId`: [{ kind, label, reason, withId }]. */
+function mergesFor(state, p, shape, afterId) {
+  const isUsed = usedNodes(p).some(n => n.id === afterId), end = !isUsed && ((targetNode(p) || {}).inputs || [])[0];
+  const names = id => JSON.stringify((shape[id] || EMPTY).columns.map(c => c.name).sort());
+  return (end ? [end] : looseEnds(p).map(n => n.id))
+    .filter(id => sourcesOf(p, id).length && exports.addNode(p, 'join', afterId, id).nodeId)
+    .map(id => {
+      const kind = names(id) === names(afterId) ? 'union' : 'join';
+      return { kind, label: KIND[kind].label + ' dengan ' + (sourceNames(state, p, id) || 'sumber lain'), reason: (isUsed ? 'Cabang itu' : 'Langkah ini') + ' belum terhubung ke Tujuan', withId: id };
+    });
+}
+exports.stepOptions = (state, pipeline, afterId) => {
+  const p = migrate(pipeline), after = nodeOf(p, afterId), t = targetNode(p);
+  if (!after || after.kind === 'target') return { suggested: [], groups: [] };
+  const shape = shapeOf(state, p), out = shape[afterId] || EMPTY, merges = mergesFor(state, p, shape, afterId), suggested = [];
+  const suggest = (kind, reason) => suggested.push({ kind, label: KIND[kind].label, reason });
+  // orderTo memuat node itu sendiri, jadi langkah site yang belum diisi tidak disarankan dua kali.
+  if (!out.siteColumn && !out.orgData && !p.nodes.some(n => n.kind === 'site' && upstream(p, n.id).indexOf(after) >= 0)) suggest('site', 'Outlet belum dipetakan');
+  suggested.push(...merges.slice(0, 3));
+  if (p.target.connId !== 'esthink' && t && t.inputs.indexOf(afterId) >= 0 && !usedNodes(p).some(n => n.kind === 'check')) suggest('check', 'Belum ada pemeriksaan sebelum DB Analitik');
+  const steps = KINDS.filter(k => k.kind !== 'source' && k.kind !== 'target');
+  return {
+    suggested: suggested.filter(x => !limitReason(p, x.kind)),
+    groups: Array.from(new Set(steps.map(k => k.group)), group => ({ group, items: steps.filter(k => k.group === group).map(({ kind, label, icon, min }) => {
+      const reason = limitReason(p, kind) || (min > 1 && !merges.length ? 'Butuh sumber kedua' : '');
+      return Object.assign({ kind, label, icon, disabled: !!reason, reason }, min > 1 && merges.length ? { withId: merges[0].withId } : {});
+    }) }))
+  };
+};
+/** Jalankan `fix` dari validate (connect, step, dan keys). nodeId null bila tidak bisa. */
+exports.applyFix = (state, pipeline, fix) => {
+  const p = migrate(pipeline);
+  let r = { pipeline: p, nodeId: null };
+  if (fix.type === 'step') r = exports.addNode(p, fix.kind, fix.afterId, fix.withId);
+  else if (fix.type === 'keys' && (nodeOf(p, fix.nodeId) || {}).kind === 'join') r.nodeId = fix.nodeId;
+  else if (fix.type === 'connect' && nodeOf(p, fix.to)) {
+    const set = exports.setInputs(p, fix.to, nodeOf(p, fix.to).inputs.filter(i => nodeOf(p, i)).concat([fix.from]));
+    r = { pipeline: set.pipeline, nodeId: set.ok ? fix.to : null };
+  }
+  return r.nodeId ? { pipeline: exports.pairOutletKeys(state, r.pipeline, r.nodeId), nodeId: r.nodeId } : r;
+};
+
+const needsText = k => 'Langkah ' + k.label + ' butuh ' + k.min + (k.max > k.min ? ' sampai ' + k.max : '') + ' masukan.';
 function validate(state, pipeline) {
   const p = migrate(pipeline), T = p.target || {}, out = [];
-  const add = (nodeId, code, text, level) => { out.push({ nodeId, level: level || 'galat', code, text }); };
+  const add = (nodeId, code, text, level, fix) => { out.push(Object.assign({ nodeId, level: level || 'galat', code, text }, fix ? { fix } : {})); };
   const targets = p.nodes.filter(n => n.kind === 'target'), t = targets[0];
   const isDb = T.connId !== 'esthink', steps = p.nodes.length;
   const cyclic = p.nodes.some(n => !orderTo(p, n.id));
   if (cyclic) add(null, 'siklus', 'Susunan langkah membentuk lingkaran.');
   if (targets.length !== 1 || !T.connId) add(null, 'tanpa-tujuan', 'Pipeline harus punya tepat satu tujuan.');
   if (steps > MAX_NODES) add(null, 'langkah-lebih', 'Maksimal ' + MAX_NODES + ' langkah. Sekarang ' + steps + '.');
-  const combine = p.nodes.filter(n => n.kind === 'join' || n.kind === 'union').length;
+  const combine = countCombine(p);
   if (combine > MAX_COMBINE) add(null, 'gabung-lebih', 'Maksimal ' + MAX_COMBINE + ' langkah gabungan. Sekarang ' + combine + '.');
-  const used = (!cyclic && t && orderTo(p, t.id)) || [], sources = used.filter(n => n.kind === 'source');
-  if (!cyclic && !sources.length) add(null, 'tanpa-sumber', 'Hubungkan minimal satu sumber ke tujuan.');
-  if (!cyclic) p.nodes.filter(n => used.indexOf(n) < 0 && n.kind !== 'target').forEach(n => add(n.id, 'lepas', 'Langkah ' + KIND[n.kind].label + ' belum terhubung ke tujuan.', 'peringatan'));
+  const used = cyclic ? [] : usedNodes(p), sources = used.filter(n => n.kind === 'source');
+  const shape = cyclic ? {} : shapeOf(state, p), hasSource = p.nodes.some(n => n.kind === 'source');
+  const gaps = used.filter(n => lacksInput(p, n)), gap = gaps[0], addSourceFix = { type: 'source', label: 'Tambah sumber' };
+  const stepFix = (kind, afterId, label) => afterId && !limitReason(p, kind) ? { type: 'step', kind, afterId, label: label || 'Tambah langkah ' + KIND[kind].label } : null;
+  if (cyclic) { /* sudah dilaporkan sebagai siklus */ }
+  else if (!hasSource) add(null, 'tanpa-sumber', 'Pipeline belum punya sumber.', 'galat', addSourceFix);
+  else if (gap) {
+    const from = looseEnds(p).find(n => sourcesOf(p, n.id).length && upstream(p, n.id).indexOf(gap) < 0), k = KIND[gap.kind];
+    const name = from && (sourceNames(state, p, from.id) || KIND[from.kind].label);
+    if (from) add(gap.id, 'masukan-kurang', name + ' belum tersambung ke ' + k.label + '.', 'galat', { type: 'connect', from: from.id, to: gap.id, label: 'Sambungkan ' + name + ' ke ' + k.label });
+    else add(gap.id, 'masukan-kurang', needsText(k), 'galat', addSourceFix);
+  } else {
+    const merges = t ? mergesFor(state, p, shape, t.inputs[0]) : [];
+    looseEnds(p).forEach(n => {
+      const m = merges.find(x => x.withId === n.id);
+      add(n.id, 'lepas', (sourceNames(state, p, n.id) || 'Langkah ' + KIND[n.kind].label) + ' belum terhubung ke Tujuan.', 'peringatan',
+        m && !limitReason(p, m.kind) ? { type: 'step', kind: m.kind, afterId: t.inputs[0], withId: n.id, label: m.label } : null);
+    });
+  }
   const restSource = sources.some(n => {
     const src = ((state && state.sources) || []).concat(B.BI_SOURCES_SEED).find(s => s && s.id === n.config.connId);
     return src && src.connector === 'api';
   });
   if (restSource && !isDb) add(t && t.id, 'rest-esthink', 'Sumber REST API hanya bisa disinkronkan ke DB Analitik eksternal (ODS/Mart), bukan DB ESTHINK.');
 
-  const shape = cyclic ? {} : shapeOf(state, p);
+  // Langkah Petakan outlet yang masih galat sudah dilaporkan pada langkahnya.
+  const siteBad = id => upstream(p, id).some(n => n.kind === 'site' && out.some(i => i.nodeId === n.id && i.level === 'galat'));
   used.forEach(n => {
-    if (!inputCountOk(n) || n.inputs.some(i => !nodeOf(p, i))) { add(n.id, 'masukan-kurang', 'Langkah ' + KIND[n.kind].label + ' butuh ' + KIND[n.kind].min + (KIND[n.kind].max > KIND[n.kind].min ? ' sampai ' + KIND[n.kind].max : '') + ' masukan.'); return; }
-    configIssues(n, n.inputs.map(i => shape[i])).forEach(i => add(n.id, i.code, i.text, n.legacy ? 'peringatan' : 'galat'));
-    if (n.kind === 'join') joinAccess(p, n, shape).forEach(i => add(n.id, i.code, i.text));
+    // Akibat celah tidak dilaporkan lagi: kolom yang masuk memang belum lengkap.
+    const waiting = upstream(p, n.id).some(x => gaps.indexOf(x) >= 0);
+    if (gaps.indexOf(n) >= 0 || !hasSource) return;
+    if (!inputCountOk(n) || n.inputs.some(i => !nodeOf(p, i))) { add(n.id, 'masukan-kurang', needsText(KIND[n.kind])); return; }
+    const access = n.kind === 'join' && !waiting ? joinAccess(p, n, shape).filter(i => !i.input || !siteBad(i.input)) : [];
+    // Kunci yang masih kosong terisi oleh perbaikan kunci-outlet, jadi cukup satu isu.
+    const keysPending = access.some(i => i.code === 'kunci-outlet') && n.config.on.every(k => !k.left === !k.right);
+    configIssues(n, n.inputs.map(i => shape[i])).filter(i => i.code === 'config-kurang' ? !keysPending : !waiting).forEach(i => add(n.id, i.code, i.text, n.legacy ? 'peringatan' : 'galat'));
+    access.forEach(i => add(n.id, i.code, i.text, i.level, i.input
+      ? stepFix('site', i.input, KIND.site.label + ' ' + (sourceNames(state, p, i.input) || KIND[nodeOf(p, i.input).kind].label))
+      : i.code === 'kunci-outlet' ? { type: 'keys', nodeId: n.id, label: 'Pasangkan kunci outlet' }
+      : i.fixable ? { type: 'keys', nodeId: n.id, label: 'Pasangkan tanggal' } : null));
     if (n.kind !== 'source' || !n.config.connId || !n.config.table) return;
     const c = n.config;
     if (!describeSource(state, c.connId, c.table, [p.id])) add(n.id, 'kolom-hilang', 'Tabel ' + c.table + ' tidak ditemukan. Pilih tabel lain atau jalankan pipeline yang mengisinya.');
@@ -952,12 +1068,15 @@ function validate(state, pipeline) {
       const mine = pipelinesOf(state).find(x => x.id !== p.id && x.published && x.published.target.connId === T.connId && x.published.target.layer + '.' + x.published.target.table === full);
       const taken = W.ownedByOther(warehouseTable(T.connId, full), p.id, account()) || (mine ? 'Tabel ' + full + ' sudah ditulis oleh pipeline "' + mine.name + '".' : '');
       if (taken) add(t.id, 'tabel-milik-lain', taken);
-      if (used.length && !used.some(n => n.kind === 'check')) add(null, 'tanpa-periksa', 'Tambahkan langkah Periksa sebelum menulis ke DB Analitik.', 'peringatan');
     }
     if (['ganti', 'tambah', 'upsert'].indexOf(T.mode) < 0 || !isDb && T.mode !== 'ganti') add(t.id, 'config-kurang', 'Pilih cara tulis yang sesuai tujuan.');
     if (T.mode !== 'ganti' && !keys.length) add(t.id, 'kunci-kosong', 'Pilih kolom kunci untuk cara tulis ini.');
-    if (end.columns.length) lost(k => end.columns.some(c => c.name === k), keys).forEach(i => add(t.id, i.code, i.text));
-    if (end.columns.length && !end.siteColumn && !end.orgData) add(t.id, 'belum-petakan', 'Petakan kolom outlet, atau tandai sebagai data organisasi di langkah Petakan outlet.');
+    if (!gap && end.columns.length) lost(k => end.columns.some(c => c.name === k), keys).forEach(i => add(t.id, i.code, i.text));
+    const mapPending = siteBad(t.id) || out.some(i => i.code === 'gabung-belum-petakan');
+    const unmapped = end.columns.length && !end.siteColumn && !end.orgData, last = nodeOf(p, t.inputs[0]);
+    // Outlet dipetakan sebelum Periksa, supaya yang diperiksa adalah data akhir.
+    if (!gap && !mapPending && unmapped) add(t.id, 'belum-petakan', 'Petakan kolom outlet, atau tandai sebagai data organisasi di langkah Petakan outlet.', 'galat', stepFix('site', last.kind === 'check' ? last.inputs[0] : last.id));
+    if (isDb && used.length && !used.some(n => n.kind === 'check')) add(null, 'tanpa-periksa', 'Tambahkan langkah Periksa sebelum menulis ke DB Analitik.', 'peringatan', unmapped ? null : stepFix('check', t.inputs[0]));
   }
   if (!p.published) {
     const L = W.limits(), own = pipelinesOf(state), count = W.pipelinesOfOthers() + own.length + (own.some(x => x.id === p.id) ? 0 : 1);

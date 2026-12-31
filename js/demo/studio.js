@@ -22,7 +22,7 @@ window.ETNarrow = window.matchMedia('(max-width:1023px)').matches;
     steps: [
       { instruction: 'Klik Unggah data, lalu Unggah dataset (CSV/XLSX), dan pilih berkas CSV berisi header outlet_id,tanggal,kategori,jumlah dan baris O-KGF,2026-11-01,Elektronik,12 serta O-KMG,2026-11-01,F&B,30. Tunggu hasil validasi lokal tampil dengan 2 baris valid. Berkas hanya dibaca di browser ini.', target: '[data-bi-prep-upload], [popovertarget="bi-prep-data"]', event: 'studio-prep-upload-validated' },
       { instruction: 'Klik Catat ke registri dataset pada kartu Hasil validasi lokal. Dataset tercatat sebagai contoh simulasi; mengunggah berkas yang sama lagi tidak menambah baris (idempoten).', target: '[data-bi-prep-commit]', event: 'studio-dataset-registered' },
-      { instruction: 'Klik Tambah langkah, lalu pilih Filter baris. Satu langkah filter baru harus muncul di alur. Keterangan Perlu diperbaiki wajar karena syarat filternya belum diisi.', target: '[data-bi-prep-addstep="filter"], [popovertarget="bi-prep-add"]', event: 'studio-prep-step-added' },
+      { instruction: 'Klik tombol + di sisi kanan langkah yang terpilih, lalu pilih Filter baris. Satu langkah filter baru harus muncul di alur. Keterangan Perlu diperbaiki wajar karena syarat filternya belum diisi.', target: '[data-bi-prep-addstep="filter"], [popovertarget="bi-prep-add"]', event: 'studio-prep-step-added' },
     ],
   },
   {
