@@ -459,7 +459,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var stepBtn = t.closest && t.closest('[data-bi-step]');
     if (stepBtn) {
       var stepId = stepBtn.getAttribute('data-bi-step');
-      App.navigate(stepId, model && stepId === 'esthink-bi-model' ? { open: model.id } : {});
+      App.navigate(stepId, !model ? {} : stepId === 'esthink-bi-model' ? { open: model.id } : stepId === 'esthink-bi-explore' ? { model: model.id } : {});
       return;
     }
     if (t.closest && t.closest('[data-bi-metric-clear-filter]')) {

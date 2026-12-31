@@ -93,7 +93,7 @@ import './intelligence-filters.js';
   }
 
   // ── small shared UI (ported _ui.jsx) ──────────────────────────────────────
-  var STEPS = window.STUDIO_STEPS.concat(window.STUDIO_TOOLS).map(({ navId, label, action }) => ({ id: navId, label, action }));
+  var STEPS = window.STUDIO_STEPS.map(({ navId, label, action, group }) => ({ id: navId, label, action, group }));
   (function wireReportBuilderStep() {
     try {
       if (window.__biStepBuilderWired) return;
@@ -146,7 +146,7 @@ import './intelligence-filters.js';
     var shown = STEPS.filter(function (s) { return !s.action || can(s.action); });
     var items = shown.map(function (s, i) {
       var on = s.id === here;
-      return h`<span class="bi-step-far" style="display:contents">${i ? App.icon('ChevronRight', 12) : ''}</span>
+      return h`<span class="bi-step-far" style="display:contents">${!i ? '' : s.group === 'Analisis' && shown[i - 1].group === s.group ? h`<span style="font-size:11.5px;color:var(--text-300)">atau</span>` : App.icon('ChevronRight', 12)}</span>
         <button type="button" class="btn-sm-ghost${on ? '' : ' bi-step-far'}" data-bi-step="${s.id}" data-report="${new URLSearchParams(report || {}).toString()}"${on ? h` aria-current="step" disabled` : ''} style="color:${on ? 'var(--cyan)' : 'var(--text-300)'};flex:none">${s.label}</button>`;
     });
     var go = next ? h`<a href="#/${next.id}${next.params ? '?' + new URLSearchParams(next.params).toString() : ''}" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-next="${next.id}" style="margin-left:auto;flex:none">Lanjut: ${next.label} ${App.icon('ArrowRight', 12)}</a>` : '';

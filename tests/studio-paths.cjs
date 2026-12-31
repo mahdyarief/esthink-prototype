@@ -24,8 +24,9 @@ async function check(browser, width) {
       for (let item = el.nextElementSibling; item?.hasAttribute('data-nav'); item = item.nextElementSibling) ids.push(item.dataset.nav);
       return ids;
     });
-    assert.deepEqual(await group('Analisis'), ['esthink-sources', 'esthink-bi-explore', 'esthink-bi-prep',
-      'esthink-bi-metric', 'esthink-bi-question', 'esthink-bi-dash']);
+    assert.deepEqual(await group('Siapkan data'), ['esthink-sources', 'esthink-bi-prep', 'esthink-bi-model', 'esthink-bi-metric']);
+    assert.deepEqual(await group('Analisis'), ['esthink-bi-explore', 'esthink-bi-question']);
+    assert.deepEqual((await group('Sajikan')).slice(0, 2), ['esthink-bi-builder', 'esthink-bi-dash']);
     assert.ok((await group('Monitoring')).includes('esthink-bi-pipeline'));
   }
   await click('[data-source-add]');
@@ -36,12 +37,17 @@ async function check(browser, width) {
   await next();
   await next();
   await next();
-  await page.getByText('Jelajahi data', { exact: true }).click();
-  const source = await value('[data-explore-source]');
+  const start = new URLSearchParams((await page.getAttribute('[data-source-next] [data-start-question]', 'href')).split('?')[1]);
+  const source = start.get('source');
   assert.match(source, /^src-/);
-  assert.equal(await value('[data-explore-table]'), 'public.penjualan_harian');
-  assert.deepEqual((await page.locator('[data-bi-step]').allTextContents()).slice(0, 6),
-    ['Data Source', 'Data Explorer', 'Data Prep', 'Metric Builder', 'Question', 'Dashboard']);
+  assert.equal(start.get('table'), 'public.penjualan_harian');
+  assert.deepEqual(await page.locator('[data-bi-step]').allTextContents(),
+    ['Data Source', 'Data Prep', 'Model Data', 'Metric Builder', 'Data Explorer', 'Question', 'Report Builder', 'Dashboard']);
+  // Tabel lain dipilih dari daftar tabel sumbernya.
+  const startFrom = async (action, table) => {
+    await click('[data-source-detail=src-esthink]');
+    await click('dialog [data-start-' + action + '][href*="table=' + table + '"], [role=dialog] [data-start-' + action + '][href*="table=' + table + '"]');
+  };
 
   async function dashboard(name, expectedTable, expectedSource) {
     assert.equal(await value('[data-q-source]'), expectedSource);
@@ -71,16 +77,14 @@ async function check(browser, width) {
     assert.ok(result.preview.length, result.error || result.name);
     assert.deepEqual(result.actual, result.preview);
     console.log(width, name, result.base, result.actual.length, 'baris', result.actual[0]);
-    await page.evaluate(() => App.navigate('esthink-bi-explore'));
+    await page.evaluate(() => App.navigate('esthink-sources'));
   }
 
-  await click('[data-start-question]');
+  await click('[data-source-next] [data-start-question]');
   await page.locator('[data-q-rm][data-id="agg:transactions:trx:sum"]').waitFor();
   await dashboard('Jumlah transaksi', 'public.penjualan_harian', source);
 
-  await page.selectOption('[data-explore-source]', 'src-esthink');
-  await page.selectOption('[data-explore-table]', 'transactions');
-  await click('[data-start-prep]');
+  await startFrom('prep', 'transactions');
   await click('[data-bi-prep-test]');
   await click('[data-bi-prep-publish]');
   await click('[data-bi-prep-run]');
@@ -97,8 +101,7 @@ async function check(browser, width) {
   await page.getByText('Rasio hasil Prep', { exact:true }).first().waitFor();
   await dashboard('Hasil Prep', output, 'src-esthink');
 
-  await page.selectOption('[data-explore-table]', 'transactions');
-  await click('[data-start-metric]');
+  await startFrom('metric', 'transactions');
   await page.fill(metric, 'Nilai per transaksi');
   await click('[data-bi-metric-save]');
   await click('[data-use-question]');

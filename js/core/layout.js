@@ -540,10 +540,12 @@ import './document-brief.js';
           if (can('alerts')) tools.push(navItemHtml(I('Bell', 'Alert & Actions', 'esthink-alerts')));
           tools.push(navItemHtml(I('Database', 'Data & Administration', 'esthink-admin')));
           tools.push(navItemHtml(I('Layers', 'Domain Pack Builder', 'esthink-domainpack')));
+          var studioGroup = name => window.STUDIO_STEPS.filter(s => s.group === name);
           var studioSections = [
-            { label: 'Analisis', items: window.STUDIO_STEPS },
-            { label: 'Model & laporan', items: [
-              ...window.STUDIO_TOOLS,
+            { label: 'Siapkan data', items: studioGroup('Siapkan data') },
+            { label: 'Analisis', items: studioGroup('Analisis') },
+            { label: 'Sajikan', items: [
+              ...studioGroup('Sajikan'),
               { icon: 'FileText', label: 'Reports & Penjadwalan', navId: 'esthink-reports', allowed: can('reports') },
             ] },
             { label: 'Monitoring', items: [

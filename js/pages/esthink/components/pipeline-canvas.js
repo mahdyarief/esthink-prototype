@@ -474,7 +474,7 @@ import '../../../../src/lib/format.js';
       if (!work && params.source && allowed('prep.edit') && !wanted) {
         var initial = P.fromSelection(studio.get(), params);
         if (!initial || !persist(s => P.savePipeline(s, initial))) {
-          el.innerHTML = String(ui.emptyState({ title: 'Tabel tidak tersedia atau draf gagal disimpan.', action: h`<a class="btn-sm" href="#/esthink-bi-explore">Data Explorer</a>` }));
+          el.innerHTML = String(ui.emptyState({ title: 'Tabel tidak tersedia atau draf gagal disimpan.', action: h`<a class="btn-sm" href="#/esthink-sources">Data Source</a>` }));
           return;
         }
         wanted = initial.id;
