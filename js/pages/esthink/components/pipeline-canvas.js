@@ -62,6 +62,7 @@ import '../../../../src/lib/format.js';
     var KIND = Object.fromEntries(P.KINDS.map(function (k) { return [k.kind, k]; }));
     var media = window.matchMedia('(max-width:' + (B.PREP_MIN_WIDTH - 1) + 'px)');
     var suppress = false, destroyed = false, timer = 0, pointerDown = false, waiting = false, focusNext = '', newSource = { connId: '', table: '' };
+    var newName = '', newNameError = false, oldName = null; // oldName terisi selama nama sedang diganti
     var scope = scopeKey();
     var work = null, savedText = '', nodeId = null, calc = null, notice = null, tested = false;
     var studio = SH.createStudio(B, function () { if (!suppress) { calc = null; if (work && !dirty()) reload(); schedule(); } });
@@ -84,9 +85,9 @@ import '../../../../src/lib/format.js';
     function load(id) {
       var list = P.pipelinesOf(studio.get());
       work = App.clone(list.find(function (p) { return p.id === id; }) || list[0]);
-      savedText = contentOf(work); calc = null; nodeId = null; tested = false;
+      savedText = contentOf(work); calc = null; nodeId = null; tested = false; oldName = null;
     }
-    function reload() { var keep = nodeId; load(work.id); nodeId = keep; }
+    function reload() { var keep = nodeId, was = oldName; load(work.id); nodeId = keep; oldName = was; }
     function change(fn) { var next = App.clone(work); fn(next); setWork(next); }
     function setWork(next) { work = next; calc = null; notice = null; tested = false; }
     /** Simpan ke akun, lalu catat jumlah pipeline untuk kuota organisasi. */
@@ -112,7 +113,7 @@ import '../../../../src/lib/format.js';
     }
     function nameMissing() {
       if (work.name.trim()) return false;
-      say('down', 'Nama pipeline wajib diisi.'); focusNext = '[data-bi-prep-name]';
+      say('down', 'Nama pipeline wajib diisi.'); if (oldName == null) oldName = JSON.parse(savedText)[0]; focusNext = '[data-bi-prep-name]';
       return true;
     }
 
@@ -467,16 +468,17 @@ import '../../../../src/lib/format.js';
         subtitle: 'Gabungkan, bersihkan, dan ringkas data tanpa kode. Koneksi dan run di prototipe ini adalah simulasi.',
         body: h`<div class="bi-flow">${SH.stepBar()}
           ${output ? h`<div class="bi-flow-row" style="margin-bottom:12px">Hasil terakhir · ${work.name} ${SH.tableActions(output, true)}</div>` : ''}
-          <div class="bi-flow-row"><select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${options(pipes.map(function (p) { return [p.id, p.id === work.id ? work.name : p.name]; }), work.id)}</select>
-            ${edit ? menuButton('settings', 'SlidersHorizontal', 'Pengaturan') : ''}
+          <div class="bi-flow-row">${edit && oldName != null ? h`<input class="input" type="text" aria-label="Nama pipeline" data-bi-prep-name value="${work.name}" placeholder="Nama pipeline" autocomplete="off" style="width:280px;max-width:100%">${button('data-bi-prep-rename-done', 'Check', 'Selesai')}`
+              : h`<select aria-label="Pilih pipeline" data-bi-prep-pipe class="select">${options(pipes.map(function (p) { return [p.id, p.id === work.id ? work.name : p.name]; }), work.id)}</select>${edit ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" data-bi-prep-rename aria-label="Ganti nama pipeline" title="Ganti nama pipeline">${App.icon('Pencil', 14)}</button>` : ''}`}
+            ${edit ? menuButton('settings', 'Calendar', 'Jadwal') : ''}
             <div class="bi-flow-row" style="margin:0 0 0 auto">${edit ? button('data-bi-prep-save', 'Save', 'Simpan draf') : ''}${can ? button('data-bi-prep-test', 'ListChecks', 'Uji coba') : ''}${can ? button('data-bi-prep-publish style="color:var(--cyan);border-color:var(--cyan)"', 'Send', 'Terbitkan') : ''}
             ${can ? h`<button type="button" class="btn-sm" data-bi-prep-run${work.published ? '' : ' disabled aria-describedby=bi-run-why'}>${App.icon('Play', 12)} Jalankan</button>` : ''}</div></div>
           ${can && !work.published ? h`<div id="bi-run-why" style="font-size:12px;color:var(--text-300);text-align:right;margin:-4px 0 8px">Terbitkan dulu sebelum menjalankan.</div>` : ''}
           <div class="bi-flow-row"><div data-bi-prep-version style="font-size:12px;color:var(--text-300);margin-right:auto">${statusText(can)}</div>
             ${edit ? menuButton('new', 'Plus', 'Pipeline baru') : ''}${menuButton('data', 'Upload', 'Unggah data')}
             <a href="${monitorUrl()}" data-bi-prep-to-monitor style="font-size:12px;color:var(--cyan);display:inline-flex;align-items:center;gap:4px">Pipeline Monitor ${App.icon('ArrowRight', 12)}</a></div>
-          ${edit ? [menu('settings', 'Pengaturan pipeline', h`<div class="bi-prep-settings bi-flow-g">${text('Nama pipeline', '', work.name, { attr: 'data-bi-prep-name' })}${select('Jadwal', '', work.schedule, SCHEDULES.map(function (s) { return [s, s]; }), 'data-bi-prep-schedule')}</div>`),
-            menu('new', 'Pipeline baru', menuList([button('data-bi-prep-new', 'Plus', 'Mulai kosong', 'ghost')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', 'Templat: ' + t.name, 'ghost'); }))))] : ''}
+          ${edit ? [menu('settings', 'Jadwal pipeline', h`<div class="bi-prep-settings bi-flow-g">${select('Jadwal', '', work.schedule, SCHEDULES.map(function (s) { return [s, s]; }), 'data-bi-prep-schedule')}</div>`),
+            menu('new', 'Pipeline baru', h`<div style="margin-bottom:10px">${text('Nama pipeline', '', newName, { attr: 'data-bi-prep-newname', hint: 'contoh: Penjualan harian cabang' })}${newNameError ? h`<div role="alert" data-bi-prep-newname-error style="font-size:12px;color:var(--down);margin-top:4px">Isi nama dulu.</div>` : note('Templat memakai nama bawaannya bila dikosongkan.')}</div>${menuList([button('data-bi-prep-new', 'Plus', 'Mulai kosong', 'ghost')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', 'Templat: ' + t.name, 'ghost'); })))}`)] : ''}
           ${menu('data', 'Unggah data', menuList(upload.controlsHtml()))}
           ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">${B.PREP_WIDTH_HINT}</div>` : ''}
           ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}
@@ -544,10 +546,14 @@ import '../../../../src/lib/format.js';
 
     // ── Tindakan ──────────────────────────────────────────────────────────────
     function create(template) {
+      var name = newName.trim();
+      newNameError = template === 'kosong' && !name;
+      if (newNameError) { focusNext = '[data-bi-prep-newname]'; return; }
       if (!autosave()) return;
       var p = P.fromTemplate(template);
+      if (name) rename(p, name);
       if (!persist(function (s) { return P.savePipeline(s, p); })) { say('down', 'Pipeline gagal dibuat. Penyimpanan penuh atau tidak tersedia.'); return; }
-      load(p.id);
+      load(p.id); newName = '';
       say('up', 'Pipeline "' + p.name + '" dibuat sebagai draf.');
       if (template !== 'kosong') App.success('studio-flow-created');
     }
@@ -679,12 +685,21 @@ import '../../../../src/lib/format.js';
         else T.grain = t.value;
       });
     }
-    function setName(v) {
-      change(function (p) { if (p.target.connId === 'esthink' && p.target.table === p.name) p.target.table = v; p.name = v; });
+    /** Nama hasil mengikuti nama pipeline selama belum diisi sendiri. Tabel di database berhenti mengikuti setelah pernah terbit. */
+    function rename(p, v) {
+      var T = p.target, isDb = T.connId !== 'esthink', from = isDb ? tableName : String;
+      if (T.table === from(p.name) && !(isDb && p.published)) T.table = from(v);
+      p.name = v;
+    }
+    function endRename(keep) {
+      if (keep && nameMissing()) return;
+      if (!keep) { var back = oldName; change(function (p) { rename(p, back); }); }
+      oldName = null; focusNext = '[data-bi-prep-rename]';
     }
     /** Mengubah salinan kerja; true bila elemen ini sebuah isian pipeline. */
     function edit(t) {
-      var hit = t.matches('[data-bi-prep-name]') ? function () { setName(t.value); }
+      var hit = t.matches('[data-bi-prep-name]') ? function () { change(function (p) { rename(p, t.value); }); }
+        : t.matches('[data-bi-prep-newname]') ? function () { newName = t.value; newNameError = false; }
         : t.matches('[data-bi-prep-schedule]') ? function () { change(function (p) { p.schedule = t.value; }); }
         : t.matches('[data-bi-prep-source-conn]') ? function () { newSource = { connId: t.value, table: '' }; newSource.table = onlyTable(newSource); }
         : t.matches('[data-bi-prep-source-table]') ? function () { newSource.table = t.value; }
@@ -715,6 +730,8 @@ import '../../../../src/lib/format.js';
         ['[data-bi-prep-from]', function (x) { create(x.getAttribute('data-bi-prep-from')); }, 1],
         ['[data-bi-prep-addstep]', function (x) { addStep(x.getAttribute('data-bi-prep-addstep'), x.getAttribute('data-bi-with') || undefined); }, 1],
         ['[data-bi-prep-addsource]', addSource, 1],
+        ['[data-bi-prep-rename]', function () { oldName = work.name; focusNext = '[data-bi-prep-name]'; }, 1],
+        ['[data-bi-prep-rename-done]', function () { endRename(true); }, 1],
         // Perbaikan "tambah sumber" membuka popover lewat popovertarget, tanpa gambar ulang.
         ['[data-bi-issue-fix]:not([popovertarget])', function (x) { fixIssue(+x.getAttribute('data-bi-issue-fix')); }, 1],
         ['[data-bi-prep-delstep]', function (x) { delStep(x.getAttribute('data-bi-prep-delstep')); }, 1],
@@ -751,13 +768,17 @@ import '../../../../src/lib/format.js';
       if (edit(t)) schedule();
     }
     function onInput(e) { if (isText(e.target)) edit(e.target); }
+    function onKey(e) {
+      if (!e.target.matches('[data-bi-prep-name]') || e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+      e.preventDefault(); endRename(e.key === 'Enter'); render();
+    }
     function onPointer(e) {
       pointerDown = e.type === 'pointerdown';
       if (!pointerDown && waiting) schedule();
     }
     /** Klik di luar halaman, misalnya menu Keluar: simpan selagi akunnya masih aktif. */
     function onOutside(e) { if (!el.contains(e.target) && dirty()) { autosave(); schedule(); } }
-    var LISTEN = [[el, 'click', onClick], [el, 'change', onChange], [el, 'input', onInput], [document, 'pointerdown', onPointer, true], [document, 'pointerup', onPointer, true],
+    var LISTEN = [[el, 'click', onClick], [el, 'change', onChange], [el, 'input', onInput], [el, 'keydown', onKey], [document, 'pointerdown', onPointer, true], [document, 'pointerup', onPointer, true],
       [document, 'pointercancel', onPointer, true], [document, 'click', onOutside, true], [window, 'pagehide', autosave], [media, 'change', render]];
     LISTEN.forEach(function (x) { x[0].addEventListener(x[1], x[2], x[3]); });
     el[CLEANUP] = dispose;
