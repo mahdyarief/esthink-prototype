@@ -176,15 +176,18 @@ exports.readSource = readSource;
 
 exports.sourceCatalog = state => {
   const desc = (table, t) => ({ table, label: t.label || table, rowCount: t.rowCount != null ? t.rowCount : t.rows.length, columns: t.columns.map(c => ({ name: c.name, label: c.label || c.name, type: c.type, pii: !!c.pii })) });
-  const out = ((state && state.sources) || []).filter(s => s && s.role !== 'target').map(s => ({
-    connId: s.id, name: s.name, connector: s.connector, sim: s.sim || 'ok',
-    tables: D.BRANCH_TABLES.filter(t => t.connId === s.id).map(t => desc(t.table, t))
-      .concat(Object.values(B.BI_TABLES).filter(t => t.source === s.id && t.id.indexOf('mdl_') !== 0).map(t => desc(t.id, t)))
-      .concat((s.tables || []).flatMap(entry => {
-        const t = B.BI_TABLES[B.questionTable(s, entry)];
-        return t && (entry !== t.id || t.source !== s.id || entry.startsWith('mdl_')) ? [desc(entry, t)] : [];
-      }))
-  }));
+  const out = ((state && state.sources) || []).filter(s => s && s.role !== 'target').map(s => {
+    const tables = D.BRANCH_TABLES.filter(t => t.connId === s.id).map(t => desc(t.table, t))
+      .concat(Object.values(B.BI_TABLES).filter(t => t.source === s.id && t.id.indexOf('mdl_') !== 0).map(t => desc(t.id, t)));
+    (s.tables || []).forEach(entry => {
+      if (tables.some(t => t.table === entry)) return;
+      const base = B.questionTable(s, entry);
+      const t = base && B.BI_TABLES[base];
+      if (t && entry !== t.id) tables.push(desc(entry, t));
+      else if (t && !tables.some(x => x.table === t.id)) tables.push(desc(t.id, t));
+    });
+    return { connId: s.id, name: s.name, connector: s.connector, sim: s.sim || 'ok', tables };
+  });
   W.targets().forEach(c => out.push({
     connId: c.id, name: c.name, connector: c.connector, sim: c.sim || 'ok',
     tables: W.tables({ connId: c.id }).filter(t => t.schema !== 'raw').map(t => desc(t.schema + '.' + t.table, Object.assign({}, t, { label: t.schema + '.' + t.table })))
@@ -909,6 +912,11 @@ function validate(state, pipeline) {
   const used = (!cyclic && t && orderTo(p, t.id)) || [], sources = used.filter(n => n.kind === 'source');
   if (!cyclic && !sources.length) add(null, 'tanpa-sumber', 'Hubungkan minimal satu sumber ke tujuan.');
   if (!cyclic) p.nodes.filter(n => used.indexOf(n) < 0 && n.kind !== 'target').forEach(n => add(n.id, 'lepas', 'Langkah ' + KIND[n.kind].label + ' belum terhubung ke tujuan.', 'peringatan'));
+  const restSource = sources.some(n => {
+    const src = ((state && state.sources) || []).concat(B.BI_SOURCES_SEED).find(s => s && s.id === n.config.connId);
+    return src && src.connector === 'api';
+  });
+  if (restSource && !isDb) add(t && t.id, 'rest-esthink', 'Sumber REST API hanya bisa disinkronkan ke DB Analitik eksternal (ODS/Mart), bukan DB ESTHINK.');
 
   const shape = cyclic ? {} : shapeOf(state, p);
   used.forEach(n => {

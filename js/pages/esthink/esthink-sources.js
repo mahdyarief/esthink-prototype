@@ -13,13 +13,14 @@ App.page('esthink-sources', async function (el, ctx) {
     await App.lib('lib/csv.js');
     await App.load('js/pages/esthink/components/source-file.js');
     await App.load('js/pages/esthink/components/source-gsheet.js');
+    await App.load('js/pages/esthink/components/source-rest.js');
     await App.load('js/pages/esthink/components/source-wizard.js');
     await App.load('js/pages/esthink/components/target-connections.js');
   } catch (e) {
     if (ui && typeof ui.errorState === 'function') el.innerHTML = String(ui.errorState({ message: (e && e.message) || 'Modul Sumber Data belum siap.' }));
     return function () {};
   }
-  var WIZ = window.__sourceWizard, TC = window.__targetConnections, SF = window.__sourceFile, SG = window.__sourceGsheet;
+  var WIZ = window.__sourceWizard, TC = window.__targetConnections, SF = window.__sourceFile, SG = window.__sourceGsheet, SR = window.__sourceRest;
 
   var disposed = false;
   var studio = SH.createStudio(B, function () { render(); });
@@ -155,19 +156,26 @@ App.page('esthink-sources', async function (el, ctx) {
   function connectionSummary(src) {
     var meta = simMeta(src);
     var c = (B.BI_CONNECTORS || []).filter(function (x) { return x.key === src.connector; })[0] || null;
-    var isGsheet = src.connector === 'gsheet';
-    var cell = SH.labelValue;
+    var isGsheet = src.connector === 'gsheet', isApi = src.connector === 'api';
+    var cell = function (label, value, valueStyle) { return SH.labelValue(label, value, valueStyle || 'font-size:12.5px;color:var(--text-100);line-height:1.45;overflow-wrap:anywhere'); };
     var sshTxt = src.ssh ? (src.ssh.host + ':' + src.ssh.port + ' · ' + src.ssh.user + ' · ' + (src.ssh.auth === 'password' ? 'Kata sandi' : 'Kunci privat')) : 'Tidak memakai SSH';
     var modeTxt = src.mode === 'Live' ? ('Live · cache ' + cacheLabel(src.cacheSec)) : (src.mode + (src.schedule ? ' · ' + src.schedule : ''));
+    var restAuth = (SR ? SR.authLabel(src.restAuthMode) : src.restAuthMode) + (src.restAuthMode === 'bearer' ? ' · header Authorization' : ' · header ' + (src.restAuthHeader || 'X-API-Key')) + ' · kredensial tidak disimpan';
+    var restParams = (src.restParams || []).map(function (x) { return x.key + '=' + x.value; }).join(', ') || '—';
+    var restHeaders = (src.restHeaders || []).map(function (x) { return x.key + ': ' + x.value; }).join(', ') || '—';
+    var p = src.restPagination || {};
+    var restPagination = (SR ? SR.paginationLabel(p.mode || 'none') : (p.mode || 'none')) + (p.mode && p.mode !== 'none' ? ' · ' + p.pageParam + ' / ' + (p.sizeParam || '-') + ' · ukuran ' + (p.pageSize || 100) : '');
     return h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
-      ${cell('Konektor', c ? c.name : src.connector)}
+      ${cell('Konektor', h`<span>${c ? c.name : src.connector}${isApi ? h` ${SH.pill('Simulasi', 'info')}` : ''}</span>`)}
       ${cell('Koneksi', src.detail)}
       ${isGsheet ? cell('Spreadsheet', src.spreadsheetUrl ? h`<a href="${src.spreadsheetUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);overflow-wrap:anywhere">${src.spreadsheetTitle || src.spreadsheetId || src.spreadsheetUrl}</a>` : (src.spreadsheetTitle || src.spreadsheetId || '-')) : ''}
       ${src.schemaScope ? cell('Cakupan skema', (src.schemaScope === 'all' ? 'Semua skema' : 'Tabel terpilih') + ((src.schemaList || []).length ? ' · ' + src.schemaList.join(', ') : '')) : ''}
       ${cell('Mode & jadwal', modeTxt)}
-      ${isGsheet
-        ? cell('Metode akses', (SG && src.accessMode === 'oauth' ? 'Akun Google (OAuth)' : 'Akun layanan (service account)') + (src.accessMode === 'oauth' ? ' · read-only' : ''))
-        : cell('SSH', sshTxt)}
+      ${isApi
+        ? h`${cell('Autentikasi', restAuth)}${cell('Parameter kueri', restParams)}${cell('Header permintaan', restHeaders)}${cell('Paginasi', restPagination)}`
+        : isGsheet
+          ? cell('Metode akses', (SG && src.accessMode === 'oauth' ? 'Akun Google (OAuth)' : 'Akun layanan (service account)') + (src.accessMode === 'oauth' ? ' · read-only' : ''))
+          : cell('SSH', sshTxt)}
       ${isGsheet && src.accessMode !== 'oauth' && (src.serviceAccount || (SG && SG.serviceAccount())) ? cell('Akun layanan', h`<span style="font-family:var(--font-mono);font-size:11px;overflow-wrap:anywhere">${src.serviceAccount || SG.serviceAccount()}</span>`) : ''}
       ${cell('Status', SH.pill(meta.label, meta.tone))}
     </div>`;
@@ -176,11 +184,12 @@ App.page('esthink-sources', async function (el, ctx) {
     var columns = TC.sourceColumns(P, studio.get(), src);
     var isBranch = columns.length > 0 && !(src.tables || []).some(function (t) { return tableFor(t); });
     var hasKnown = isBranch || (src.tables || []).some(function (t) { return tableFor(t); });
-    var isGsheet = src.connector === 'gsheet';
+    var isGsheet = src.connector === 'gsheet', isApi = src.connector === 'api';
     var gTabs = isGsheet ? gsheetTabsHtml(src) : '';
     var opts = WIZ.SIM_OPTIONS;
     var curKey = simMeta(src).key;
     return h`<div>
+      ${isApi ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'info', body: 'Simulasi read-only: tidak ada request HTTP nyata, kredensial tidak disimpan, dan data contoh tidak masuk DB ESTHINK. Sinkron manual/terjadwal menjalankan pipeline ke ODS DB Analitik eksternal.' })}</div>` : ''}
       ${isGsheet ? (gTabs || (src.tables || []).map(function (t) { return tablePreview(t); })) : (isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(t); }))}
       ${hasKnown || (isGsheet && gTabs) ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
       ${connectionSummary(src)}
@@ -336,7 +345,7 @@ App.page('esthink-sources', async function (el, ctx) {
       var Icon = WIZ.ICON[s.connector] || 'Database';
       var meta = simMeta(s);
       return h`<tr data-source-row="${(s.name + ' ' + (c ? c.name : '')).toLowerCase()}">
-        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center">${s.name}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
+        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.name}${s.connector === 'api' ? h`<span class="badge badge-info" style="font-size:9.5px">Simulasi</span>` : ''}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
         <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
         <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
         <td style="font-family:var(--font-mono);font-size:12px">${(String(s.lastSync).match(/^(.*?)(?: (\d{2}:\d{2}))?$/) || []).slice(1).filter(Boolean).map(function (part) { return h`<div style="white-space:nowrap">${part}</div>`; })}</td>
@@ -415,7 +424,7 @@ App.page('esthink-sources', async function (el, ctx) {
       var curSrc = (studio.get().sources || []).filter(function (x) { return x.id === sid; })[0];
       if (curSrc && simOf(curSrc) !== 'ok') { ui.toast('error', syncFailMessage(curSrc)); return; }
       var savedSync = studio.update(function (s) { return Object.assign({}, s, { sources: (s.sources || []).map(function (x) { return x.id === sid ? Object.assign({}, x, { lastSync: '25 Nov 2026 14:35', status: 'ok' }) : x; }) }); }) !== false;
-      if (savedSync) ui.toast('success', 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
+      if (savedSync) ui.toast('success', curSrc && curSrc.connector === 'api' ? 'Sinkron simulasi selesai · data contoh siap dipakai pipeline ke ODS' : 'Sinkronisasi selesai · data terbaru sudah bisa dipakai di model dan dashboard');
       return;
     }
   }

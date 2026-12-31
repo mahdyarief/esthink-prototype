@@ -12,7 +12,6 @@ import '../../../../src/lib/format.js';
   var SCHEDULES = ['Manual', 'Setiap jam', 'Setiap hari 03:00', 'Saat data baru masuk'];
   var MODES = [['ganti', 'Ganti seluruh isi'], ['tambah', 'Tambah baris baru'], ['upsert', 'Tambah atau perbarui']];
   var OPS = [['=', 'sama dengan'], ['!=', 'tidak sama dengan'], ['>', 'lebih dari'], ['<', 'kurang dari'], ['antara', 'antara'], ['berisi', 'berisi teks'], ['kosong', 'kosong'], ['terisi', 'terisi']];
-  var TYPES = [['text', 'Teks'], ['number', 'Angka'], ['date', 'Tanggal']];
   var FNS = [['sum', 'Jumlahkan'], ['avg', 'Rata-rata'], ['min', 'Terkecil'], ['max', 'Terbesar'], ['count', 'Hitung baris'], ['distinct', 'Hitung nilai unik']];
   var FMTS = [['', 'Tanpa format'], ['int', 'Angka'], ['idr', 'Rupiah'], ['pct', 'Persen']];
   var RULES = [['tidakKosong', 'Kolom tidak kosong'], ['unik', 'Kunci unik'], ['master', 'Ada di master outlet'], ['rentang', 'Rentang nilai'], ['jumlahBaris', 'Jumlah baris'], ['semuaSumber', 'Semua sumber masuk']];
@@ -243,7 +242,7 @@ import '../../../../src/lib/format.js';
           c.keep.length ? h`<fieldset><legend>Nama baru</legend><div class="bi-flow-g">${c.keep.map(function (k, i) { return text(k.col, 'keep.' + i + '.as', k.as, { hint: k.col }); })}</div></fieldset>` : ''];
       },
       cast: function (c, cols) {
-        return [items('Kolom', 'cols', c.cols, 'kolom', function (x, p) { return [select('Kolom', p + '.col', x.col, colList(cols, x.col)), select('Tipe baru', p + '.type', x.type, TYPES)]; }),
+        return [items('Kolom', 'cols', c.cols, 'kolom', function (x, p) { return [select('Kolom', p + '.col', x.col, colList(cols, x.col)), select('Tipe baru', p + '.type', x.type, B.COLUMN_TYPES)]; }),
           select('Bila nilai tidak sesuai', 'onError', c.onError, [['tolak', 'Tolak baris'], ['kosong', 'Kosongkan nilai']])];
       },
       clean: function (c, cols) {
