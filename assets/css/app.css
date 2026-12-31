@@ -14463,3 +14463,32 @@ body:before {
   .hc-task>button,.hc-feedback [data-gapm-csat-submit] {width:100%}
 }
 @media(max-width:600px){.hc-settings>button{width:100%}}
+
+/* ── Data Explorer: baris pemilih fluid (khusus .bi-slicers--fluid) ──────────
+   Default .bi-slicers di Report Builder & dashboard viewer tidak diubah.
+   Kontrol tumbuh mengisi lebar kartu dan membungkus bila tidak muat. */
+.bi-slicers--fluid { align-items: center; gap: 10px 12px; }
+.bi-slicers--fluid > svg { flex: 0 0 auto; }
+.bi-slicers--fluid > select { flex: 1 1 150px; min-width: 0; }
+.bi-slicers--fluid > [data-bi-site] { flex: 2 1 210px; }
+.bi-slicers--fluid > [data-bi-compare] { flex: 1 1 170px; }
+.bi-slicers--fluid > [data-bi-explore-interval] { flex: 1 1 150px; }
+.bi-slicers--fluid > [data-bi-add-slicer] { flex: 1 1 140px; }
+.bi-slicers--fluid .bi-period { flex: 2 1 270px; min-width: 0; }
+.bi-slicers--fluid .bi-period input[type="date"] { flex: 1 1 120px; min-width: 0; }
+.bi-ex-kpi [data-bi-compare-line] { margin-top: 2px !important; font-size: 10.5px !important; line-height: 1.35; }
+.bi-ex-kpi .bi-ex-kpi-value { font-variant-numeric: tabular-nums; }
+/* Tablet: tumpuk kontrol filter Explorer agar rentang tanggal tidak terbelah.
+   Hanya modifier Explorer; .bi-slicers bawaan Report Builder/viewer tidak terpengaruh. */
+@media (max-width: 980px) {
+  .bi-slicers--fluid > svg { display: none; }
+  .bi-slicers--fluid > select,
+  .bi-slicers--fluid > .bi-period { flex: 1 1 100%; }
+  .bi-slicers--fluid .bi-period input[type="date"] { flex: 1 1 0; }
+}
+@media (max-width: 700px) {
+  .bi-ex-row1 .bi-ex-item { flex-basis: 100% !important; }
+  .bi-ex-row1 .bi-ex-add { flex-basis: 100% !important; }
+  .bi-ex-row1 .bi-ex-add .btn-sm-outline { width: 100%; justify-content: center; }
+  .bi-ex-rankbar [data-bi-explore-cut] { flex-basis: 100%; }
+}

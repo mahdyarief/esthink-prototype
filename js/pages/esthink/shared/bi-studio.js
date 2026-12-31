@@ -382,12 +382,9 @@ import './intelligence-filters.js';
       rows = B.sortQuestionRows(rows, visual.questionOrder.filter(o => dims.includes(o.id) || visual.values.includes(o.id)), dims);
     }
     if (visual.sort && visual.sort !== 'none' && visual.axis && visual.axis[0] && !(visual.legend || []).length && visual.values[0]) {
-      var m = visual.values[0];
-      rows = rows.slice().sort(visual.sort === 'desc'
-        ? function (a, b) { return ((b[m] == null ? -Infinity : b[m]) - (a[m] == null ? -Infinity : a[m])); }
-        : function (a, b) { return ((a[m] == null ? Infinity : a[m]) - (b[m] == null ? Infinity : b[m])); });
+      rows = B.rankRows(rows, { sort: visual.sort, measure: visual.values[0] });
     }
-    if (visual.topN > 0 && !(visual.legend || []).length) rows = rows.slice(0, visual.topN);
+    if (visual.topN > 0 && !(visual.legend || []).length) rows = B.rankRows(rows, { topN: visual.topN });
     return { rows: rows, mixed: res.mixed, coverage: res.coverage, notes: res.notes, total: res.total(rows), cut: rows.length < res.rows.length, query: query };
   }
 
@@ -424,12 +421,12 @@ import './intelligence-filters.js';
   function rowLabel(B, dim, value, pickAttr) {
     return pickAttr ? h`<button type="button"${pickAttrs(dim, value)} style="background:none;border:0;padding:0;font:inherit;color:var(--cyan);cursor:pointer;text-align:left">${B.dimLabel(dim, value)}</button>` : B.dimLabel(dim, value);
   }
-  function dataTable(B, data, dims, ms, pickAttr) {
+  function dataTable(B, data, dims, ms, pickAttr, mark) {
     var rows = data.rows;
     var totals = ms.map(function (m) { var t = data.total[m.id]; return m.fmt === 'pct' ? null : t == null && m.agg === 'sum' ? 0 : t; });
     var head = dims.map(function (d) { return h`<th>${dimName(B, d)}</th>`; }).concat(ms.map(function (m) { return h`<th style="text-align:right">${m.label}</th>`; }));
     var body = rows.map(function (r) {
-      var cells = dims.map(function (d, i) { return h`<td style="font-weight:500">${rowLabel(B, d, r[d], pickAttr && !i)}</td>`; })
+      var cells = dims.map(function (d, i) { return h`<td style="font-weight:500">${rowLabel(B, d, r[d], pickAttr && !i)}${mark ? mark(d, r[d]) : ''}</td>`; })
         .concat(ms.map(function (m) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px">${B.fmtValue(r[m.id], m.fmt)}</td>`; }));
       var rowAttr = dims.length && pickAttr ? h`${pickAttrs(dims[0], r[dims[0]])} style="cursor:pointer"` : '';
       return h`<tr${rowAttr}>${cells}</tr>`;
@@ -437,7 +434,7 @@ import './intelligence-filters.js';
     var totalRow = dims.length ? h`<tr style="font-weight:700;background:var(--bg-overlay)"><td colspan="${dims.length}">${data.cut ? 'Total ' + rows.length + ' baris yang tampil' : 'Total'}</td>${totals.map(function (t, i) { return h`<td style="text-align:right;font-family:var(--font-mono);font-size:12px">${t == null ? '' : B.fmtValue(t, ms[i].fmt)}</td>`; })}</tr>` : '';
     return h`<div style="max-height:320px;overflow:auto"><table class="table dtable"><thead><tr>${head}</tr></thead><tbody>${body}${totalRow}</tbody></table></div>`;
   }
-  function matrixTable(B, rows, axis, legend, m, pickAttr) {
+  function matrixTable(B, rows, axis, legend, m, pickAttr, mark) {
     if (!legend) return hint(h`Matriks butuh dimensi di <b>Legenda / Kolom</b>.`);
     var cols = Array.from(new Set(rows.map(function (r) { return r[legend]; }))).sort(B.dimSort(legend));
     var p = pivot(rows, axis, legend, m.id);
@@ -446,9 +443,9 @@ import './intelligence-filters.js';
     var bg = function (v) { return v == null ? 'transparent' : 'rgba(99,102,241,' + (0.08 + 0.5 * (hi === lo ? 0 : (v - lo) / (hi - lo))) + ')'; };
     var body = p.data.map(function (r) {
       var rowAttr = pickAttr ? h`${pickAttrs(axis, r[axis])} style="cursor:pointer"` : '';
-      return h`<tr${rowAttr}><td style="font-weight:500">${rowLabel(B, axis, r[axis], pickAttr)}</td>${cols.map(function (c) { return h`<td${pickAttr && r[String(c)] != null ? pickColAttrs(legend, c) : ''} style="text-align:right;font-family:var(--font-mono);font-size:12px;background:${bg(r[String(c)])}">${B.fmtValue(r[String(c)], m.fmt)}</td>`; })}</tr>`;
+      return h`<tr${rowAttr}><td style="font-weight:500">${rowLabel(B, axis, r[axis], pickAttr)}${mark ? mark(axis, r[axis]) : ''}</td>${cols.map(function (c) { return h`<td${pickAttr && r[String(c)] != null ? pickColAttrs(legend, c) : ''} style="text-align:right;font-family:var(--font-mono);font-size:12px;background:${bg(r[String(c)])}">${B.fmtValue(r[String(c)], m.fmt)}</td>`; })}</tr>`;
     });
-    return h`<div style="overflow:auto;max-height:340px"><table class="table dtable"><thead><tr><th>${dimName(B, axis)} \\ ${dimName(B, legend)}</th>${cols.map(function (c) { return h`<th style="text-align:right">${B.dimLabel(legend, c)}</th>`; })}</tr></thead><tbody>${body}</tbody></table></div>`;
+    return h`<div style="overflow:auto;max-height:340px"><table class="table dtable"><thead><tr><th>${dimName(B, axis)} \\ ${dimName(B, legend)}</th>${cols.map(function (c) { return h`<th style="text-align:right">${B.dimLabel(legend, c)}${mark ? mark(legend, c) : ''}</th>`; })}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
   function heatmapGrid(B, rows, axis, legend, m, height, pickAttr) {
     if (!legend) return hint(h`Peta panas butuh dimensi di <b>Legenda / Kolom</b>.`);
@@ -531,7 +528,8 @@ import './intelligence-filters.js';
     var height = opts.compact ? Math.min(H[visual.h] || 250, 200) : (H[visual.h] || 250);
     var axis = (visual.axis || [])[0], legend = (visual.legend || [])[0];
     var m0 = visual.values && visual.values[0] ? M(visual.values[0]) : null;
-    var lbl = function (v) { return B.dimLabel(axis, v); };
+    var labelMark = opts.labelMark || null;
+    var lbl = function (v) { return B.dimLabel(axis, v) + (labelMark ? labelMark(axis, v) : ''); };
     var hasPick = !!opts.pickAttr;
     var pickAttr = hasPick ? h` data-bi-pick-attr="1"` : '';
     var dimOf = function (v) { return opts.highlight && opts.highlight.dim === axis && String(opts.highlight.value) !== String(v) ? 0.35 : 1; };
@@ -560,8 +558,8 @@ import './intelligence-filters.js';
       return { html: funnelBody(B, stages, m0.fmt, height, pickFor, function (k) { return axis ? dimOf(k) : 1; }), notes: notes };
     }
     if (visual.type === 'denah') return { html: denahBody(B, rows, axis, m0, visual.alert, height, hasPick, dimOf), notes: notes };
-    if (visual.type === 'table') return { html: dataTable(B, data, visual.axis || [], (visual.values || []).map(M), hasPick), notes: notes };
-    if (visual.type === 'matrix') return { html: matrixTable(B, rows, axis, legend, m0, hasPick), notes: notes };
+    if (visual.type === 'table') return { html: dataTable(B, data, visual.axis || [], (visual.values || []).map(M), hasPick, labelMark), notes: notes };
+    if (visual.type === 'matrix') return { html: matrixTable(B, rows, axis, legend, m0, hasPick, labelMark), notes: notes };
     if (visual.type === 'heatmap') return { html: heatmapGrid(B, rows, axis, legend, m0, height, hasPick), notes: notes };
 
     // Chart types -> spec consumed by mountChart (Apex via App.ui.chart).
@@ -776,10 +774,11 @@ import './intelligence-filters.js';
       var so = [h`<option value="">Semua ${dimName(B, dim).toLowerCase()}</option>`].concat(B.distinctValues(dim).map(function (v) { return h`<option value="${String(v)}"${cur === String(v) ? h` selected` : ''}>${B.dimLabel(dim, v)}</option>`; }));
       return h`<select aria-label="${dimName(B, dim)}" data-bi-extra="${dim}" class="select" style="width:160px;padding:5px 8px">${so}</select>`;
     });
-    var addControl = opts.readOnly ? '' : h`<select aria-label="Tambah slicer" data-bi-add-slicer class="select" style="width:130px;padding:5px 8px"><option value="">+ Slicer</option>${(opts.dims || B.BI_DIMS).filter(function (d) { return slicers.indexOf(d.id) < 0 && d.id !== siteDim && ['tanggal', 'bulan'].indexOf(d.id) < 0; }).map(function (d) { return h`<option value="${d.id}">${d.label}</option>`; })}</select>`;
+    var addControl = opts.readOnly ? '' : h`<select aria-label="Tambah filter" data-bi-add-slicer class="select" style="width:130px;padding:5px 8px"><option value="">+ Filter</option>${(opts.dims || B.BI_DIMS).filter(function (d) { return slicers.indexOf(d.id) < 0 && d.id !== siteDim && ['tanggal', 'minggu', 'bulan'].indexOf(d.id) < 0; }).map(function (d) { return h`<option value="${d.id}">${d.label}</option>`; })}</select>`;
     var fixed = opts.time === 'fixed';
     var compareControl = fixed || state.compare == null ? '' : h`<select aria-label="Pembanding periode" data-bi-compare class="select" style="width:180px;padding:5px 8px">${App.libSync('lib/intelFilter.js').COMPARISONS.map(function (c) { return h`<option value="${c.id}"${state.compare === c.id ? h` selected` : ''}>${c.label}</option>`; })}</select>`;
-    return h`<div class="bi-slicers" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}${periodInputs(B, fixed ? {} : state.range, fixed)}${compareControl}${extraControls}${addControl}
+    var fluidClass = opts.fluid ? ' bi-slicers--fluid' : '';
+    return h`<div class="bi-slicers${fluidClass}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1">${App.icon('Filter', 13)}${siteDim ? h`<select aria-label="${dimName(B, siteDim)}" data-bi-site${opts.siteAttrs || ''} class="select" style="width:200px;padding:5px 8px">${siteOpts}</select>` : ''}${periodInputs(B, fixed ? {} : state.range, fixed)}${opts.afterPeriod || ''}${compareControl}${extraControls}${addControl}
       ${fixed || opts.time === 'mixed' ? h`<small style="flex-basis:100%;color:var(--text-200)">${fixed ? 'Filter tanggal nonaktif. Data tidak memiliki kolom tanggal. Pertahankan tanggal saat agregasi untuk memfilter periode.' : 'Periode hanya berlaku untuk visual bertanggal. Visual tanpa tanggal menampilkan seluruh data.'}</small>` : ''}</div>`;
   }
 
@@ -837,7 +836,7 @@ import './intelligence-filters.js';
     o3 = o3 || {};
     var ev = o3.effectiveVisual || v;
     var data = visualData(B, ev, ctx);
-    var body = visualBody(B, ev, ctx, { data: data, pickAttr: !!o3.onPick, highlight: o3.cross || null });
+    var body = visualBody(B, ev, ctx, { data: data, pickAttr: !!o3.onPick, highlight: o3.cross || null, labelMark: o3.labelMark || null });
     var denied = !!body.denied;
     var I = o3.iconFor ? o3.iconFor(v.type) : 'Hash';
     var title = denied ? 'Visual tanpa akses' : (v.title || autoTitle(v, ctx.measureDefs, ctx.calcDefs, B));
@@ -1112,6 +1111,7 @@ import './intelligence-filters.js';
     drillTrail: drillTrail,
     blankReport: blankReport,
     rangeText: rangeText,
+    compareLine: compareLine,
     closestCardId: closestCardId,
     mountCards: mountCards,
     releaseCards: releaseCards,

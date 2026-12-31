@@ -55,6 +55,13 @@ const toISO = d => new Date(d).toISOString().slice(0, 10);
 exports.toISO = toISO;
 const addDays = (iso, n) => toISO(new Date(iso).getTime() + n * MS);
 exports.addDays = addDays;
+// Awal minggu (Minggu) dari satu tanggal. Definisi minggu dipakai bersama oleh
+// interval grafik dan dimensi Minggu di mesin BI, supaya tidak ada dua versi.
+const weekStartISO = iso => {
+  const d = new Date(iso);
+  return toISO(new Date(d.getTime() - d.getUTCDay() * MS));
+};
+exports.weekStartISO = weekStartISO;
 const todayISO = () => toISO(new Date());
 exports.todayISO = todayISO;
 const rangeDays = (from, to) => Math.max(1, Math.round((new Date(to) - new Date(from)) / MS) + 1);
@@ -217,7 +224,7 @@ function buildSeries(from, to, intervalId, seed = 1) {
   const kelompok = new Map();
   hariList.forEach(iso => {
     const d = new Date(iso);
-    const kunci = iv.id === '1w' ? toISO(new Date(d.getTime() - d.getDay() * MS)) // awal minggu
+    const kunci = iv.id === '1w' ? weekStartISO(iso) // awal minggu
     : `${d.getFullYear()}-${jam2(d.getMonth() + 1)}-01`; // awal bulan
     const akum = kelompok.get(kunci) || {
       v: 0,
