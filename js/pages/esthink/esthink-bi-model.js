@@ -261,40 +261,37 @@ App.page('esthink-bi-model', async function (el, ctx) {
       ${App.icon('AlertTriangle', 14, { style: 'color:var(--warn);flex:none' })}<span style="flex:1;min-width:220px"><b>${suspects.join(', ')}</b> berisi angka tetapi terbaca sebagai teks, jadi belum bisa dihitung di laporan.${fixable ? '' : ' Ubah tipenya di sumber atau lewat Data Prep.'}</span>
       ${fixable ? h`<a class="btn-sm" data-bi-model-fix-type href="#/esthink-bi-prep?${new URLSearchParams({ pipe: ds.pipelineId, cast: suspects.join(',') }).toString()}">Perbaiki di Data Prep ${App.icon('ArrowRight', 12)}</a>` : ''}</div>`;
 
-    // ── row security ──
+    // ── akses baris dan pemakaian ──
     var siteLower = siteLabel.toLowerCase();
-    var lackingTables = ds.tables.filter(function (t) { var d = (B.BI_DIMS || []).find(function (x) { return x.id === ds.siteDim; }); return !d || d.tables.indexOf(t) < 0; })
-      .map(function (t) { return B.BI_TABLES[t].label; }).join(', ');
+    // Tabel acuan (dimensi) tidak berisi angka, jadi tidak perlu diperingatkan.
+    var lackingTables = unmapped ? [] : ds.tables.filter(function (t) { return B.BI_TABLES[t].kind !== 'dimensi' && !(siteDimDef && siteDimDef.tables.indexOf(t) >= 0); })
+      .map(function (t) { return B.BI_TABLES[t].label; });
     var orgData = B.orgDataOf ? B.orgDataOf(ds) : !!ds.orgData;
     var sc = SH.scopeOf ? SH.scopeOf() : { all: true };
     var scopeNames = (sc && sc.all === false) ? ((sc.names && sc.names.length ? sc.names : sc.outlets) || []) : [];
-    var scopeLine = (sc && sc.all === false)
-      ? h`<div data-bi-model-scope style="margin-top:10px;font-size:11.5px;color:var(--text-300)">Akun ini dibatasi pada outlet: <b>${scopeNames.join(', ') || 'tidak ada outlet'}</b>.</div>`
+    var accessRows = [
+      ['Organization Admin, Executive Viewer, dan akun lain tanpa pembatasan', 'Semua baris', 'ok'],
+      ['Outlet Manager dan akun yang dibatasi',
+        !unmapped ? 'Hanya ' + siteLower + ' yang ditugaskan' : orgData ? 'Semua baris' : 'Tidak ada data', !unmapped ? 'info' : orgData ? 'ok' : 'warn']
+    ];
+    var accessNote = unmapped && orgData ? 'Model ini ditandai Data organisasi, jadi tidak dibatasi per outlet.'
+      : unmapped ? h`Belum ada kolom outlet di model ini, jadi barisnya tidak bisa dibatasi. Petakan kolom outlet lebih dulu, atau tandai sebagai Data organisasi bila isinya memang bukan data per outlet.<div style="margin-top:8px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-mark-orgdata>${App.icon('ShieldCheck', 12)} Tandai sebagai Data organisasi</button></div>`
       : '';
-    var securityBody;
-    if (unmapped) {
-      securityBody = orgData
-        ? h`<div data-bi-model-orgdata-state="marked" style="font-size:12.5px;line-height:1.6"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>Data organisasi</b>${SH.pill('Data organisasi', 'neutral')}</div>Kolom outlet/site model ini tidak dipetakan dan model sudah ditandai <b>Data organisasi</b> — dinyatakan tidak berisi data per outlet (mis. kalender atau kurs). Model ini dapat dilihat semua peran yang berhak.<div style="margin-top:10px">${ui.inlineNotice({ tone: 'info', body: 'Model bertanda Data organisasi dipakai tanpa pembatasan outlet.' })}</div>${scopeLine}</div>`
-        : h`<div data-bi-model-orgdata-state="unmarked" style="font-size:12.5px;line-height:1.6"><b>Belum ditandai Data organisasi.</b> Belum ada kolom outlet/site yang dipetakan pada model ini, sehingga baris tidak dapat dibatasi per outlet. Akun satu outlet tidak dapat melihat data visual dari model ini. Bila model ini memang hanya berisi data tingkat organisasi, tandai sebagai <b>Data organisasi</b>; bila tidak, petakan kolom outlet terlebih dahulu.<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-bi-model-mark-orgdata>${App.icon('ShieldCheck', 12)} Tandai sebagai Data organisasi</button></div><div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Selama kolom outlet belum dipetakan, data model ini tidak tampil bagi sesi satu outlet.' })}</div>${scopeLine}</div>`;
-    } else if (isQuestion) {
-      securityBody = h`<div style="font-size:12.5px;line-height:1.6"><b>Outlet mengikuti penugasan user.</b> Outlet Manager hanya melihat baris outlet yang ditugaskan kepadanya; Organization Admin dan Executive Viewer melihat semua outlet. Aturan ini memakai dimensi Outlet pada model ini.<div style="margin-top:10px">${ui.inlineNotice({ tone: 'info', body: 'Baris dibatasi per outlet untuk sesi Outlet Manager; ekspor dan email terjadwal mengikuti aturan yang sama.' })}</div>${scopeLine}</div>`;
-    } else if (retail) {
-      securityBody = h`<div style="font-size:12.5px;line-height:1.6"><b>Outlet mengikuti penugasan user.</b> Outlet Manager hanya melihat baris outlet yang ditugaskan kepadanya; Organization Admin dan Executive Viewer melihat semua outlet. Aturan ini memakai Master outlet, jadi otomatis berlaku untuk tabel dari ESOPT, HRIS, maupun Excel yang terhubung lewat outlet_id.<div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: 'Tabel tanpa outlet_id tidak bisa dibatasi per outlet; tabel seperti itu hanya boleh dipakai di model yang dibagikan ke Organization Admin.' })}</div>${scopeLine}</div>`;
-    } else {
-      securityBody = h`<div style="font-size:12.5px;line-height:1.6"><b>${siteLabel} mengikuti penugasan user.</b> User hanya melihat baris ${siteLower} yang ditugaskan kepadanya; Organization Admin dan Executive Viewer melihat semuanya. Aturan yang sama berlaku di dashboard, ekspor, dan email terjadwal dari model ini.<div style="margin-top:10px">${ui.inlineNotice({ tone: 'warn', body: h`Tabel tanpa kolom ${siteLower} (${lackingTables || 'tidak ada'}) tidak bisa dibatasi per ${siteLower}; hanya untuk role yang boleh melihat semuanya.` })}</div>${scopeLine}</div>`;
-    }
     var securityCard = ui.sectionCard({
-      title: 'Siapa yang boleh melihat', sub: 'Berlaku di semua report, dashboard, ekspor, dan email terjadwal',
-      body: h`<div data-bi-model-security style="display:flex;gap:12px;align-items:flex-start">${App.icon('ShieldCheck', 20)}<div>${securityBody}</div></div>`
+      title: 'Siapa melihat data apa', sub: 'Berlaku juga di ekspor dan email terjadwal. Siapa yang bisa membuka dashboard diatur saat dashboard dibagikan.', style: 'gap:0', pad: false,
+      body: h`<div data-bi-model-security${unmapped ? h` data-bi-model-orgdata-state="${orgData ? 'marked' : 'unmarked'}"` : ''}>
+        <table class="table dtable bi-model-wrap"><thead><tr><th>Peran</th><th>Data yang terlihat</th></tr></thead><tbody>${accessRows.map(function (r) { return h`<tr><td>${r[0]}</td><td>${SH.pill(r[1], r[2])}</td></tr>`; })}</tbody></table>
+        ${accessNote ? h`<div style="padding:10px 14px;font-size:12px;line-height:1.5;color:var(--text-200)">${accessNote}</div>` : ''}
+        ${lackingTables.length ? h`<div data-bi-model-lacking style="padding:10px 14px">${ui.inlineNotice({ tone: 'warn', body: h`<b>${lackingTables.join(', ')}</b> tidak punya kolom ${siteLower}, jadi tidak tampil bagi akun yang dibatasi.` })}</div>` : ''}
+        ${sc && sc.all === false ? h`<div data-bi-model-scope style="padding:10px 14px;font-size:11.5px;color:var(--text-300)">Akun ini dibatasi pada outlet: <b>${scopeNames.join(', ') || 'tidak ada outlet'}</b>.</div>` : ''}</div>`
     });
 
     var usageCard = ui.sectionCard({
-      title: 'Dipakai di dashboard',
-      sub: usedDashboards.length + ' dashboard memakai model ini',
-      style: 'gap:0;margin-bottom:10px',
+      title: 'Dashboard yang ikut berubah', style: 'gap:0', pad: false,
+      sub: usedDashboards.length ? 'Setelah perubahan diterbitkan, angka di ' + usedDashboards.length + ' dashboard ini ikut diperbarui.' : 'Belum ada dashboard yang memakai model ini.',
       body: usedDashboards.length
-        ? h`<div style="display:grid;gap:4px">${usedDashboards.map(function (d) { return h`<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border-dim)"><span style="font-weight:600">${d.name}</span><span style="color:var(--text-300)">${d.domain || ''}${d.status ? ' · ' + d.status : ''}</span></div>`; })}</div>`
-        : h`<div style="font-size:12px;color:var(--text-300)">Belum ada dashboard yang memakai model ini.</div>`
+        ? h`<table class="table dtable bi-model-wrap" data-bi-model-usage><thead><tr><th style="width:50%">Dashboard</th><th>Domain</th><th style="width:70px;text-align:right">Visual</th></tr></thead><tbody>${usedDashboards.map(function (d) { return h`<tr><td><a href="#/esthink-bi-dash?open=${encodeURIComponent(d.id)}" style="color:var(--cyan);font-weight:600">${d.name}</a></td><td>${d.domain || '—'}</td><td style="text-align:right">${(d.visuals || []).length}</td></tr>`; })}</tbody></table>`
+        : h`<div style="padding:12px 14px;font-size:12px;color:var(--text-300)">Perubahan pada model ini belum memengaruhi laporan mana pun.</div>`
     });
 
     var dsOpts = SH.datasetOptions(st.datasets, ds.id);
@@ -315,7 +312,7 @@ App.page('esthink-bi-model', async function (el, ctx) {
       domain: 'Analytics Studio',
       subtitle: SUBTITLE,
       actions: actions,
-      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar({ dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}${changes ? h`<div role="status" data-bi-model-draft style="font-size:12.5px;color:var(--text-200);margin-bottom:10px">${changes} perubahan belum diterbitkan. Laporan masih memakai versi ${ds.version}.</div>` : ''}${originCard}${warnCard}${columnsCard}${securityCard}${usageCard}
+      body: h`<div><style>.bi-model-wrap{width:100%;min-width:0!important;table-layout:fixed}.bi-model-wrap th,.bi-model-wrap td,.bi-model-wrap .badge{white-space:normal!important;overflow-wrap:anywhere}@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar({ dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}${changes ? h`<div role="status" data-bi-model-draft style="font-size:12.5px;color:var(--text-200);margin-bottom:10px">${changes} perubahan belum diterbitkan. Laporan masih memakai versi ${ds.version}.</div>` : ''}${originCard}${warnCard}${columnsCard}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:10px;align-items:start">${securityCard}${usageCard}</div>
         <details class="card" data-bi-model-detail style="display:block;margin-top:10px;padding:12px 14px"${detailOpen ? ' open' : ''}><summary style="cursor:pointer;font-size:12.5px;font-weight:600">Detail teknis: tabel${ds.tables.length > 1 ? ' dan relasi' : ''}</summary><div style="margin-top:12px">${locationCard}${freshCard}${tablesCard}${relCard}</div></details></div>`
     }));
   }
