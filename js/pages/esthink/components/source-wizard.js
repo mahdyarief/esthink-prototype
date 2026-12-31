@@ -224,8 +224,11 @@
     if (wiz.connector !== 'api' || !sr()) return false;
     return !sr().mappingError(wiz.restMap);
   }
+  function restConfigKey(form) {
+    return [form.restUrl, form.restRoot, form.restAuthMode, form.restHeader, form.restSecret, form.restParams, form.restHeaders, form.restPagination, form.restPageParam, form.restSizeParam, form.restPageSize, form.restPreviewSim].map(function (v) { return String(v == null ? '' : v).trim(); }).join('|');
+  }
   function restPreviewReady(wiz) {
-    return wiz.connector === 'api' && wiz.restFetch === 'ready' && !!String(wiz.form.restTable || '').trim();
+    return wiz.connector === 'api' && wiz.restFetch === 'ready' && wiz.restKey === restConfigKey(wiz.form) && !!String(wiz.form.restTable || '').trim();
   }
 
   // Pilihan tabel jenis lain tetap diingat, tetapi hanya tabel milik jenis ini yang dipakai.
@@ -365,6 +368,9 @@
     }
     if (wiz.restFetch === 'error') {
       return h`<div role="alert" data-wiz-rest-error data-rest-error="${f.restPreviewSim === 'cors' ? 'cors' : 'other'}">${ui.inlineNotice({ tone: 'down', body: wiz.restError || 'Gagal memuat pratinjau.' })}<div style="margin-top:8px"><button type="button" class="btn-sm-outline" data-variant="outline" data-size="sm" data-source-act="wiz-rest-preview">${App.icon('RefreshCw', 12)} Muat ulang pratinjau</button></div></div>`;
+    }
+    if (wiz.restFetch === 'ready' && wiz.restKey !== restConfigKey(f)) {
+      return h`<div role="status" data-wiz-rest-loading style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-200);min-height:60px">${App.icon('Loader2', 14)} Konfigurasi berubah — memuat ulang pratinjau JSON (simulasi)…</div>`;
     }
     if (wiz.restFetch !== 'ready') return '';
     var map = wiz.restMap || (wiz.restMap = S.defaultMapping());
@@ -889,12 +895,14 @@
       if (wiz.connector !== 'api' || !sr()) return;
       clearRestTimer();
       var seq = ++restSeq;
+      var key = restConfigKey(form);
+      wiz.restKey = key;
       wiz.restFetch = 'loading';
       wiz.restError = '';
       if (wiz.step === 3) { renderBody(); renderFooter(); }
       restTimer = setTimeout(function () {
         restTimer = null;
-        if (closed || !handle || seq !== restSeq) return;
+        if (closed || !handle || seq !== restSeq || restConfigKey(form) !== key) return;
         var res = sr() ? sr().previewResult(form.restPreviewSim || 'ok', form.restRoot || 'data') : { state: 'ready', message: '' };
         wiz.restFetch = res.state || 'ready';
         wiz.restError = res.message || '';
@@ -903,9 +911,8 @@
     }
     function prepareRestStep() {
       if (wiz.connector !== 'api' || wiz.step !== 3) return;
-      var key = [form.restUrl, form.restRoot, form.restPreviewSim].map(function (v) { return String(v || '').trim(); }).join('|');
-      if (wiz.restFetch !== 'idle' && wiz.restKey === key) return;
-      wiz.restKey = key;
+      var key = restConfigKey(form);
+      if (wiz.restFetch !== 'idle' && wiz.restKey === key && (wiz.restFetch !== 'loading' || restTimer)) return;
       startRestPreview();
     }
 
@@ -1144,7 +1151,16 @@
         var cardEl = handle.el.querySelector('[data-source-act="wiz-connector"][data-connector="' + card + '"]');
         if (cardEl) cardEl.focus();
       } else if (act === 'wiz-next') wizardNext();
-      else if (act === 'wiz-back') { clearTimer(); clearSchemaTimer(); clearTabsTimer(); clearRestTimer(); schemaSeq += 1; tabsSeq += 1; restSeq += 1; wiz.restFetch = 'idle'; wiz.restKey = ''; wiz.saveError = ''; wiz.step -= 1; renderBody(); renderFooter(); refreshWizHeader(handle, wiz); }
+      else if (act === 'wiz-back') {
+        clearTimer(); clearSchemaTimer(); clearTabsTimer(); clearRestTimer();
+        schemaSeq += 1; tabsSeq += 1; restSeq += 1;
+        // Saat kembali ke langkah 3, pakai pratinjau yang masih cocok dengan konfigurasi;
+        // hasil lama dibuang bila konfigurasi berubah atau masih menggantung saat meninggalkan langkah 3.
+        if (wiz.connector === 'api' && wiz.step === 3 && wiz.restFetch === 'loading') { wiz.restFetch = 'idle'; wiz.restKey = ''; }
+        wiz.saveError = ''; wiz.step -= 1;
+        prepareRestStep();
+        renderBody(); renderFooter(); refreshWizHeader(handle, wiz);
+      }
       else if (act === 'wiz-rest-preview') { if (wiz.connector === 'api') { wiz.restKey = ''; startRestPreview(); } }
       else if (act === 'wiz-scope') {
         var scope = b.getAttribute('data-scope') === 'selected' ? 'selected' : 'all';

@@ -100,6 +100,25 @@ async function check(browser, base, width) {
 
   await page.locator('[data-source-field="wiz-mode"]').waitFor();
   assert.deepEqual(await page.locator('[data-source-field="wiz-mode"] option').allTextContents(), ['Terjadwal', 'Manual']);
+  await page.locator('[data-source-act="wiz-back"]').click();
+  await page.locator('[data-wiz-rest-ready]').waitFor();
+  assert.match(await page.locator('[data-wiz-rest-preview] pre').innerText(), /ORD-20261124-01/);
+  assert.equal(await nextBtn.isDisabled(), false);
+  await nextBtn.click();
+  await page.locator('[data-source-field="wiz-mode"]').waitFor();
+  await page.locator('[data-source-act="wiz-back"]').click();
+  await page.locator('[data-wiz-rest-ready]').waitFor();
+  await page.locator('[data-source-act="wiz-back"]').click();
+  await page.locator('[data-source-field="wiz-restUrl"]').waitFor();
+  await page.fill('[data-source-field="wiz-restUrl"]', 'https://api.perusahaan.co.id/v1/orders?versi=2');
+  await page.locator('[data-source-act="wiz-test"]').click();
+  await page.locator('[data-wiz-test-out]').filter({ hasText: 'Terhubung' }).waitFor();
+  await nextBtn.click();
+  await page.locator('[data-wiz-rest-loading]').waitFor();
+  await page.locator('[data-wiz-rest-ready]').waitFor();
+  assert.equal(await nextBtn.isDisabled(), false);
+  await nextBtn.click();
+  await page.locator('[data-source-field="wiz-mode"]').waitFor();
   await nextBtn.click();
   await page.locator('[data-source-field="wiz-restUrl"]').waitFor({ state: 'hidden' });
 
