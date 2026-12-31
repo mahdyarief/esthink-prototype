@@ -666,6 +666,14 @@ const BI_DIMS = exports.BI_DIMS = [{
   from: 'month',
   tables: ['visits', 'transactions', 'energy', 'attendance', 'targets', ..._biDomainData.DOMAIN_MONTHLY]
 }, {
+  // Minggu kalender (Minggu–Sabtu), kunci = tanggal Minggu. Definisi awal minggu
+  // memakai intelFilter.weekStartISO supaya sama dengan interval grafik.
+  id: 'minggu',
+  label: 'Minggu',
+  kind: 'date',
+  from: 'week',
+  tables: ['visits', 'transactions', 'energy', 'attendance', ..._biDomainData.DOMAIN_DAILY]
+}, {
   id: 'hari',
   label: 'Hari dalam minggu',
   kind: 'date',
@@ -709,6 +717,7 @@ const BI_DRILL = exports.BI_DRILL = {
   format: 'outlet',
   outlet: 'zona',
   bulan: 'tanggal',
+  minggu: 'tanggal',
   ..._biDomainData.DOMAIN_DRILL
 };
 const BI_MEASURES_SEED = exports.BI_MEASURES_SEED = [{
@@ -2351,6 +2360,8 @@ function dimValue(dimId, row) {
       return row.date;
     case 'bulan':
       return row.month || row.date?.slice(0, 7);
+    case 'minggu':
+      return row.date ? _intelFilter.weekStartISO(String(row.date).slice(0, 10)) : undefined;
     case 'hari':
       return row.date ? String(new Date(row.date + 'T00:00:00').getDay()) : undefined;
     case 'outlet':
@@ -2369,6 +2380,7 @@ function dimLabel(dimId, v) {
   if (v == null) return '—';
   if (dimId === 'tanggal') return fmtDate(v);
   if (dimId === 'bulan') return monthLabel(v);
+  if (dimId === 'minggu') return 'Mg ' + fmtDate(v);
   if (dimId === 'hari') return HARI[+v];
   return v;
 }
@@ -2381,6 +2393,46 @@ const dimSort = dimId => (a, b) => String(sortKey(dimId, a)).localeCompare(Strin
 // query({ dims:[id], measures:[id], filters:{ dimId:[values] }, from, to, measureDefs, calcDefs })
 // → { rows:[{ _k, [dim]:value, [measure]:number|null }], notes:[...] }
 exports.dimSort = dimSort;
+
+// ── Interval waktu Explorer (hari/minggu/bulan) ──────────────────────────────
+// Satu sumber hubungan id interval intelFilter ↔ dimensi waktu BI.
+const TIME_BUCKET_DIMS = exports.TIME_BUCKET_DIMS = ['tanggal', 'minggu', 'bulan'];
+const TIME_DIM_BY_INTERVAL = exports.TIME_DIM_BY_INTERVAL = { '1d': 'tanggal', '1w': 'minggu', '1mo': 'bulan' };
+const INTERVAL_BY_TIME_DIM = exports.INTERVAL_BY_TIME_DIM = { tanggal: '1d', minggu: '1w', bulan: '1mo' };
+exports.isTimeBucketDim = id => TIME_BUCKET_DIMS.indexOf(id) >= 0;
+/** Rentang kalender utuh satu kelompok waktu. → { from, to } ISO inklusif. */
+function bucketSpan(dimId, key) {
+  const k = String(key == null ? '' : key).slice(0, 10);
+  if (dimId === 'minggu') {
+    const from = _intelFilter.weekStartISO(k);
+    const d = new Date(from + 'T00:00:00Z');
+    const to = new Date(d.getTime() + 6 * 86400000).toISOString().slice(0, 10);
+    return { from, to };
+  }
+  if (dimId === 'bulan') {
+    const y = +k.slice(0, 4), m = +k.slice(5, 7);
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const mm = String(m).padStart(2, '0');
+    return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(last).padStart(2, '0')}` };
+  }
+  return { from: k, to: k }; // tanggal: satu hari
+}
+exports.bucketSpan = bucketSpan;
+/** Minggu/bulan dianggap parsial bila rentang terpilih atau hari ini memotongnya. */
+function isPartialBucket(dimId, key, from, to, today = BI_TODAY) {
+  if (dimId !== 'minggu' && dimId !== 'bulan') return false;
+  const s = bucketSpan(dimId, key);
+  return (!!from && s.from < from) || (!!to && s.to > to) || (!!today && s.to > today);
+}
+exports.isPartialBucket = isPartialBucket;
+/** Kumpulan kunci kelompok yang parsial untuk sebuah dimensi waktu. */
+function partialBucketKeys(dimId, keys, from, to, today = BI_TODAY) {
+  const out = new Set();
+  (keys || []).forEach(k => { if (k != null && isPartialBucket(dimId, k, from, to, today)) out.add(String(k)); });
+  return out;
+}
+exports.partialBucketKeys = partialBucketKeys;
+
 // Format angka tidak membedakan jumlah transaksi, orang, dan energi.
 exports.metricUnitErrors = (def, a, b, state = { measures: [a, b] }, add = () => {}) => {
   const error = (field, message) => {
@@ -2758,27 +2810,38 @@ exports.readViewParams = (params, dims) => {
   return out;
 };
 const MAX_EXPLORE_MEASURES = exports.MAX_EXPLORE_MEASURES = 5;
-/** Tampilan Explore: { dataset, row, col, measures, range, filters } → parameter alamat. */
-exports.exploreParams = ({ dataset, row, col, measures, range, filters }) => ({
+const EXPLORE_INTERVALS = ['1d', '1w', '1mo'];
+const EXPLORE_SORTS = ['none', 'desc', 'asc'];
+const EXPLORE_TOPNS = [5, 10];
+/** Tampilan Explore → parameter alamat. Pilihan baru (interval, banding, urut, top) ikut tersimpan. */
+exports.exploreParams = ({ dataset, row, col, measures, range, filters, interval, compare, sort, topN }) => ({
   model: dataset,
   ...(row ? { baris: row } : {}),
   ...(col ? { kolom: col } : {}),
-  ukuran: measures.slice(0, MAX_EXPLORE_MEASURES).join(','),
-  ...exports.viewParams({ range, filters })
+  ukuran: (measures || []).slice(0, MAX_EXPLORE_MEASURES).join(','),
+  ...(interval ? { interval } : {}),
+  ...exports.viewParams({ range, filters, compare }),
+  ...(sort && sort !== 'none' ? { urut: sort } : {}),
+  ...(topN ? { top: String(topN) } : {})
 });
-/** Kebalikannya. → null bila model tidak ada atau akun ini tidak boleh membukanya. */
+/** Kebalikannya. → null bila model tidak ada atau akun ini tidak boleh membukanya.
+ *  Nilai baru yang tidak valid jatuh ke bawaan; tautan lama tanpa parameter baru tetap jalan. */
 exports.readExploreParams = (params, st) => {
   const ds = st.datasets.find(d => d.id === (params || {}).model);
   if (!ds || modelAccess(st, ds.id) !== 'ok') return null;
   const F = fieldsOf(ds, st.measures, st.calcs);
   const dims = F.dims.map(d => d.id), ids = [...F.measures, ...F.calcs].map(m => m.id);
   const pick = v => dims.includes(v) ? v : null;
+  const top = +(params || {}).top;
   return {
     ...exports.readViewParams(params, dims),
     dataset: ds.id,
     row: pick(params.baris),
     col: params.kolom !== params.baris ? pick(params.kolom) : null,
-    measures: [...new Set(String(params.ukuran || '').split(','))].filter(id => ids.includes(id)).slice(0, MAX_EXPLORE_MEASURES)
+    measures: [...new Set(String(params.ukuran || '').split(','))].filter(id => ids.includes(id)).slice(0, MAX_EXPLORE_MEASURES),
+    interval: EXPLORE_INTERVALS.includes((params || {}).interval) ? params.interval : null,
+    sort: EXPLORE_SORTS.includes((params || {}).urut) ? params.urut : 'none',
+    topN: EXPLORE_TOPNS.includes(top) ? top : 0
   };
 };
 const dimLabelOf = id => (BI_DIMS.find(d => d.id === id) || { label: 'tidak dikenal' }).label;
@@ -3043,6 +3106,21 @@ function effectiveQuestionFields(question) {
   }
   return { dims, measures, filters };
 }
+// Urutkan menurut metrik pertama lalu potong Top N pada baris hasil. Dipakai
+// bersama oleh visual, tabel, CSV Explore, dan visual tersimpan supaya angkanya
+// sama. Baris waktu tidak memakai ini (sumbu waktu tetap kronologis).
+function rankRows(rows, { sort = 'none', topN = 0, measure = null } = {}) {
+  let out = rows;
+  if (measure && sort && sort !== 'none') {
+    const desc = sort === 'desc';
+    out = out.slice().sort((a, b) => desc
+      ? ((b[measure] == null ? -Infinity : b[measure]) - (a[measure] == null ? -Infinity : a[measure]))
+      : ((a[measure] == null ? Infinity : a[measure]) - (b[measure] == null ? Infinity : b[measure])));
+  }
+  if (topN > 0) out = out.slice(0, topN);
+  return out;
+}
+exports.rankRows = rankRows;
 function sortQuestionRows(rows, order, dims) {
   // Nilai kosong selalu di akhir, ke arah mana pun diurutkan.
   const keys = order.map(o => ({ ...o, compare: o.by || (dims.includes(o.id) ? dimSort(o.id) : (a, b) => a - b) }));
