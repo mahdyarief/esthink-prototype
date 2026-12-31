@@ -97,33 +97,40 @@ App.page('esthink-bi-model', async function (el, ctx) {
       body: h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px">${tableCards}</div>`
     });
 
-    var originCard = '';
+    // ── asal model ──
+    var origin = SH.modelOrigin(ds);
+    var pipe = ds.pipelineId ? P.pipelinesOf(st).find(function (p) { return p.id === ds.pipelineId; }) : null;
+    var link = function (page, params, label) { return h`<a class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:0;color:var(--cyan)" data-bi-model-origin-link href="#/${page}${params ? '?' + new URLSearchParams(params).toString() : ''}">${label} ${App.icon('ArrowRight', 12)}</a>`; };
+    var health = ds.health && ds.health.kind !== 'ok' ? ds.health : null;
+    var from = origin === 'pipeline' ? {
+      icon: 'Sliders', title: 'Pipeline ' + (pipe ? pipe.name : ds.name),
+      note: [ds.refreshedAt && 'Terakhir dijalankan ' + ds.refreshedAt, pipe && pipe.schedule && 'Jadwal: ' + pipe.schedule].filter(Boolean).join(' · '),
+      link: pipe && SH.can('prep.view') ? link('esthink-bi-prep', { pipe: pipe.id }, 'Buka di Data Prep') : ''
+    } : origin === 'question' ? {
+      icon: 'FileSearch', title: 'Question ' + (question ? question.name : ds.questionId || '—'),
+      note: [fresh && fresh.text, 'Belum tersertifikasi'].filter(Boolean).join(' · '),
+      link: question && SH.can('question.create') ? link('esthink-bi-question', { open: question.id }, 'Buka Question') : ''
+    } : origin === 'upload' ? {
+      icon: 'Upload', title: 'File ' + (ds.fileName || ds.name), note: 'Unggah ulang file bila isinya berubah.', link: ''
+    } : {
+      icon: 'Database', title: 'Contoh bawaan', note: 'Tersedia sejak awal, langsung dari sumber data tanpa lewat Data Prep.', link: ''
+    };
+    var sourceIds = pipe ? pipe.nodes.filter(function (n) { return n.kind === 'source'; }).map(function (n) { return n.config.connId; })
+      : source ? [source.id] : ds.tables.map(function (t) { return B.BI_TABLES[t].source; });
+    var sourceRows = Array.from(new Set(sourceIds.filter(Boolean))).map(function (id) {
+      var s = (st.sources || []).find(function (x) { return x.id === id; });
+      return h`<div><div style="font-size:12.5px;font-weight:600;overflow-wrap:anywhere">${srcName(id)}</div>${s && s.lastSync ? h`<div style="font-size:11px;color:var(--text-300)">Diperbarui ${s.lastSync}</div>` : ''}</div>`;
+    });
+    var rowTotal = ds.tables.reduce(function (n, t) { return n + B.BI_TABLES[t].rows.length; }, 0);
+    var originCell = function (label, body) { return h`<div style="min-width:0"><div style="font-size:11px;color:var(--text-300);margin-bottom:4px">${label}</div>${body}</div>`; };
+    var originCard = h`<section class="card" aria-label="Asal model" data-bi-model-origin="${origin}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px 24px;padding:12px 14px;margin-bottom:10px">
+      ${originCell('Asal model', h`<div style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:600;overflow-wrap:anywhere">${App.icon(from.icon, 13, { style: 'flex:none' })}<span>${from.title}</span></div><div style="font-size:11px;color:var(--text-300);line-height:1.5">${from.note}</div>${health ? h`<div style="font-size:11.5px;color:var(--warn);margin-top:2px">${P.healthText(health)}</div>` : ''}${from.link}`)}
+      ${originCell('Sumber data', h`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px">${sourceRows.length ? sourceRows : '—'}</div>${SH.can('source.edit') ? link('esthink-sources', null, 'Buka Data Source') : ''}`)}
+      ${originCell('Isi data', h`<div style="font-size:12.5px;font-weight:600">${ds.tables.length} tabel · ${rowTotal.toLocaleString('id-ID')} baris</div><div style="font-size:11px;color:var(--text-300);line-height:1.5">${ds.tables.map(function (t) { return B.BI_TABLES[t].label; }).join(', ')}</div>`)}
+    </section>`;
+
     var freshCard = '';
     if (isQuestion) {
-      var qName = question ? question.name : (ds.questionId || '—');
-      var qVal = question
-        ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="padding:0;color:var(--cyan)" data-bi-model-open-q="${question.id}">${App.icon('FileSearch', 12)} ${qName}</button>`
-        : qName;
-      var sourceName = source ? source.name : (ds.sourceId || '—');
-      var mdlTb = ds.tables[0] ? B.BI_TABLES[ds.tables[0]] : null;
-      var tableName = (question && question.table) || (mdlTb && mdlTb.name) || (ds.tables || []).join(', ');
-      var originCell = function (label, value) {
-        return h`<div><div style="font-size:10.5px;color:var(--text-300);margin-bottom:3px">${label}</div><div style="font-size:12.5px;color:var(--text-100);line-height:1.45">${value}</div></div>`;
-      };
-      originCard = ui.sectionCard({
-        title: 'Asal Model',
-        sub: 'Model ini dibuat dari Question di Analytics Studio',
-        style: 'gap:0;margin-bottom:10px',
-        body: h`<div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${SH.pill('Belum tersertifikasi', 'warn')}${B.orgDataOf(ds) ? SH.pill('Data organisasi', 'neutral') : (unmapped ? SH.pill('Belum dipetakan ke outlet', 'warn') : '')}</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
-            ${originCell('Question', qVal)}
-            ${originCell('Sumber', sourceName)}
-            ${originCell('Tabel', tableName)}
-          </div>
-        </div>`
-      });
-
       var srcConnector = source ? String(source.connector || '').toLowerCase() : '';
       var scheduleOnly = B.isScheduleOnlyConnector ? B.isScheduleOnlyConnector(srcConnector) : B.isFileLikeConnector(srcConnector);
       var curMode = scheduleOnly || ds.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
@@ -308,8 +315,8 @@ App.page('esthink-bi-model', async function (el, ctx) {
       domain: 'Analytics Studio',
       subtitle: SUBTITLE,
       actions: actions,
-      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar({ dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}${changes ? h`<div role="status" data-bi-model-draft style="font-size:12.5px;color:var(--text-200);margin-bottom:10px">${changes} perubahan belum diterbitkan. Laporan masih memakai versi ${ds.version}.</div>` : ''}${warnCard}${columnsCard}${securityCard}${usageCard}
-        <details class="card" data-bi-model-detail style="display:block;margin-top:10px;padding:12px 14px"${detailOpen ? ' open' : ''}><summary style="cursor:pointer;font-size:12.5px;font-weight:600">Detail teknis: asal data, tabel${ds.tables.length > 1 ? ', dan relasi' : ''}</summary><div style="margin-top:12px">${originCard}${locationCard}${freshCard}${tablesCard}${relCard}</div></details></div>`
+      body: h`<div><style>@media (min-width:601px){.bi-model-table{width:100%;max-width:100%;table-layout:fixed}.bi-model-table th,.bi-model-table td{white-space:normal!important;overflow-wrap:anywhere}.bi-model-table select{max-width:100%}}</style>${SH.stepBar({ dataset: ds.id }, SH.can('metric.create') ? { id: 'esthink-bi-metric', label: 'Metric Builder', params: { dataset: ds.id } } : null)}${changes ? h`<div role="status" data-bi-model-draft style="font-size:12.5px;color:var(--text-200);margin-bottom:10px">${changes} perubahan belum diterbitkan. Laporan masih memakai versi ${ds.version}.</div>` : ''}${originCard}${warnCard}${columnsCard}${securityCard}${usageCard}
+        <details class="card" data-bi-model-detail style="display:block;margin-top:10px;padding:12px 14px"${detailOpen ? ' open' : ''}><summary style="cursor:pointer;font-size:12.5px;font-weight:600">Detail teknis: tabel${ds.tables.length > 1 ? ' dan relasi' : ''}</summary><div style="margin-top:12px">${locationCard}${freshCard}${tablesCard}${relCard}</div></details></div>`
     }));
   }
 
@@ -319,8 +326,6 @@ App.page('esthink-bi-model', async function (el, ctx) {
     if (stepBtn) { ctx.navigate(stepBtn.dataset.biStep, stepBtn.dataset.biStep === 'esthink-bi-metric' ? { dataset: dsId } : {}); return; }
     if (t.closest && t.closest('[data-bi-model-to-security]')) { el.querySelector('[data-bi-model-security]').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     if (t.closest && t.closest('[data-bi-model-discard]')) { studio.update(function (s) { return B.discardModelDraft(s, dsId); }); return; }
-    var openQ = t.closest && t.closest('[data-bi-model-open-q]');
-    if (openQ) { App.navigate('esthink-bi-question', { open: openQ.getAttribute('data-bi-model-open-q') }); return; }
     if (t.closest && t.closest('[data-bi-model-use-builder]')) { if (!SH.can('dashboard.create')) { ui.toast('error', 'Akun ini tidak berhak membuka Report Builder.'); return; } App.navigate('esthink-bi-builder', { newReport: 1, dataset: dsId }); return; }
     if (t.closest && t.closest('[data-bi-model-mark-orgdata]')) {
       if (!canEditModel()) { ui.toast('error', 'Akun ini tidak berhak menandai model.'); return; }
