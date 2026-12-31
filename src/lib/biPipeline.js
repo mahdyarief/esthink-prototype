@@ -41,6 +41,14 @@ function parseNumericText(v) {
   var n = Number(s);
   return isFinite(n) ? n : null;
 }
+const CODE_NAME = /(^|_)(id|kode|no|nomor|telepon|hp|nik)(_|$)/i;
+/** Kolom teks yang isinya angka (minimal 90%). Kode dan nomor, juga yang berawalan nol, memang teks. */
+exports.numericTextColumns = (columns, rows) => columns.filter(c => {
+  if (c.type !== 'text' || CODE_NAME.test(c.name)) return false;
+  const vals = rows.map(r => r[c.name]).filter(v => !blank(v));
+  // Beberapa isi yang salah tetap dianggap kolom angka: justru itu yang membuatnya terbaca teks.
+  return vals.length > 0 && vals.filter(v => !/^0\d/.test(String(v).trim()) && parseNumericText(v) !== null).length >= vals.length * .9;
+}).map(c => c.name);
 function isDateValue(v) { var s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}/.test(s) || /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(s); }
 function buildModelTableFromRows(colNames, rawMatrix) {
   var cols = colNames.map(function (n) { return { name: String(n), label: String(n), type: 'text' }; });
@@ -842,6 +850,16 @@ exports.addNode = (pipeline, kind, afterId, withId) => {
   // Cabang yang bercabang dari celah itu sendiri tidak bisa mengisinya.
   if (gap && upstream(p, n.id).indexOf(gap) < 0) gap.inputs.push(n.id);
   return orderTo(p, n.id) ? { pipeline: p, nodeId: n.id } : no;
+};
+/** Jadikan kolom teks ini angka di akhir alur, sebelum Periksa. nodeId null bila tidak ada yang perlu diubah. */
+exports.castToNumber = (state, pipeline, names) => {
+  const last = nodeOf(pipeline, (targetNode(pipeline) || { inputs: [] }).inputs[0]), endId = last && (last.kind === 'check' ? last.inputs[0] : last.id);
+  const cols = ((endId && shapeOf(state, pipeline)[endId]) || EMPTY).columns.filter(c => c.type === 'text' && names.indexOf(c.name) >= 0).map(c => ({ col: c.name, type: 'number' }));
+  if (!cols.length) return { pipeline, nodeId: null };
+  const r = nodeOf(pipeline, endId).kind === 'cast' ? { pipeline: clone(pipeline), nodeId: endId } : exports.addNode(pipeline, 'cast', endId);
+  const config = r.nodeId && nodeOf(r.pipeline, r.nodeId).config;
+  if (config) config.cols = config.cols.filter(x => !cols.some(c => c.col === x.col)).concat(cols);
+  return r;
 };
 exports.removeNode = (pipeline, id) => {
   const p = clone(pipeline), gone = nodeOf(p, id);

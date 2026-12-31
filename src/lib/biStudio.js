@@ -3943,6 +3943,30 @@ function syncModelTables(state) {
   return state;
 }
 exports.syncModelTables = syncModelTables;
+
+// ── Draf Model Data ───────────────────────────────────────────────────────────
+// Perubahan model disimpan di dataset.modelDraft = { agg, label, desc } per id, dan baru berlaku saat diterbitkan.
+const MODEL_LIVE = {
+  agg: (state, ds, id) => ((state.measures || []).find(m => m.id === id) || {}).agg || 'sum',
+  label: (state, ds, id) => ((ds.columns || []).find(c => c.id === id) || {}).label || '',
+  desc: (state, ds, id) => ((ds.columns || []).find(c => c.id === id) || {}).desc || ''
+};
+const withDataset = (state, id, fn) => ({ ...state, datasets: state.datasets.map(d => d.id === id ? fn(d) : d) });
+exports.modelDraftCount = ds => Object.values(ds.modelDraft || {}).reduce((n, x) => n + Object.keys(x).length, 0);
+/** Catat satu perubahan; nilai yang kembali sama dengan versi terbit dihapus dari draf. */
+exports.editModel = (state, dsId, field, id, value) => withDataset(state, dsId, ds => {
+  const part = { ...(ds.modelDraft || {})[field], [id]: value };
+  if (value === MODEL_LIVE[field](state, ds, id)) delete part[id];
+  return { ...ds, modelDraft: { ...ds.modelDraft, [field]: part } };
+});
+exports.discardModelDraft = (state, dsId) => withDataset(state, dsId, ({ modelDraft, ...ds }) => ds);
+/** Keadaan setelah draf diterapkan, tanpa menaikkan versi. Dipakai juga untuk pratinjau. */
+exports.applyModelDraft = (state, dsId) => {
+  const { agg = {}, label = {}, desc = {} } = (state.datasets.find(d => d.id === dsId) || {}).modelDraft || {};
+  const next = withDataset(exports.discardModelDraft(state, dsId), dsId, ds => ds.columns ? { ...ds, columns: ds.columns.map(c => ({ ...c, label: label[c.id] ?? c.label, desc: desc[c.id] ?? c.desc })) } : ds);
+  return { ...next, measures: (state.measures || []).map(m => agg[m.id] || label[m.id] ? { ...m, agg: agg[m.id] || m.agg, label: label[m.id] || m.label } : m) };
+};
+exports.publishModel = (state, dsId) => withDataset(exports.applyModelDraft(state, dsId), dsId, ds => ({ ...ds, version: (ds.version || 1) + 1, status: 'Terbit', updated: '25 Nov 2026' }));
 function freshness(datasetOrSource, state) {
   const obj = datasetOrSource || {};
   const sources = (state && state.sources) || [];
