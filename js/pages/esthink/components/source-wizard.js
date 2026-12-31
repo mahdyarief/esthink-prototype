@@ -6,8 +6,9 @@
   var B0 = App.libSync('lib/biStudio.js'), W0 = App.libSync('lib/biWarehouse.js');
 
   var DEFAULT_PORT = W0.DEFAULT_PORT;
-  var ICON = { esthink: 'Boxes', esopt: 'Server', file: 'FileSpreadsheet', gsheet: 'Grid3x3' };
+  var ICON = { esthink: 'Boxes', esopt: 'Server', file: 'FileSpreadsheet', gsheet: 'Grid3x3', api: 'Globe' };
   var WSTEPS = ['Jenis sumber', 'Koneksi', 'Pilih tabel', 'Mode data'];
+  var REST_STEPS = ['Jenis sumber', 'Koneksi', 'Pratinjau JSON & kolom', 'Mode data'];
   var TARGET_WSTEPS = ['Koneksi', 'Pilih skema', 'Ringkasan'];
   var SCHEMAS = [['raw', W0.LAYER_LABEL.raw, 'Salinan data asli, tanpa kolom data pribadi'], ['ods', W0.LAYER_LABEL.ods, 'Data gabungan yang sudah dibersihkan'], ['mart', W0.LAYER_LABEL.mart, 'Tabel siap pakai untuk model dan dashboard']];
   var CANDIDATE_TABLES = {
@@ -35,7 +36,7 @@
     timeout: ['fail', 'Tes koneksi timeout setelah 30 detik.']
   };
   // Rahasia tidak pernah masuk objek sumber dan dikosongkan saat wizard ditutup atau disimpan.
-  var SECRET_KEYS = ['pass', 'sshSecret', 'sshPassphrase', 'sshKnownHosts', 'sslRootCert', 'sslClientCert', 'sslKey', 'sslKeyPassword', 'sslCert', 'adClientSecret', 'adClientCert', 'adClientCertPassword', 'adClientKey', 'adClientKeyPassword'];
+  var SECRET_KEYS = ['pass', 'restSecret', 'sshSecret', 'sshPassphrase', 'sshKnownHosts', 'sslRootCert', 'sslClientCert', 'sslKey', 'sslKeyPassword', 'sslCert', 'adClientSecret', 'adClientCert', 'adClientCertPassword', 'adClientKey', 'adClientKeyPassword'];
 
   // Data contoh prototipe: formulir langsung terisi supaya alur demo tidak perlu mengetik.
   var SAMPLE_MOCK = 'sandi-contoh';
@@ -64,6 +65,7 @@
   function sampleFields(connector) {
     var extra = SAMPLES[connector] || {};
     if (connector === 'gsheet' && sg()) extra = Object.assign({}, extra, { gsheetUrl: sg().sampleUrl() });
+    if (connector === 'api' && sr()) extra = Object.assign({ name: 'REST API · Order Eksternal' }, extra, sr().sampleFields());
     return Object.assign({}, SAMPLE_COMMON, extra);
   }
   function applySample(form, connector) {
@@ -85,7 +87,7 @@
   }
 
   function isTarget(wiz) { return isDbConnector(wiz.connector) && wiz.form.role === 'target'; }
-  function stepNames(wiz) { return isTarget(wiz) ? TARGET_WSTEPS : WSTEPS; }
+  function stepNames(wiz) { return isTarget(wiz) ? TARGET_WSTEPS : (wiz.connector === 'api' ? REST_STEPS : WSTEPS); }
   // Tujuan selalu database, jadi wizard-nya mulai dari wiz.step 2 (Koneksi).
   function firstStep(wiz) { return isTarget(wiz) ? 2 : 1; }
   function stepNo(wiz) { return wiz.step - firstStep(wiz) + 1; }
@@ -103,9 +105,12 @@
     for (var i = 0; i < CACHE_OPTIONS.length; i++) if (CACHE_OPTIONS[i][0] === n) return CACHE_OPTIONS[i][1];
     return n >= 60 ? Math.round(n / 60) + ' menit' : n + ' detik';
   }
-  function isDbConnector(key) { return !!key && key !== 'esopt' && !B0.isFileLikeConnector(key); }
+  // Hanya database SQL yang dikelola sebagai konektor database; REST API, ESOPT,
+  // berkas, Google Sheets, dan MongoDB bukan konektor database di wizard ini.
+  function isDbConnector(key) { return isDbType(key); }
   function sf() { return window.__sourceFile; }
   function sg() { return window.__sourceGsheet; }
+  function sr() { return window.__sourceRest; }
   function actorName(B) {
     try {
       var i = B && typeof B.currentAccountInfo === 'function' ? B.currentAccountInfo() : null;
@@ -205,6 +210,21 @@
     return (schemas || []).reduce(function (acc, sc) { return acc.concat(sc.tables); }, []);
   }
 
+  function restSlug(text) {
+    return String(text == null ? '' : text).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'data';
+  }
+  function restTableIdFor(form) {
+    var base = 'rest_' + restSlug(form && form.restTable);
+    if (!B0.BI_TABLES || !B0.BI_TABLES[base]) return base;
+    var n = 2;
+    while (B0.BI_TABLES[base + '_' + n]) n++;
+    return base + '_' + n;
+  }
+  function restMapReady(wiz) {
+    if (wiz.connector !== 'api' || !sr()) return false;
+    return !sr().mappingError(wiz.restMap);
+  }
+
   // Pilihan tabel jenis lain tetap diingat, tetapi hanya tabel milik jenis ini yang dipakai.
   function chosenTables(wiz) {
     if (wiz.connector === 'postgres') {
@@ -224,6 +244,7 @@
       var knownTabs = (wiz.tabs || []).map(function (t) { return t.name; });
       return wiz.form.tables.filter(function (t) { return knownTabs.indexOf(t) >= 0; });
     }
+    if (wiz.connector === 'api') return restMapReady(wiz) ? [restTableIdFor(wiz.form)] : [];
     var known = CANDIDATE_TABLES[wiz.connector] || [];
     return wiz.form.tables.filter(function (t) { return known.indexOf(t) >= 0; });
   }
@@ -231,7 +252,7 @@
   function wizardCanNext(wiz) {
     if (!wiz) return false;
     if (wiz.step === 1) return !!wiz.connector;
-    var isEsopt = wiz.connector === 'esopt', isFile = wiz.connector === 'file', isGsheet = wiz.connector === 'gsheet';
+    var isEsopt = wiz.connector === 'esopt', isFile = wiz.connector === 'file', isGsheet = wiz.connector === 'gsheet', isApi = wiz.connector === 'api';
     if (wiz.step === 2) {
       if (!String(wiz.form.name || '').trim()) return false;
       if (isEsopt) return true;
@@ -239,7 +260,7 @@
         var up = wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
         return !!(up && !up.fileError && up.valid.length > 0);
       }
-      if (isGsheet) return wiz.test === 'ok';
+      if (isGsheet || isApi) return wiz.test === 'ok';
       return wiz.test === 'ok';
     }
     if (wiz.step === 3) return (isTarget(wiz) ? wiz.form.schemas : chosenTables(wiz)).length > 0;
@@ -306,10 +327,76 @@
     </div>`;
   }
 
+  function restStepHtml(wiz) {
+    var f = wiz.form, S = sr();
+    if (!S) return '';
+    var mode = f.restAuthMode === 'bearer' ? 'bearer' : 'api-key';
+    var pag = S.paginationModes().some(function (x) { return x[0] === f.restPagination; }) ? f.restPagination : 'page';
+    return h`<div style="grid-column:1/-1">
+      <div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'info', body: 'Simulasi read-only: tidak ada request HTTP nyata, kredensial dummy tidak disimpan atau dicatat, dan data contoh tidak masuk DB ESTHINK.' })}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+        ${ui.field({ label: 'Endpoint HTTPS (GET)', required: true, span: 1, hint: 'Hanya URL HTTPS metode GET. Parameter ditulis terpisah di bawah.', control: h`<input data-source-field="wiz-restUrl" value="${f.restUrl || ''}" placeholder="https://api.perusahaan.co.id/v1/orders" class="input" autocomplete="off">` })}
+        ${ui.field({ label: 'Metode autentikasi', required: true, span: 1, hint: 'Kredensial dummy hanya untuk simulasi.', control: h`<select data-source-field="wiz-restAuthMode" class="select">${S.authModes().map(function (x) { return h`<option value="${x[0]}"${mode === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+        ${mode === 'api-key' ? h`
+          ${ui.field({ label: 'Header API Key', required: true, span: 1, hint: 'Nama header yang membawa kunci, mis. X-API-Key.', control: h`<input data-source-field="wiz-restHeader" value="${f.restHeader || ''}" placeholder="X-API-Key" class="input" autocomplete="off">` })}
+          ${ui.field({ label: 'API Key (dummy)', required: true, span: 1, hint: 'Dikosongkan saat wizard ditutup atau disimpan; tidak masuk objek sumber.', control: h`<input type="password" data-source-field="wiz-restSecret" value="${f.restSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+        ` : ui.field({ label: 'Bearer token (dummy)', required: true, span: 1, hint: 'Dikirim sebagai Authorization: Bearer <token> pada implementasi nyata nanti; dikosongkan saat ditutup atau disimpan.', control: h`<input type="password" data-source-field="wiz-restSecret" value="${f.restSecret || ''}" placeholder="••••••••" class="input" autocomplete="off">` })}
+        ${ui.field({ label: 'Parameter kueri', span: 1, hint: 'Satu parameter per baris: nama=nilai. Nilai yang tampak rahasia tidak disimpan.', control: h`<textarea rows="2" data-source-field="wiz-restParams" class="textarea" style="resize:vertical">${f.restParams || ''}</textarea>` })}
+        ${ui.field({ label: 'Header permintaan', span: 1, hint: 'Satu header per baris: nama=nilai. Header sensitif seperti Authorization dan Cookie tidak disimpan.', control: h`<textarea rows="2" data-source-field="wiz-restHeaders" class="textarea" style="resize:vertical">${f.restHeaders || ''}</textarea>` })}
+        ${ui.field({ label: 'Paginasi', required: true, span: 1, control: h`<select data-source-field="wiz-restPagination" class="select">${S.paginationModes().map(function (x) { return h`<option value="${x[0]}"${pag === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
+        ${pag !== 'none' ? ui.field({ label: pag === 'cursor' ? 'Parameter cursor' : 'Parameter halaman/offset', required: true, span: 1, control: h`<input data-source-field="wiz-restPageParam" value="${f.restPageParam || ''}" placeholder="${pag === 'cursor' ? 'cursor' : pag === 'offset' ? 'offset' : 'page'}" class="input" autocomplete="off">` }) : ''}
+        ${pag !== 'none' ? ui.field({ label: pag === 'cursor' ? 'Parameter ukuran (opsional)' : 'Parameter ukuran halaman', span: 1, control: h`<input data-source-field="wiz-restSizeParam" value="${f.restSizeParam || ''}" placeholder="${pag === 'offset' ? 'limit' : 'per_page'}" class="input" autocomplete="off">` }) : ''}
+        ${pag !== 'none' ? ui.field({ label: 'Ukuran halaman', required: true, span: 1, control: h`<input data-source-field="wiz-restPageSize" value="${f.restPageSize || ''}" placeholder="100" class="input" inputmode="numeric">` }) : ''}
+      </div>
+    </div>`;
+  }
+
+  function restPreviewHtml(wiz) {
+    var f = wiz.form, S = sr();
+    if (!S) return '';
+    var map = wiz.restMap || (wiz.restMap = S.defaultMapping());
+    var records = S.sampleRecords();
+    var sampleFirst = records[0] || {};
+    var err = S.mappingError(map);
+    var pretty = JSON.stringify(S.previewResponse(), null, 2);
+    return h`<div data-wiz-rest-step style="display:grid;gap:12px">
+      <div>${ui.inlineNotice({ tone: 'info', body: 'Pratinjau JSON dan pemetaan kolom memakai data contoh simulasi. Tidak ada request nyata ke endpoint.' })}</div>
+      ${ui.field({ label: 'Nama tabel', required: true, span: 1, hint: 'Dipakai sebagai nama tabel sumber di pipeline, Question, dan Model.', control: h`<input data-source-field="wiz-restTable" value="${f.restTable || ''}" placeholder="orders" class="input" autocomplete="off">` })}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;align-items:start">
+        <div data-wiz-rest-preview>
+          <div style="font-size:12px;font-weight:600;margin-bottom:4px">Pratinjau JSON (simulasi)</div>
+          <div style="font-size:11px;color:var(--text-300);margin-bottom:6px">Root data: <span style="font-family:var(--font-mono)">${f.restRoot || S.root()}</span> · ${records.length} baris contoh · paginasi ${S.paginationLabel(f.restPagination)}</div>
+          <pre style="max-height:260px;overflow:auto;margin:0;padding:8px 10px;border:1px solid var(--border-dim);border-radius:6px;background:var(--bg-overlay);font-family:var(--font-mono);font-size:10.5px;line-height:1.5">${pretty}</pre>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:600;margin-bottom:4px">Pemetaan kolom</div>
+          <div style="font-size:11px;color:var(--text-300);margin-bottom:6px">Centang field yang dipakai, lalu atur nama kolom dan tipe datanya.</div>
+          <div style="overflow-x:auto;border:1px solid var(--border-dim);border-radius:6px">
+            <table class="table dtable" data-wiz-rest-mapping>
+              <thead><tr><th>Pakai</th><th>Field JSON</th><th>Kolom</th><th>Tipe</th><th>Contoh</th></tr></thead>
+              <tbody>${map.map(function (item, i) {
+                var sampleVal = S.valueAt(sampleFirst, item.path);
+                var shown = sampleVal == null ? '—' : String(sampleVal);
+                return h`<tr data-rest-map-row="${i}">
+                  <td><input type="checkbox" data-rest-map-include="${i}"${item.include !== false ? ' checked' : ''} aria-label="Pakai field ${item.path}" style="width:16px;height:16px"></td>
+                  <td style="font-family:var(--font-mono);font-size:11px;overflow-wrap:anywhere">${item.path}</td>
+                  <td><input class="input" data-rest-map-name="${i}" value="${item.name || ''}" aria-label="Nama kolom ${item.path}" style="padding:4px 8px;min-width:100px"></td>
+                  <td><select class="select" data-rest-map-type="${i}" aria-label="Tipe kolom ${item.path}" style="padding:4px 24px 4px 8px;min-width:90px">${B0.COLUMN_TYPES.map(function (t) { return h`<option value="${t[0]}"${(item.type || 'text') === t[0] ? ' selected' : ''}>${t[1]}</option>`; })}</select></td>
+                  <td style="font-size:10.5px;color:var(--text-300);overflow-wrap:anywhere">${shown}</td>
+                </tr>`;
+              })}</tbody>
+            </table>
+          </div>
+          <div role="alert" data-wiz-rest-map-error style="margin-top:6px;font-size:11.5px;color:var(--down);display:${err ? 'block' : 'none'}">${err}</div>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function wizardBody(wiz, B) {
     var f = wiz.form;
     var c = (B && B.BI_CONNECTORS || []).filter(function (x) { return x.key === wiz.connector; })[0] || null;
-    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isGsheet = wiz.connector === 'gsheet', isDb = isDbConnector(wiz.connector);
+    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isGsheet = wiz.connector === 'gsheet', isDb = isDbConnector(wiz.connector), isApi = wiz.connector === 'api';
     var bar = stepsBar(stepNo(wiz), stepNames(wiz)), target = isTarget(wiz);
 
     if (wiz.step === 1) {
@@ -418,8 +505,9 @@
 
       var simOptions = isGsheet
         ? (sg() ? sg().testOptions() : [['ok', 'Berhasil']])
-        : (target ? TEST_SIM.concat([['nowrite', 'Tidak punya izin tulis']]) : TEST_SIM);
-      var testBits = isDb || isGsheet ? h`
+        : isApi ? (sr() ? sr().testOptions() : [['ok', 'Berhasil']])
+          : (target ? TEST_SIM.concat([['nowrite', 'Tidak punya izin tulis']]) : TEST_SIM);
+      var testBits = isDb || isGsheet || isApi ? h`
         <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:8px">
           ${ui.field({ label: 'Simulasikan hasil tes', span: 1, control: h`<select data-source-field="wiz-sim" class="select">${simOptions.map(function (x) { return h`<option value="${x[0]}"${f.sim === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` })}
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -428,12 +516,13 @@
           </div>
         </div>` : '';
       return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
-        ${isDb ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Jenis database', span: 1, control: h`<select data-source-field="wiz-dbType" class="select">${dbTypes(B).map(function (x) { return h`<option value="${x.key}"${wiz.connector === x.key ? ' selected' : ''}>${x.name}</option>`; })}</select>` })}</div>` : ''}
+        ${isDb ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Jenis database', span: 1, control: h`<select data-source-field="wiz-dbType" class="select">${dbTypes(B).map(function (x) { return h`<option value="${x.key}"${wiz.connector === x.key ? ' selected' : ''}>${x.name}</option>`; })}${!target && !wiz.targetOnly && B0.DB_TYPE_SOON ? B0.DB_TYPE_SOON.map(function (x) { return h`<option value="${x.key}" disabled>${x.name} (Menyusul)</option>`; }) : ''}</select>` })}</div>` : ''}
         ${isDb && !wiz.targetOnly ? h`<div style="grid-column:1/-1">${ui.field({ label: 'Kegunaan', span: 1, control: h`<select data-source-field="wiz-role" class="select" style="max-width:100%"><option value="source"${target ? '' : ' selected'}>Sumber (hanya baca)</option><option value="target"${target ? ' selected' : ''}>Tujuan (boleh ditulis, perlu persetujuan admin)</option></select>` })}</div>` : ''}
-        ${ui.field({ label: target ? 'Nama tujuan' : 'Nama sumber', required: true, span: 1, control: h`<input data-source-field="wiz-name" value="${f.name || ''}" placeholder="${target ? 'mis. Gudang Data' : (c ? c.name : '') + ' · mis. ERP Penjualan'}" class="input">` })}
+        ${ui.field({ label: target ? 'Nama tujuan' : 'Nama sumber', required: true, span: 1, control: h`<input data-source-field="wiz-name" value="${f.name || ''}" placeholder="${target ? 'mis. Gudang Data' : (c ? c.name : '') + (isApi ? ' · mis. Order Eksternal' : ' · mis. ERP Penjualan')}" class="input">` })}
         ${isEsopt ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Modul ESOPT berada di platform yang sama, jadi tidak perlu kredensial. Hak akses mengikuti lisensi modul tenant.' })}</div>` : ''}
         ${isFile ? fileStepHtml(wiz) : ''}
         ${isGsheet ? gsheetStepHtml(wiz) : ''}
+        ${isApi ? restStepHtml(wiz) : ''}
         ${isDb ? h`
           ${ui.field({ label: 'Host', required: true, span: 1, control: h`<input data-source-field="wiz-host" value="${f.host || ''}" placeholder="db.perusahaan.co.id" class="input" autocomplete="off">` })}
           ${ui.field({ label: 'Port', required: !isMssql, span: 1, hint: isMssql ? 'Kosongkan untuk dynamic port; port standar 1433.' : '', control: h`<input data-source-field="wiz-port" value="${f.port || ''}" placeholder="${DEFAULT_PORT[wiz.connector] || DEFAULT_PORT.postgres}" class="input" inputmode="numeric">` })}
@@ -469,6 +558,7 @@
     }
 
     if (wiz.step === 3) {
+      if (wiz.connector === 'api') return h`${bar}${restPreviewHtml(wiz)}`;
       if (wiz.connector === 'postgres') {
         if (wiz.schemaLoad !== 'done') {
           return h`${bar}<div role="status" data-wiz-schema-loading style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-200);min-height:60px">${App.icon('Loader2', 14)} Membaca skema dan tabel dari database…</div>`;
@@ -552,7 +642,7 @@
     var modeField = ui.field({ label: 'Mode data', span: 1, control: h`<select data-source-field="wiz-mode" class="select">${allowed.map(function (m) { return h`<option value="${m}"${f.mode === m ? ' selected' : ''}>${modeLabel[m]}</option>`; })}</select>` });
     var cacheField = f.mode === 'Live' ? ui.field({ label: 'Durasi cache', span: 1, control: h`<select data-source-field="wiz-cache" class="select">${CACHE_OPTIONS.map(function (x) { return h`<option value="${x[0]}"${Number(f.cacheSec) === x[0] ? ' selected' : ''}>${x[1]}</option>`; })}</select>` }) : '';
     var freqField = f.mode === 'Terjadwal' ? ui.field({ label: 'Frekuensi', span: 1, control: h`<select data-source-field="wiz-freq" class="select">${B0.SYNC_OPTIONS.map(function (x) { return h`<option value="${x}"${f.freq === x ? ' selected' : ''}>${x}</option>`; })}</select>` }) : '';
-    var manualNote = f.mode === 'Manual' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Data dimuat manual oleh Org Admin; tidak ada sinkron otomatis.' })}</div>` : '';
+    var manualNote = f.mode === 'Manual' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: isApi ? 'Sinkron manual dipicu Org Admin dari tabel Sumber Data; tidak ada sinkron otomatis.' : 'Data dimuat manual oleh Org Admin; tidak ada sinkron otomatis.' })}</div>` : '';
     var syncNote = f.mode === 'Terjadwal' ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: 'Sinkron pertama berjalan setelah disimpan. Bila sinkron gagal 3 kali berturut-turut, Org Admin menerima notifikasi dan status sumber menjadi "Gagal".' })}</div>` : '';
     var saveErrorNote = wiz.saveError ? h`<div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'down', body: h`${wiz.saveError}` })}</div>` : '';
     return h`${bar}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
@@ -561,7 +651,7 @@
       ${cacheField}
       ${freqField}
       ${manualNote}
-      <div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: isGsheet ? 'Google Sheets disinkronkan lewat Google Sheets API (values.batchGet). Kuota API dibagi per proyek Google Cloud; mode Live + cache hanya untuk sumber database.' : 'Mode Live + cache dan Terjadwal tersedia untuk sumber database. Editor SQL di Question hanya untuk peran Data Analyst dengan akses seluruh outlet.' })}</div>
+      <div style="grid-column:1/-1">${ui.inlineNotice({ tone: 'info', body: isApi ? 'REST API adalah sumber simulasi read-only. Tidak ada request HTTP nyata, kredensial tidak disimpan, dan data contoh tidak masuk DB ESTHINK. Sinkron manual/terjadwal menjalankan pipeline ke ODS DB Analitik eksternal.' : isGsheet ? 'Google Sheets disinkronkan lewat Google Sheets API (values.batchGet). Kuota API dibagi per proyek Google Cloud; mode Live + cache hanya untuk sumber database.' : 'Mode Live + cache dan Terjadwal tersedia untuk sumber database. Editor SQL di Question hanya untuk peran Data Analyst dengan akses seluruh outlet.' })}</div>
       ${syncNote}
     </div>`;
   }
@@ -617,7 +707,7 @@
 
   function buildSource(wiz, B) {
     var f = wiz.form;
-    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isGsheet = wiz.connector === 'gsheet', isDb = isDbConnector(wiz.connector);
+    var isFile = wiz.connector === 'file', isEsopt = wiz.connector === 'esopt', isGsheet = wiz.connector === 'gsheet', isDb = isDbConnector(wiz.connector), isApi = wiz.connector === 'api';
     var fileUp = isFile && wiz.upload && wiz.upload.status === 'done' ? wiz.upload.data : null;
     var fileVersion = fileUp && sf() ? sf().makeVersion(fileUp, actorName(B), { id: 'v1' }) : null;
     var tables = chosenTables(wiz);
@@ -627,17 +717,19 @@
       })
       : [];
     var gsheetId = isGsheet && sg() ? sg().parseSpreadsheetId(f.gsheetUrl) || formSpreadsheetId(f) : '';
+    var srcMode = isApi ? (f.mode === 'Manual' ? 'Manual' : 'Terjadwal') : f.mode;
     var src = {
       id: B && B.uid ? B.uid('src') : ('src-' + Date.now()),
       connector: wiz.connector,
       name: String(f.name || '').trim(),
       detail: isFile ? (fileVersion ? sf().sourceDetailOf(fileVersion) : String(f.file || '').trim())
         : isGsheet ? (sg() ? sg().sourceDetailOf(wiz.gsheetTitle || 'Google Sheets', gsheetTabs) : String(f.gsheetUrl || '').trim())
+        : isApi ? (sr() ? sr().sourceDetail(f.restUrl) : String(f.restUrl || '').trim())
         : isEsopt ? 'Modul ESOPT tenant ini'
           : connDetail(f) + ' (read-only)',
       tables: tables,
-      mode: f.mode,
-      schedule: f.mode === 'Manual' ? (isGsheet ? 'Sinkron manual bila perlu' : 'Unggah ulang bila berubah') : f.mode === 'Live' ? 'Cache ' + cacheLabel(f.cacheSec) : f.freq,
+      mode: srcMode,
+      schedule: srcMode === 'Manual' ? (isGsheet || isApi ? 'Sinkron manual bila perlu' : 'Unggah ulang bila berubah') : srcMode === 'Live' ? 'Cache ' + cacheLabel(f.cacheSec) : f.freq,
       lastSync: fileVersion ? fileVersion.uploadedAt : '25 Nov 2026 14:36',
       status: 'ok',
       owner: 'Org Admin',
@@ -662,6 +754,32 @@
       if (src.accessMode === 'service-account' && sg()) src.serviceAccount = sg().serviceAccount();
       src.gsheetTabs = gsheetTabs;
     }
+    if (isApi) {
+      var S = sr();
+      var authMode = f.restAuthMode === 'bearer' ? 'bearer' : 'api-key';
+      var pagMode = String(f.restPagination || 'page');
+      var pageSize = Number(f.restPageSize);
+      var parsePairs = function (text) { return S ? S.parsePairs(text) : B0.restParsePairs(text); };
+      var safePairs = function (list) { return S ? S.safePairs(list) : B0.restSafePairs(list); };
+      src.restSimulated = true;
+      src.restEndpoint = S ? S.endpointUrl(f.restUrl) : B0.restEndpointUrl(f.restUrl);
+      src.restAuthMode = authMode;
+      src.restAuthHeader = authMode === 'bearer' ? 'Authorization' : String(f.restHeader || 'X-API-Key').trim();
+      src.restParams = safePairs(parsePairs(f.restParams));
+      src.restHeaders = safePairs(parsePairs(f.restHeaders));
+      src.restPagination = {
+        mode: pagMode,
+        pageParam: pagMode === 'none' ? '' : String(f.restPageParam || '').trim(),
+        sizeParam: pagMode === 'none' ? '' : String(f.restSizeParam || '').trim(),
+        pageSize: Number.isFinite(pageSize) && pageSize > 0 ? pageSize : 100
+      };
+      src.restRoot = String(f.restRoot || 'data');
+      src.restTableId = tables[0] || restTableIdFor(f);
+      src.restTableName = String(f.restTable || 'data').trim() || 'data';
+      src.restMapping = (wiz.restMap || []).filter(function (x) { return x && x.include !== false; }).map(function (x) {
+        return { path: String(x.path || ''), name: String(x.name || '').trim(), type: x.type === 'number' || x.type === 'date' ? x.type : 'text' };
+      });
+    }
     if (fileVersion) {
       src.versions = [fileVersion];
       src.activeVersionId = fileVersion.id;
@@ -670,7 +788,7 @@
       src.sha256 = fileVersion.sha256;
       src.schemaFingerprint = fileVersion.schemaFingerprint;
     }
-    if (f.mode === 'Live') src.cacheSec = Number(f.cacheSec) || 60;
+    if (srcMode === 'Live' && !isApi) src.cacheSec = Number(f.cacheSec) || 60;
     return src;
   }
   function formSpreadsheetId(f) {
@@ -688,6 +806,7 @@
     var form = {
       name: '', host: '', port: DEFAULT_PORT[connector] || DEFAULT_PORT.postgres, db: '', user: '', pass: '',
       role: targetOnly ? 'target' : 'source', schemas: W0.LAYERS.slice(), file: '', gsheetUrl: '', gsheetAuth: 'service-account', spreadsheetId: '', spreadsheetTitle: '', tables: [], mode: initiallyDb ? 'Live' : 'Terjadwal', cacheSec: 60, freq: 'Setiap hari 02:00',
+      restUrl: '', restAuthMode: 'api-key', restHeader: 'X-API-Key', restSecret: '', restParams: '', restHeaders: '', restPagination: 'page', restPageParam: 'page', restSizeParam: 'per_page', restPageSize: '100', restRoot: 'data', restTable: 'orders',
       ssh: false, sshHost: '', sshPort: '22', sshUser: '', sshAuth: 'key', sshSecret: '', sshPassphrase: '', sshKnownHosts: '', sim: 'ok',
       dbRole: '', schemaFilter: '', instance: '',
       ssl: true, sslMode: 'require', sslRootCert: '', sslUseClientAuth: false, sslClientCert: '', sslKey: '', sslKeyPassword: '', sslCert: '',
@@ -697,7 +816,7 @@
     };
     applySample(form, connector);
     if (isDbType(connector) && connector !== 'mssql') ensureAuthProvider(form, connector);
-    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '', schemaLoad: 'idle', schemaKey: '', schemaScope: 'all', schemas: null, upload: { status: 'idle', name: '', data: null, error: '' }, tabsLoad: 'idle', tabsKey: '', tabs: null, gsheetTitle: '' };
+    var wiz = { step: targetOnly ? 2 : opts.step || 1, targetOnly: targetOnly, connector: connector, test: 'idle', testMsg: '', form: form, saveError: '', schemaLoad: 'idle', schemaKey: '', schemaScope: 'all', schemas: null, upload: { status: 'idle', name: '', data: null, error: '' }, tabsLoad: 'idle', tabsKey: '', tabs: null, gsheetTitle: '', restMap: connector === 'api' && B0.restDefaultMapping ? B0.restDefaultMapping() : null };
     var handle = null, timer = null, schemaTimer = null, tabsTimer = null, schemaSeq = 0, tabsSeq = 0, uploadSeq = 0, closed = false;
     var dbType = isDbType(connector) ? connector : 'postgres', portTouched = false;
 
@@ -718,6 +837,14 @@
     }
     function renderBody() { if (handle) { handle.setBody(wizardBody(wiz, B)); syncSchemaGroups(); } }
     function renderFooter() { if (handle) handle.setFooter(wizardFooter(wiz)); }
+    function syncRestMapError() {
+      if (!handle || !handle.el) return;
+      var box = handle.el.querySelector('[data-wiz-rest-map-error]');
+      if (!box) return;
+      var err = wiz.connector === 'api' && sr() ? sr().mappingError(wiz.restMap) : '';
+      box.textContent = err;
+      box.style.display = err ? 'block' : 'none';
+    }
 
     function startSchemaLoad() {
       clearSchemaTimer();
@@ -836,6 +963,8 @@
       form.sim = 'ok';
       wiz.schemaLoad = 'idle'; wiz.schemaKey = ''; wiz.schemaScope = 'all'; wiz.schemas = null;
       wiz.tabsLoad = 'idle'; wiz.tabsKey = ''; wiz.tabs = null; wiz.gsheetTitle = '';
+      wiz.restMap = key === 'api' && B0.restDefaultMapping ? B0.restDefaultMapping() : null;
+      if (key === 'api') form.mode = 'Terjadwal';
       cancelTest();
     }
 
@@ -846,12 +975,16 @@
       timer = setTimeout(function () {
         timer = null;
         if (closed || !handle) return;
-        var isGsheet = wiz.connector === 'gsheet';
-        var err = isGsheet ? validateGsheet(form) : validateConnection(form, isTarget(wiz), wiz.connector);
+        var isGsheet = wiz.connector === 'gsheet', isApi = wiz.connector === 'api';
+        var err = isGsheet ? validateGsheet(form) : isApi ? (sr() ? sr().validate(form) : 'Modul REST API belum siap.') : validateConnection(form, isTarget(wiz), wiz.connector);
         if (err) { wiz.test = 'fail'; wiz.testMsg = err; }
         else if (isGsheet) {
           var gr = sg() ? sg().testResult(form.sim) : ['ok', 'Terhubung'];
           wiz.test = gr[0]; wiz.testMsg = gr[1];
+        }
+        else if (isApi) {
+          var rr = sr() ? sr().testResult(form.sim) : ['ok', 'Terhubung (simulasi)'];
+          wiz.test = rr[0]; wiz.testMsg = rr[1];
         }
         else if (isTarget(wiz)) { var tw = W.testWrite({ schemas: form.schemas }, form.sim); wiz.test = tw.ok ? 'ok' : 'fail'; wiz.testMsg = tw.text; }
         else { var r = TEST_RESULT[form.sim] || TEST_RESULT.ok; wiz.test = r[0]; wiz.testMsg = r[1]; }
@@ -904,7 +1037,7 @@
         return;
       }
       clearSecrets(form);
-      toast('success', src.name + ' terhubung');
+      toast('success', wiz.connector === 'api' ? src.name + ' tersimpan (simulasi) · pilih sebagai sumber pipeline' : src.name + ' terhubung');
       if (handle) handle.close();
     }
 
@@ -974,6 +1107,15 @@
     });
 
     handle.el.addEventListener('input', function (e) {
+      var mapName = e.target.closest ? e.target.closest('[data-rest-map-name]') : null;
+      if (mapName && !closed) {
+        var mi = Number(mapName.getAttribute('data-rest-map-name'));
+        if (wiz.restMap && wiz.restMap[mi]) {
+          wiz.restMap[mi].name = mapName.value;
+          syncRestMapError(); renderFooter();
+        }
+        return;
+      }
       var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
       if (!t || closed) return;
       var k = t.getAttribute('data-source-field');
@@ -983,7 +1125,7 @@
       var key = k.slice(4);
       form[key] = t.value;
       if (key === 'port') portTouched = !!t.value.trim();
-      if (key !== 'name' && key !== 'file') cancelTest();
+      if (key !== 'name' && key !== 'file' && key !== 'restTable') cancelTest();
       renderFooter();
     });
 
@@ -998,6 +1140,20 @@
         var picked = fileIn.files && fileIn.files[0];
         if (picked) handleWizardFile(picked);
         fileIn.value = '';
+        return;
+      }
+      var mapInc = e.target.closest ? e.target.closest('[data-rest-map-include]') : null;
+      if (mapInc && !closed) {
+        var incIdx = Number(mapInc.getAttribute('data-rest-map-include'));
+        if (wiz.restMap && wiz.restMap[incIdx]) wiz.restMap[incIdx].include = !!mapInc.checked;
+        syncRestMapError(); renderFooter();
+        return;
+      }
+      var mapType = e.target.closest ? e.target.closest('[data-rest-map-type]') : null;
+      if (mapType && !closed) {
+        var typeIdx = Number(mapType.getAttribute('data-rest-map-type'));
+        if (wiz.restMap && wiz.restMap[typeIdx]) wiz.restMap[typeIdx].type = mapType.value === 'number' || mapType.value === 'date' ? mapType.value : 'text';
+        syncRestMapError(); renderFooter();
         return;
       }
       var t = e.target.closest ? e.target.closest('[data-source-field]') : null;
@@ -1021,6 +1177,8 @@
           }
           else if (key === 'sshAuth') { form.sshAuth = t.value === 'password' ? 'password' : 'key'; cancelTest(); renderBody(); renderFooter(); }
           else if (key === 'gsheetAuth') { form.gsheetAuth = t.value === 'oauth' ? 'oauth' : 'service-account'; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'restAuthMode') { form.restAuthMode = t.value === 'bearer' ? 'bearer' : 'api-key'; cancelTest(); renderBody(); renderFooter(); }
+          else if (key === 'restPagination') { form.restPagination = t.value; cancelTest(); renderBody(); renderFooter(); }
           else if (key === 'mode') { form.mode = t.value; renderBody(); renderFooter(); }
           else if (key === 'cache') { form.cacheSec = Number(t.value) || 60; }
           else if (key === 'freq') { form.freq = t.value; }
