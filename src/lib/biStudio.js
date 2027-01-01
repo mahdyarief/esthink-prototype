@@ -4207,6 +4207,7 @@ const V = (type, title, axis, values, legend = [], w = 6, h = 2, extra = {}) => 
   labels: false,
   ...extra
 });
+exports.visual = V;
 function seedDashboards() {
   return [{
     id: 'dash-kinerja',

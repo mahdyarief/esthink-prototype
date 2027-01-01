@@ -431,7 +431,7 @@ import '../../../../src/lib/format.js';
       if (!notice) return '';
       var tone = { up: ['CheckCircle2', 'var(--up)'], down: ['XCircle', 'var(--down)'], warn: ['AlertTriangle', 'var(--warn)'] }[notice.tone];
       return h`<div role="${notice.tone === 'down' ? 'alert' : 'status'}" data-bi-prep-notice="${notice.tone}"${notice.link ? h` data-bi-prep-run-notice` : ''} style="font-size:12px;margin-bottom:12px;padding:9px 12px;border:1px solid var(--border-base);border-left:3px solid ${tone[1]};border-radius:var(--radius);background:var(--bg-elevated)">
-        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="${monitorUrl()}" style="color:var(--cyan)">Lihat di Pipeline Monitor</a>` : ''}</div></div>
+        <div style="display:flex;gap:8px;align-items:flex-start">${App.icon(tone[0], 14, { style: 'color:' + tone[1] + ';flex:none;margin-top:2px' })}<div>${[].concat(notice.text).map(function (t) { return h`<div>${t}</div>`; })}${notice.link ? h`<a href="${notice.link.href}" style="color:var(--cyan)">${notice.link.text}</a>` : ''}</div></div>
         ${tested && calc.res.checks.length ? checksHtml(calc.res.checks) : ''}</div>`;
     }
     function button(attr, ic, label, variant) { var v = variant || 'outline'; return h`<button type="button" class="btn-sm-${v}" data-variant="${v}" data-size="sm" ${App.raw(attr)}>${App.icon(ic, 12)} ${label}</button>`; }
@@ -478,7 +478,7 @@ import '../../../../src/lib/format.js';
             ${edit ? menuButton('new', 'Plus', 'Pipeline baru') : ''}${menuButton('data', 'Upload', 'Unggah data')}
             <a href="${monitorUrl()}" data-bi-prep-to-monitor style="font-size:12px;color:var(--cyan);display:inline-flex;align-items:center;gap:4px">Pipeline Monitor ${App.icon('ArrowRight', 12)}</a></div>
           ${edit ? [menu('settings', 'Jadwal pipeline', h`<div class="bi-prep-settings bi-flow-g">${select('Jadwal', '', work.schedule, SCHEDULES.map(function (s) { return [s, s]; }), 'data-bi-prep-schedule')}</div>`),
-            menu('new', 'Pipeline baru', h`<div style="margin-bottom:10px">${text('Nama pipeline', '', newName, { attr: 'data-bi-prep-newname', hint: 'contoh: Penjualan harian cabang' })}${newNameError ? h`<div role="alert" data-bi-prep-newname-error style="font-size:12px;color:var(--down);margin-top:4px">Isi nama dulu.</div>` : note('Templat memakai nama bawaannya bila dikosongkan.')}</div>${menuList([button('data-bi-prep-new', 'Plus', 'Mulai kosong', 'ghost')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', 'Templat: ' + t.name, 'ghost'); })))}`)] : ''}
+            menu('new', 'Pipeline baru', h`<div style="margin-bottom:10px">${text('Nama pipeline', '', newName, { attr: 'data-bi-prep-newname', hint: 'contoh: Penjualan harian cabang' })}${newNameError ? h`<div role="alert" data-bi-prep-newname-error style="font-size:12px;color:var(--down);margin-top:4px">Isi nama dulu.</div>` : note('Templat memakai nama bawaannya bila dikosongkan.')}</div>${menuList([button('data-bi-prep-new', 'Plus', 'Mulai kosong', 'ghost')].concat(P.TEMPLATES.filter(function (t) { return t.id !== 'kosong'; }).map(function (t) { return button('data-bi-prep-from="' + t.id + '"', 'Copy', 'Templat: ' + t.name, 'ghost'); })).concat(canSample() ? [button('data-bi-prep-sample', 'LayoutDashboard', 'Contoh jadi: 3 cabang sampai dashboard', 'ghost')] : []))}`)] : ''}
           ${menu('data', 'Unggah data', menuList(upload.controlsHtml()))}
           ${small ? h`<div data-bi-flow-narrow style="font-size:12px;color:var(--text-300);margin-bottom:12px">${B.PREP_WIDTH_HINT}</div>` : ''}
           ${damageHtml()}${noticeHtml()}${upload.resultHtml()}${issuesHtml()}
@@ -566,6 +566,46 @@ import '../../../../src/lib/format.js';
       say('up', 'Pipeline "' + p.name + '" dibuat sebagai draf.');
       if (template !== 'kosong') App.success('studio-flow-created');
     }
+    function canSample() { return editable() && B.can('metric.create') && B.can('dashboard.create'); }
+    /** Contoh jadi: pipeline tiga cabang dijalankan sampai model, metrik turunan dan dashboard terbit. Yang sudah ada tidak ditimpa. */
+    function createSample() {
+      if (!canSample() || !autosave()) return;
+      var p = P.fromTemplate('contoh-cabang'), key = p.id.slice(3), dashId = 'dash-' + key, calcId = 'm-' + key;
+      var fail = function (why) { say('down', 'Contoh belum selesai dibuat. ' + why); };
+      var has = function (list, id) { return (studio.get()[list] || []).some(function (x) { return x.id === id; }); };
+      var model = function () { return (studio.get().datasets || []).find(function (d) { return d.pipelineId === p.id; }); };
+      if (!P.pipelinesOf(studio.get()).some(function (x) { return x.id === p.id; })) {
+        var pub = P.publish(P.savePipeline(studio.get(), p), p.id);
+        if (!pub.ok) return fail(pub.reason);
+        if (!persist(function () { return pub.state; })) return fail('Penyimpanan penuh atau tidak tersedia.');
+      }
+      load(p.id);
+      if (!model()) {
+        var ran = quiet(function () { return P.runPublished(studio, p.id, { trigger: 'Manual' }); });
+        if (!ran.ok) return fail(ran.reason);
+      }
+      if (!has('dashboards', dashId)) {
+        var st = studio.get(), ds = model(), col = function (n) { return ds.modelColumns.find(function (c) { return c.name === n; }) || {}; };
+        var rev = col('pendapatan').measureId, trx = col('transaksi').measureId, item = col('item').measureId, branch = col('cabang').dimId, cat = col('kategori').dimId;
+        if (!rev || !trx || !item || !branch || !cat) return fail('Kolom model "' + ds.name + '" sudah berubah dari contoh.');
+        var at = SH.nowText(), me = SH.currentEmail(), calcs = [];
+        if (!has('calcs', calcId)) {
+          var m = { id: calcId, label: 'Nilai per transaksi cabang', a: rev, op: '/', b: trx, scale: 1, fmt: 'idr', status: 'Draft', owner: SH.currentAuthName(), createdBy: me, custom: true, version: 1, history: [{ at: at, from: '—', to: 'Draft', by: me, note: 'Metrik dibuat' }] };
+          m.desc = SH.calcText(m, function (id) { return (st.measures.find(function (x) { return x.id === id; }) || { label: id }).label; });
+          calcs = [m];
+        }
+        var V = B.visual, desc = { sort: 'desc' };
+        var dash = B.publishDraft(Object.assign(SH.blankReport(B, st, ds.id), { id: dashId, ownerEmail: me }), {
+          name: 'Penjualan 3 Cabang (contoh)', slicers: ['outlet', 'tanggal', branch],
+          visuals: [V('kpi', 'Pendapatan', [], [rev], [], 3, 1), V('kpi', 'Transaksi', [], [trx], [], 3, 1), V('kpi', 'Nilai per transaksi', [], [calcId], [], 3, 1), V('kpi', 'Item terjual', [], [item], [], 3, 1),
+            V('line', 'Pendapatan harian per cabang', ['tanggal'], [rev], [branch], 8, 2), V('donut', 'Pendapatan per cabang', [branch], [rev], [], 4, 2),
+            V('hbar', 'Pendapatan per outlet', ['outlet'], [rev], [], 6, 2, desc), V('bar', 'Pendapatan per kategori', [cat], [rev], [], 6, 2, desc),
+            V('table', 'Ringkasan per cabang', [branch], [rev, trx, calcId, item], [], 12, 2, desc)]
+        }, { at: at, by: SH.currentAuthName(), note: 'Contoh dibuat dari Data Prep' });
+        if (!persist(function (s) { return Object.assign({}, s, { calcs: s.calcs.concat(calcs), dashboards: s.dashboards.concat([dash]) }); })) return fail('Penyimpanan penuh atau tidak tersedia.');
+      }
+      say('up', 'Contoh siap: pipeline "' + work.name + '", modelnya, metrik "Nilai per transaksi cabang", dan dashboard.', { href: '#/esthink-bi-dash?open=' + encodeURIComponent(dashId), text: 'Buka dashboard' });
+    }
     function saveDraft() {
       if (!dirty()) { say('up', 'Tidak ada perubahan yang perlu disimpan.'); return; }
       if (!nameMissing() && saveWork()) say('up', 'Draf disimpan.' + (work.published ? ' Jadwal dan Jalankan tetap memakai versi terbit ' + work.version + '.' : ''));
@@ -609,7 +649,7 @@ import '../../../../src/lib/format.js';
       else if (old) lines.push('Memakai versi terbit ' + work.version + '; draf belum ikut.');
       r.skipped.forEach(function (x) { lines.push('Pipeline "' + x.name + '" tidak ikut berjalan: ' + x.reason); });
       var worst = r.ok ? (r.skipped.length || r.runs.some(function (x) { return x.status !== 'Sukses'; }) ? 'warn' : 'up') : 'down';
-      say(worst, lines, r.runs.length > 0);
+      say(worst, lines, r.runs.length ? { href: monitorUrl(), text: 'Lihat di Pipeline Monitor' } : null);
       if (r.ok) { ui.toast('success', 'Pipeline "' + r.runs[0].pipe + '" dijalankan · ' + r.runs.length + ' baris eksekusi ditambahkan ke Pipeline Monitor'); App.success('studio-prep-run'); }
       else ui.toast('error', 'Run tidak berhasil.');
       if (r.runs.some(function (x) { return x.status !== 'Gagal'; })) App.success('studio-flow-ran');
@@ -736,6 +776,7 @@ import '../../../../src/lib/format.js';
       var acts = [
         ['[data-bi-prep-test]', test], ['[data-bi-prep-run]', run],
         ['[data-bi-prep-save]', saveDraft, 1], ['[data-bi-prep-publish]', publish], ['[data-bi-prep-new]', function () { create('kosong'); }, 1],
+        ['[data-bi-prep-sample]', createSample, 1],
         ['[data-bi-prep-from]', function (x) { create(x.getAttribute('data-bi-prep-from')); }, 1],
         ['[data-bi-prep-addstep]', function (x) { addStep(x.getAttribute('data-bi-prep-addstep'), x.getAttribute('data-bi-with') || undefined); }, 1],
         ['[data-bi-prep-addsource]', addSource, 1],
