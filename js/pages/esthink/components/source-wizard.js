@@ -1428,14 +1428,30 @@
       if (mapInc && !closed) {
         var incIdx = Number(mapInc.getAttribute('data-rest-map-include'));
         if (wiz.restMap && wiz.restMap[incIdx]) wiz.restMap[incIdx].include = !!mapInc.checked;
-        syncRestMapError(); renderFooter();
+        renderBody(); renderFooter(); syncRestMapError();
+        var incEl = handle.el.querySelector('[data-rest-map-include="' + incIdx + '"]');
+        if (incEl) incEl.focus();
         return;
       }
       var mapType = e.target.closest ? e.target.closest('[data-rest-map-type]') : null;
       if (mapType && !closed) {
         var typeIdx = Number(mapType.getAttribute('data-rest-map-type'));
         if (wiz.restMap && wiz.restMap[typeIdx]) wiz.restMap[typeIdx].type = mapType.value === 'number' || mapType.value === 'date' ? mapType.value : 'text';
-        syncRestMapError(); renderFooter();
+        renderBody(); renderFooter(); syncRestMapError();
+        var typeEl = handle.el.querySelector('[data-rest-map-type="' + typeIdx + '"]');
+        if (typeEl) typeEl.focus();
+        return;
+      }
+      var mapNameCh = e.target.closest ? e.target.closest('[data-rest-map-name]') : null;
+      if (mapNameCh && !closed) {
+        var nameIdx = Number(mapNameCh.getAttribute('data-rest-map-name'));
+        var nameHadFocus = document.activeElement === mapNameCh;
+        if (wiz.restMap && wiz.restMap[nameIdx]) wiz.restMap[nameIdx].name = mapNameCh.value;
+        renderBody(); renderFooter(); syncRestMapError();
+        if (nameHadFocus) {
+          var nameEl = handle.el.querySelector('[data-rest-map-name="' + nameIdx + '"]');
+          if (nameEl) { nameEl.focus(); try { nameEl.setSelectionRange(nameEl.value.length, nameEl.value.length); } catch (err) {} }
+        }
         return;
       }
       var t = e.target.closest ? e.target.closest('[data-source-field]') : null;

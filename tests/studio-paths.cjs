@@ -140,7 +140,6 @@ async function check(browser, width) {
   await click('[data-q-add=measure][data-id="agg:transactions:trx:avg"]');
   assert.equal(await page.locator('[data-tone=metric]').count(), 4);
   await dashboard('Tanpa Prep', 'transactions', 'src-esthink');
-  await page.locator('[data-explore-source]').waitFor();
   await page.evaluate(() => App.navigate('esthink-bi-explore', {
     source:'src-pg-hris', table:'attendance', model:'ds-kinerja', ukuran:'pendapatan'
   }));
@@ -173,6 +172,7 @@ async function check(browser, width) {
   assert.doesNotMatch(await value('[data-q-name]'), /transaksi/i);
   await click(menu + ' > summary');
   await click('[data-q-create-metric]');
+  await formula();
   await page.fill(metric, 'Proporsi staf');
   assert.doesNotMatch(await page.textContent('[data-bi-metric-field=a]'), /pendapatan|revenue/i);
   assert.equal(await page.locator('[data-bi-metric-id]:has-text("Nilai per transaksi")').count(), 0);
