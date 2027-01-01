@@ -64,7 +64,11 @@ function buildModelTableFromRows(colNames, rawMatrix) {
     var o = {};
     cols.forEach(function (c, j) {
       if (c.type === 'number') o[c.name] = parseNumericText(raw[j]);
-      else o[c.name] = String(raw[j] == null ? '' : raw[j]).trim();
+      else {
+        var text = String(raw[j] == null ? '' : raw[j]).trim();
+        // Tanggal 31/12/2026 disimpan 2026-12-31 supaya bisa diurutkan dan disaring per periode.
+        o[c.name] = c.type === 'date' && !/^\d{4}/.test(text) ? parseDateText(text) || text : text;
+      }
     });
     return o;
   });
@@ -98,7 +102,7 @@ Object.assign(exports, { parseNumericText, buildModelTableFromRows, modelTableFr
 // ── Nilai ─────────────────────────────────────────────────────────────────────
 function parseDateText(v) {
   const s = String(v == null ? '' : v).trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(s), dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(s), dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s);
   const p = iso ? [iso[1], iso[2], iso[3]] : dmy ? [dmy[3], dmy[2].padStart(2, '0'), dmy[1].padStart(2, '0')] : null;
   if (!p) return null;
   const out = p.join('-'), d = new Date(out + 'T00:00:00Z');

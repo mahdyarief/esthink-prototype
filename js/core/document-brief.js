@@ -145,7 +145,7 @@
       MOCK + 'Requirement meminta join dan union antardataset pada kolom kunci; pada prototipe ini relasi tabel ditampilkan dan belum dapat diubah.'],
     'esthink-bi-metric': ['§11.1 · FR-S05–S06',
       'Metrik "Konversi" dihitung sebagai transaksi dibagi pengunjung. Metrik ini baru dianggap resmi setelah Metric Owner mengubah statusnya menjadi Certified.',
-      'Pilih Metrik A, operasi, dan Metrik B, lengkapi catatan metode, lalu simpan sebagai Draft dan periksa statusnya: Draft, Reviewed, atau Certified.',
+      'Pilih model data, gabungkan dua metriknya, lalu simpan sebagai Draft. Ajukan untuk ditinjau; Organization Admin atau Metric Owner lain yang mengubahnya menjadi Reviewed lalu Certified.',
       MOCK + 'Requirement meminta perbandingan periode dan alur sertifikasi oleh Metric Owner.'],
     'esthink-bi-explore': ['§11.1 · FR-S12 (Should)',
       'Sebelum membuat laporan, analis mengelompokkan antrean per jam dan per zona untuk melihat jam tersibuk.',

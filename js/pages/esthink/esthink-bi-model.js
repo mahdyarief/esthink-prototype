@@ -25,7 +25,6 @@ App.page('esthink-bi-model', async function (el, ctx) {
   var disposed = false;
   var detailOpen = false;
   var SUBTITLE = 'Periksa arti setiap kolom sebelum dipakai di laporan: mana yang dihitung, mana yang jadi pengelompok, dan siapa yang boleh melihatnya.';
-  var AGGS = [['sum', 'Dijumlahkan'], ['avg', 'Dirata-rata'], ['max', 'Nilai terbesar'], ['min', 'Nilai terkecil'], ['count', 'Dihitung barisnya']];
   function syncUrl() { history.replaceState(null, '', '#/esthink-bi-model?open=' + encodeURIComponent(dsId)); }
 
   function accessOf(st, id) {
@@ -240,8 +239,8 @@ App.page('esthink-bi-model', async function (el, ctx) {
         var role = ms.length ? 'Angka' : dims.length ? 'Pengelompok' : 'Tidak dipakai';
         var calc = !ms.length ? '—' : ms.map(function (m) {
           var cur = m.agg || 'sum';
-          return mayEdit ? h`<select data-bi-model-edit="agg" data-id="${m.id}" aria-label="Cara hitung ${m.label}" class="select" style="padding:3px 28px 3px 8px;width:auto;min-width:150px">${AGGS.map(function (o) { return h`<option value="${o[0]}"${cur === o[0] ? ' selected' : ''}>${o[1]}</option>`; })}</select>`
-            : (AGGS.find(function (o) { return o[0] === cur; }) || [])[1];
+          return mayEdit ? h`<select data-bi-model-edit="agg" data-id="${m.id}" aria-label="Cara hitung ${m.label}" class="select" style="padding:3px 28px 3px 8px;width:auto;min-width:150px">${B.MEASURE_AGGS.map(function (o) { return h`<option value="${o[0]}"${cur === o[0] ? ' selected' : ''}>${o[1]}</option>`; })}</select>`
+            : (B.MEASURE_AGGS.find(function (o) { return o[0] === cur; }) || [])[1];
         });
         return h`<tr data-bi-model-col="${c.name}" data-role="${role}"><td>${name}${label !== c.name ? h`<div style="font-size:11px;color:var(--text-300);font-family:var(--font-mono)">${c.name}</div>` : ''}</td>
           <td style="font-size:12px;color:var(--text-300)">${own && isQuestion && dims.length ? B.distinctValues(own.id).slice(0, 2).map(function (v) { return B.dimLabel(own.id, v); }).join(', ') || '—' : sample(tb.rows, c)}</td>
