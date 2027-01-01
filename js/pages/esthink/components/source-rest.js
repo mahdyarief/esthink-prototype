@@ -20,7 +20,8 @@
       restSizeParam: p.sizeParam || 'per_page',
       restPageSize: String(p.pageSize || 100),
       restRoot: s.root || 'data',
-      restTable: s.table || 'orders'
+      restTable: s.table || 'orders',
+      restPreviewSim: 'ok'
     };
   }
   function authModes() { return (B0.REST_AUTH_MODES || [['api-key', 'API Key']]).slice(); }
@@ -40,18 +41,25 @@
     var map = B0.REST_TEST_RESULT || {};
     return map[sim] || map.ok || ['ok', 'Terhubung (simulasi)'];
   }
+  function previewOptions() { return (B0.REST_PREVIEW_OPTIONS || [['ok', 'Berhasil']]).slice(); }
+  function previewResult(sim, root) {
+    return B0.restPreviewResult ? B0.restPreviewResult(sim, root) : { state: sim === 'cors' || sim === 'error' ? 'error' : sim === 'empty' ? 'empty' : 'ready', message: '' };
+  }
+  function previewTable(map) {
+    return B0.restPreviewTable ? B0.restPreviewTable(map) : { columns: [], rows: [] };
+  }
   function validate(f) { return B0.restValidate ? B0.restValidate(f) : 'Modul REST API belum siap.'; }
   function defaultMapping() { return B0.restDefaultMapping ? B0.restDefaultMapping() : []; }
   function mappingError(map) { return B0.restMappingError ? B0.restMappingError(map) : ''; }
   function parsePairs(text) { return B0.restParsePairs ? B0.restParsePairs(text) : []; }
-  function pairLines(list) { return B0.restPairLines(list); }
-  function safePairs(list) { return B0.restSafePairs(list); }
+  function pairLines(list) { return B0.restPairLines ? B0.restPairLines(list) : ''; }
+  function safePairs(list) { return B0.restSafePairs ? B0.restSafePairs(list) : []; }
   function previewResponse() { return B0.REST_SAMPLE_RESPONSE || { data: [] }; }
   function sampleRecords() { return sample().records || previewResponse().data || []; }
   function root() { return sample().root || 'data'; }
-  function valueAt(obj, path) { return B0.restValueAt(obj, path); }
-  function sourceDetail(url) { return B0.restSourceDetail(url); }
-  function endpointUrl(raw) { return B0.restEndpointUrl(raw); }
+  function valueAt(obj, path) { return B0.restValueAt ? B0.restValueAt(obj, path) : undefined; }
+  function sourceDetail(url) { return B0.restSourceDetail ? B0.restSourceDetail(url) : String(url || ''); }
+  function endpointUrl(raw) { return B0.restEndpointUrl ? B0.restEndpointUrl(raw) : String(raw || ''); }
 
   window.__sourceRest = {
     sample: sample,
@@ -65,6 +73,9 @@
     paginationLabel: paginationLabel,
     testOptions: testOptions,
     testResult: testResult,
+    previewOptions: previewOptions,
+    previewResult: previewResult,
+    previewTable: previewTable,
     validate: validate,
     defaultMapping: defaultMapping,
     mappingError: mappingError,

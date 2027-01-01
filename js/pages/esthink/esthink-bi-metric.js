@@ -14,9 +14,19 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   var disposed = false, rendering = false;
 
   // ── sumber: tabel dari Question/Data Prep, satu model data, atau semua model (daftar saja) ──
-  var resumed = B.can('question.create') && SH.metricContext(ctx.params?.question);
-  var selection = !resumed && B.can('question.create') && B.studioTable(studio.get(), ctx.params);
-  var question = resumed || selection;
+  var resumed = B.can('question.create') && SH.resumeQuestion(studio.get(), ctx.params?.question, ctx.params);
+  var requested = ctx.params?.source || ctx.params?.table ? ctx.params : SH.questionSelection();
+  var selection = !resumed && (!ctx.params?.dataset || ctx.params?.source) && B.can('question.create') && B.studioTable(studio.get(), requested);
+  if (!selection && !resumed && B.can('question.create') && (ctx.params?.source || ctx.params?.table || ctx.params?.question)) {
+    el.innerHTML = String(ui.esthinkPage({ title: 'Metric Builder', body: h`<p>Tabel tidak tersedia. Pilih kembali sumber dan tabel.</p><a class="btn-sm" href="#/esthink-bi-explore">Buka Data Explorer</a>` }));
+    studio.dispose();
+    return;
+  }
+  if (selection) SH.questionSelection({ source: selection.source, table: selection.table });
+  var question = resumed || (selection && {
+    sourceId: selection.source, base: selection.base,
+    table: selection.table === selection.base ? B.BI_TABLES[selection.base].name : selection.table
+  });
   var modelId = question ? '' : modelsOf(studio.get()).find(d => d.id === ctx.params?.dataset)?.id || '';
   // Laporan yang membuka halaman ini, supaya bisa kembali ke sana.
   var reportId = studio.get().dashboards.find(d => d.id === ctx.params?.report)?.id;
@@ -45,7 +55,7 @@ App.page('esthink-bi-metric', async function (el, ctx) {
   function isBase(c) { return c.a == null; }
   /** Metrik yang bisa dipakai di rumus. Nama asli, tanpa akhiran status dari fieldsOf. */
   function optionsOf(st) {
-    if (question) return B.questionMetrics(st, question.base);
+    if (question) return B.questionMetrics(st, question.base, question);
     var m = modelOf(st);
     if (!m) return [];
     var F = B.fieldsOf(m, st.measures, st.calcs);
@@ -70,8 +80,10 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     var text = new URLSearchParams(params).toString();
     history.replaceState(null, '', '#/esthink-bi-metric' + (text ? '?' + text : ''));
   }
+  if (selection || resumed) syncUrl();
   /** Bekal bila pengguna melompat ke Report Builder lewat bar alur. */
   function reportParams(st) {
+    if (question) return {};
     var c = savedMetric && findDef(st, savedMetric), id = modelId || (c && modelsUsing(st, c)[0]?.id);
     return id ? { dataset: id, ...(c && { metric: c.id }), ...(!isFixed(st) && B.viewParams({ range: period })) } : {};
   }
@@ -349,11 +361,11 @@ App.page('esthink-bi-metric', async function (el, ctx) {
       return;
     }
     var old = editId && findDef(st, editId), me = SH.currentEmail(), at = SH.nowText();
-    var rec = { ...(old || { id: B.uid('m'), status: 'Draft', owner: SH.currentAuthName(), custom: true, createdBy: me }), ...draft, label: draft.label.trim(), scale: +draft.scale, version: old ? (old.version || 1) + 1 : 1 };
+    var rec = { ...(old || { id: B.uid('m'), status: 'Draft', owner: SH.currentAuthName(), custom: true, createdBy: me }), ...draft, ...(question && { sourceId: question.sourceId, sourceTable: question.table }), label: draft.label.trim(), scale: +draft.scale, version: old ? (old.version || 1) + 1 : 1 };
     rec.desc = SH.calcText(rec, id => labelOf(st, id));
     rec.methodNote = autoNote(rec, st);
     rec.history = (old?.history || []).concat({ at: at, from: old ? 'Draft' : '—', to: 'Draft', by: me, note: old ? 'Rumus diubah' : 'Metrik dibuat' });
-    if (question && !B.questionMetrics({ ...st, calcs: st.calcs.filter(c => c.id !== rec.id).concat(rec) }, question.base).some(m => m.id === rec.id)) {
+    if (question && !B.questionMetrics({ ...st, calcs: st.calcs.filter(c => c.id !== rec.id).concat(rec) }, question.base, question).some(m => m.id === rec.id)) {
       ui.toast('error', 'Rumus tidak tersedia untuk tabel ini. Periksa metrik dan tingkat rumusnya.');
       return;
     }
@@ -431,7 +443,13 @@ App.page('esthink-bi-metric', async function (el, ctx) {
     if (hit('[data-return-report]')) { App.navigate('esthink-bi-builder', { open: reportId }); return; }
     if (hit('[data-bi-metric-other-source]')) { App.navigate('esthink-bi-metric'); return; }
     var step = hit('[data-bi-step]')?.getAttribute('data-bi-step');
-    if (step) { App.navigate(step, !modelId ? {} : step === 'esthink-bi-model' ? { open: modelId } : step === 'esthink-bi-explore' ? { model: modelId } : {}); return; }
+    if (step) {
+      var active = resumed ? B.draftTable(studio.get(), resumed) : selection;
+      if (active && ['esthink-bi-explore', 'esthink-bi-prep'].includes(step)) {
+        App.navigate(step, { source: active.source, table: active.table });
+      } else App.navigate(step, !modelId ? {} : step === 'esthink-bi-model' ? { open: modelId } : step === 'esthink-bi-explore' ? { model: modelId } : {});
+      return;
+    }
     if (hit('[data-bi-metric-clear-filter]')) { searchQ = ''; statusFilter = 'all'; render(); return; }
     if ((id = idOf('open'))) { openId = openId === id ? null : id; render(); el.querySelector('[data-bi-metric-open="' + id + '"]')?.focus(); return; }
     if (hit('[data-bi-metric-new],[data-bi-metric-close]')) {

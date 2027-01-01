@@ -15,7 +15,7 @@ const state = B.seedStudio();
 const metrics = table => B.questionMetrics(state, table);
 const query = (base, measures) => B.runQuestion({ base, measures }, state);
 assert.ok(B.runQuestion(state.questions[0], state).rows.length);
-for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors']]) {
+for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors'], ['attendance', 'staff_present']]) {
   const catalog = metrics(base);
   const ops = name => catalog.filter(m => m.generated && m.col === name);
   for (const name of ['outlet_id', 'date']) assert.deepEqual(ops(name).map(m => m.agg), ['count', 'distinct']);
@@ -25,6 +25,14 @@ for (const [base, col] of [['transactions', 'trx'], ['visits', 'visitors']]) {
   const sum = values.reduce((a,b) => a+b, 0);
   assert.deepEqual(ids.map(id => row[id]), [sum, sum/values.length, Math.min(...values), Math.max(...values), values.length, new Set(values).size]);
 }
+const hr = metrics('attendance');
+assert.ok(hr.some(m => m.id === 'staf_hadir'));
+assert.ok(!hr.some(m => /pendapatan|revenue/i.test(m.label + m.sql)));
+assert.deepEqual(B.questionExample(B.BI_TABLES.attendance, [], hr, { metric:'pendapatan' }).measures,
+  ['agg:attendance:staff_planned:sum']);
+const draft = { sourceId:'src-pg-hris', table:'public.absensi_harian', base:'attendance' };
+assert.deepEqual(B.draftTable(state, draft), { source:draft.sourceId, table:'attendance' });
+assert.equal(B.draftTable(state, { ...draft, base:'transactions' }), null);
 const selected = { source:'src-esthink', table:'transactions' };
 assert.deepEqual(B.studioTable(state, selected), { ...selected, base:'transactions' });
 assert.equal(B.studioTable(state, { ...selected, source:'unknown' }), null);
@@ -35,6 +43,28 @@ assert.equal(count.label, 'Baris berisi nilai · COUNT(trx)');
 assert.equal(sumTrx.label, 'Total transaksi · SUM(trx)');
 assert.deepEqual(pos.filter(m => m.aggregationId === sumTrx.id).map(m => m.id), ['transaksi']);
 assert.ok(!pos.some(m => m.aggregationId === count.id));
+// Dua koneksi memakai skema simulasi yang sama. ID agregasi tidak membuktikan asal.
+const origin = { sourceId:'src-esthink', table:'transaksi_pos_harian' };
+const alias = { sourceId:'src-other', table:'public.penjualan_harian' };
+const legacy = Object.freeze({ id:'legacy', a:sumTrx.id, b:count.id, op:'/', status:'Certified' });
+const scoped = { ...legacy, id:'scoped', sourceId:origin.sourceId, sourceTable:origin.table };
+const other = { ...legacy, id:'other-source', sourceId:alias.sourceId, sourceTable:alias.table };
+const one = { ...state, sources:state.sources.filter(s => s.id === origin.sourceId),
+  calcs:[...state.calcs, legacy, scoped, other, { ...legacy, id:'nested', a:'legacy' }] };
+const two = { ...one, sources:[...one.sources, { id:alias.sourceId, tables:[alias.table] }] };
+const formulas = (st, ctx) => B.questionMetrics(st, 'transactions', ctx)
+  .filter(m => ['legacy', 'scoped', 'other-source', 'nested'].includes(m.id)).map(m => m.id);
+assert.deepEqual(formulas(one, origin), ['legacy', 'scoped', 'nested']);
+const roundTrip = [origin, alias, origin].map(ctx => formulas(two, ctx));
+assert.deepEqual(roundTrip, [['scoped'], ['other-source'], ['scoped']]);
+assert.deepEqual(formulas({ ...two, sources:two.sources.slice(1) }, alias), ['other-source']);
+const bound = { ...two, calcs:[scoped, { ...legacy, a:'scoped' }] };
+assert.deepEqual(formulas(bound, origin), ['scoped', 'legacy']);
+assert.deepEqual(formulas(bound, alias), []);
+assert.ok(B.runQuestion({ ...alias, base:'transactions', measures:['legacy'] }, two).error);
+assert.ok(B.runQuestion({ ...origin, base:'transactions', measures:['scoped'] }, two).rows.length);
+assert.deepEqual(formulas(one, origin), ['legacy', 'scoped', 'nested']);
+console.log('OK: asal / pindah / kembali', roundTrip);
 const day = '2026-11-01';
 const flagship = B.runQuestion({
   base: 'transactions', range: { from: day, to: day },

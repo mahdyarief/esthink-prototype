@@ -57,14 +57,23 @@ exports.parseSpreadsheetId = parseSpreadsheetId;
 exports.REST_AUTH_MODES = [['api-key', 'API Key'], ['bearer', 'Bearer token']];
 exports.REST_PAGINATION_MODES = [['none', 'Tanpa paginasi'], ['page', 'Nomor halaman'], ['offset', 'Offset & limit'], ['cursor', 'Cursor']];
 exports.COLUMN_TYPES = [['text', 'Teks'], ['number', 'Angka'], ['date', 'Tanggal']];
-exports.REST_TEST_OPTIONS = [['ok', 'Berhasil'], ['unauthorized', 'Autentikasi ditolak (401)'], ['forbidden', 'Akses ditolak (403)'], ['notfound', 'Endpoint tidak ditemukan (404)'], ['timeout', 'Timeout'], ['ratelimit', 'Batas permintaan (429)']];
+exports.REST_TEST_OPTIONS = [['ok', 'Berhasil'], ['unauthorized', 'Autentikasi ditolak (401)'], ['forbidden', 'Akses ditolak (403)'], ['notfound', 'Endpoint tidak ditemukan (404)'], ['timeout', 'Timeout'], ['ratelimit', 'Batas permintaan (429)'], ['cors', 'Diblokir CORS di browser']];
+exports.REST_PREVIEW_OPTIONS = [['ok', 'Berhasil'], ['empty', 'Data kosong'], ['cors', 'Diblokir CORS'], ['error', 'Server gagal (500)']];
 exports.REST_TEST_RESULT = {
   ok: ['ok', 'Terhubung · endpoint HTTPS GET terbaca (read-only, simulasi).'],
   unauthorized: ['fail', 'Autentikasi ditolak (401) · periksa API Key atau Bearer token (simulasi).'],
   forbidden: ['fail', 'Akses ditolak (403) · kredensial tidak punya izin baca (simulasi).'],
   notfound: ['fail', 'Endpoint tidak ditemukan (404) · periksa URL (simulasi).'],
   timeout: ['fail', 'Tes koneksi timeout setelah 30 detik (simulasi).'],
-  ratelimit: ['fail', 'Batas permintaan API terlampaui (429) · coba lagi nanti (simulasi).']
+  ratelimit: ['fail', 'Batas permintaan API terlampaui (429) · coba lagi nanti (simulasi).'],
+  cors: ['fail', 'Diblokir CORS · browser menolak respons lintas domain. Server harus mengizinkan origin ini atau gunakan backend; prototipe tidak membuat proxy (simulasi).']
+};
+exports.restPreviewResult = (sim, root) => {
+  const label = String(root || 'data');
+  if (sim === 'empty') return { state: 'empty', message: 'Respons berhasil (200) tetapi daftar data pada root "' + label + '" kosong. Periksa parameter kueri, root data, atau filter endpoint.' };
+  if (sim === 'cors') return { state: 'error', message: 'Diblokir CORS: browser menolak membaca respons lintas domain karena header Access-Control-Allow-Origin tidak mengizinkan origin ini. Prototipe tidak membuat proxy; minta server mengizinkan origin atau sediakan backend pembaca di implementasi nyata (simulasi).' };
+  if (sim === 'error') return { state: 'error', message: 'Gagal memuat pratinjau: server mengembalikan status 500. Periksa endpoint lalu coba lagi (simulasi).' };
+  return { state: 'ready', message: '' };
 };
 const REST_SAMPLE_RECORDS = [{
   id: 'ORD-20261124-01', tanggal: '2026-11-24', outlet_id: 'O-KGF', kanal: 'web', status: 'selesai', jumlah: 1250000, item: 14, pelanggan: { kota: 'Jakarta' }
@@ -199,14 +208,22 @@ function restMappingColumns(map) {
   if (exports.restMappingError(map)) return [];
   return (map || []).filter(x => x && x.include !== false).map(x => ({ path: String(x.path || ''), name: String(x.name).trim(), label: String(x.name).trim(), type: x.type }));
 }
-function restRowsForMapping(map) {
+function restRowsForMapping(map, records) {
   const cols = restMappingColumns(map);
-  return ((exports.REST_SAMPLE && exports.REST_SAMPLE.records) || []).map(rec => {
+  const list = Array.isArray(records) ? records : ((exports.REST_SAMPLE && exports.REST_SAMPLE.records) || []);
+  const dateCol = cols.find(c => c.type === 'date');
+  return list.map(rec => {
     const row = {};
     cols.forEach(c => { const v = restPathValue(rec, c.path); row[c.name] = v == null ? '' : v; });
+    // Dimensi Tanggal/Bulan/Hari Question membaca properti date; kolom tanggal bisa bernama lain.
+    if (dateCol && row[dateCol.name] != null && dateCol.name !== 'date') row.date = row[dateCol.name];
     return row;
   });
 }
+exports.restPreviewTable = map => {
+  const cols = restMappingColumns(map);
+  return { columns: cols.map(c => ({ name: c.name, type: c.type })), rows: restRowsForMapping(map) };
+};
 function restTableFromSource(source) {
   if (!source || source.connector !== 'api') return null;
   const map = source.restMapping || exports.REST_DEFAULT_MAPPING;
@@ -227,8 +244,11 @@ function restEnsureTable(source) {
   BI_TABLES[t.id] = t;
   if (typeof BI_DIMS !== 'undefined' && Array.isArray(BI_DIMS)) {
     const names = t.columns.map(c => String(c.name).toLowerCase());
+    const hasDate = t.columns.some(c => c.type === 'date');
     BI_DIMS.forEach(d => {
-      const ok = (d.id === 'outlet' && names.indexOf('outlet_id') >= 0) || (d.from && names.indexOf(String(d.from).toLowerCase()) >= 0);
+      const ok = (d.id === 'outlet' && names.indexOf('outlet_id') >= 0)
+        || ((d.id === 'tanggal' || d.id === 'bulan' || d.id === 'hari') && hasDate)
+        || (d.from && ['tanggal', 'bulan', 'hari', 'outlet'].indexOf(d.id) < 0 && names.indexOf(String(d.from).toLowerCase()) >= 0);
       if (ok && Array.isArray(d.tables) && d.tables.indexOf(t.id) < 0) d.tables.push(t.id);
     });
   }
@@ -1853,19 +1873,26 @@ function measureDefById(state, id) {
   return null;
 }
 // Format angka tidak membedakan energi dari jumlah baris pada model pipeline.
-exports.additionUnit = function additionUnit(state, id, depth = 0) {
+function metricUnit(state, id, depth = 0) {
   const m = measureDefById(state, id)?.def;
-  if (!m) return 'int';
-  const unit = m.unit || BI_MEASURES_SEED.find(seed => seed.id === m.id)?.unit;
-  if (unit) return unit;
-  if (m.agg === 'count' || m.col === 'rows') return 'jumlah baris';
-  if (/^kwh(?:_|$)/i.test(m.col)) return 'kWh';
-  if (depth < 6 && (m.op === '+' || m.op === '-')) {
-    const a = additionUnit(state, m.a, depth + 1);
-    if (a === additionUnit(state, m.b, depth + 1)) return a;
+  if (!m) return { unit: 'int', money: false };
+  // Rasio mempertahankan kedua satuan meski tampil sebagai Rupiah atau Persen.
+  if (depth < 6 && ['+', '-', '/'].includes(m.op)) {
+    const a = metricUnit(state, m.a, depth + 1);
+    const b = metricUnit(state, m.b, depth + 1);
+    if (m.op === '/') {
+      const denominator = b.unit.includes('/') ? '(' + b.unit + ')' : b.unit;
+      return { unit: a.unit + '/' + denominator, money: a.money && !b.money };
+    }
+    if (a.unit === b.unit) return a;
   }
-  return m.fmt || 'int';
-};
+  let unit = m.unit || BI_MEASURES_SEED.find(seed => seed.id === id)?.unit;
+  if (!unit && (m.agg === 'count' || m.col === 'rows')) unit = 'jumlah baris';
+  if (!unit && /^kwh(?:_|$)/i.test(m.col)) unit = 'kWh';
+  unit = unit || m.fmt || 'int';
+  return { unit, money: unit === 'idr' };
+}
+exports.additionUnit = (state, id, depth) => metricUnit(state, id, depth).unit;
 
 function measureStatus(state, measureId) {
   const hit = measureDefById(state, measureId);
@@ -2443,9 +2470,9 @@ exports.metricUnitErrors = (def, a, b, state = { measures: [a, b] }, add = () =>
     add(field, message);
     return [message];
   };
-  const left = exports.additionUnit(state, a?.id), right = exports.additionUnit(state, b?.id);
-  const moneyA = left === 'idr', moneyB = right === 'idr';
-  const label = u => u === 'idr' ? 'Rupiah' : u;
+  const { unit: left, money: moneyA } = metricUnit(state, a?.id);
+  const { unit: right, money: moneyB } = metricUnit(state, b?.id);
+  const label = u => u.replace(/\bidr\b/g, 'Rupiah');
   if (def.op === '+' && left !== right)
     return error('b', 'Tidak dapat menjumlahkan ' + label(left) + ' dengan ' + label(right) + '. Pilih metrik B dengan satuan yang sama dengan A.');
   if (def.op === '-' && left !== right)
@@ -2953,7 +2980,7 @@ exports.questionTable = function (source, entry) {
     const raw = String(entry == null ? '' : entry);
     if (id && (raw === id || raw === String(source.restTableName || '') || raw === '')) {
       if (!BI_TABLES[id] || BI_TABLES[id].source !== source.id) restEnsureTable(source);
-      return id;
+      return BI_TABLES[id] && BI_TABLES[id].source === source.id ? id : null;
     }
   }
   const known = resolveTable(entry);
@@ -2990,11 +3017,18 @@ exports.studioTable = function (state, selection) {
   const base = exports.questionTable(src, table);
   return base && BI_TABLES[base] ? { source: src.id, table, base } : null;
 };
+// Draf menyimpan nama fisik tabel, sedangkan pemilih memakai ID atau alias koneksi.
+exports.draftTable = function (state, draft) {
+  const src = questionSources(state).find(s => s.id === draft?.sourceId);
+  const table = src?.tables?.find(entry => exports.questionTable(src, entry) === draft.base &&
+    (entry === draft.table || BI_TABLES[entry]?.name === draft.table));
+  return table ? { source: src.id, table } : null;
+};
 exports.questionExample = function (table, dims, measures, params) {
   const groups = ['outlet', 'tanggal', 'bulan'].map(id => dims.find(d => d.id === id))
     .filter(Boolean).slice(0, 2);
   if (!groups.length && dims.length) groups.push(dims[0]);
-  const basic = params?.basic && (measures.find(m => m.generated && m.agg === 'sum') || measures.find(m => m.generated));
+  const basic = measures.find(m => m.generated && m.agg === 'sum') || measures.find(m => m.generated);
   const measure = measures.find(m => m.id === params?.metric) || basic || measures[0];
   const subject = measure ? measure.label : table.label;
   const by = groups.map(d => d.label).join(' dan ');
@@ -3016,7 +3050,26 @@ function aggregationSql(m) {
 }
 
 // ID stabil agar Question lama tetap berupa daftar ID, tanpa menyalin katalog ke penyimpanan.
-function questionMetrics(state, table) {
+function questionMetrics(state, table, context) {
+  const matches = m => !context || ((!m.sourceId || m.sourceId === context.sourceId) &&
+    (!m.sourceTable || m.sourceTable === context.table));
+  // ID agregasi hanya menyimpan skema simulasi. Untuk rumus pengguna lama,
+  // cocokkan asal yang tersisa hanya bila ada satu pasangan sumber dan tabel.
+  let origins;
+  function formulaMatches(c, a, b) {
+    if (!context?.sourceId || (c.sourceId && c.sourceTable) || seedDefinitionSets().calcs.has(c.id)) return true;
+    // Operand yang sudah lolos seleksi dapat mengikat rumus ke koneksi asal.
+    if ([a, b].some(m => m.sourceId && m.sourceTable)) return true;
+    // Alias yang tersisa setelah koneksi asli dihapus bukan bukti asal.
+    if (!c.sourceId && !c.sourceTable && BI_TABLES[table]?.source !== context.sourceId) return false;
+    origins ??= questionSources(state).flatMap(src => (src.tables || [])
+      .filter(entry => exports.questionTable(src, entry) === table)
+      .map(entry => ({ sourceId: src.id, table: BI_TABLES[entry]?.name || entry })));
+    const candidates = origins.filter(o => (!c.sourceId || o.sourceId === c.sourceId) &&
+      (!c.sourceTable || o.table === c.sourceTable));
+    return candidates.length === 1 && candidates[0].sourceId === context.sourceId &&
+      candidates[0].table === context.table;
+  }
   const columns = BI_TABLES[table]?.columns || [];
   const allowed = new Map();
   const generated = [];
@@ -3037,7 +3090,7 @@ function questionMetrics(state, table) {
   const visible = m => !m.status || ['Reviewed', 'Certified'].includes(m.status) ||
     (m.status === 'Draft' && can('metric.create') && isMetricCreator(m));
   for (const m of new Map([...baseMeasureDefs(), ...(state?.measures || [])].map(m => [m.id, m])).values()) {
-    if (!m.generated && m.table === table && allowed.get(m.col)?.includes(m.agg || 'sum') && visible(m)) {
+    if (!m.generated && m.table === table && allowed.get(m.col)?.includes(m.agg || 'sum') && matches(m) && visible(m)) {
       defs.set(m.id, { ...m, sql: aggregationSql(m), aggregationId: aggregationId(m.col, m.agg || 'sum') });
     }
   }
@@ -3048,11 +3101,11 @@ function questionMetrics(state, table) {
     if (byColumn.has(id)) return byColumn.get(id);
     if (defs.has(id)) return defs.get(id);
     const c = calcs.get(id);
-    if (!c || depth >= 6 || !visible(c) || !['+', '-', '*', '/'].includes(c.op)) return;
+    if (!c || depth >= 6 || !matches(c) || !visible(c) || !['+', '-', '*', '/'].includes(c.op)) return;
     const a = resolve(c.a, depth + 1), b = resolve(c.b, depth + 1);
     const level = 1 + Math.max(levels.get(c.a) || 0, levels.get(c.b) || 0);
     const scale = Number(c.scale ?? 1);
-    if (!a || !b || level > 6 || !Number.isFinite(scale) || scale <= 0) return;
+    if (!a || !b || level > 6 || !Number.isFinite(scale) || scale <= 0 || !formulaMatches(c, a, b)) return;
     levels.set(id, level);
     const rhs = c.op === '/' ? 'NULLIF(' + b.sql + ', 0)' : b.sql;
     const expr = '(' + a.sql + ' ' + c.op + ' ' + rhs + ')';
@@ -3160,7 +3213,7 @@ function runQuestion(question, state, opts) {
     if (o && (dims.indexOf(o.id) >= 0 || measures.indexOf(o.id) >= 0)) order = [{ id: o.id, desc: !!o.desc, by: dims.indexOf(o.id) >= 0 ? dimSort(o.id) : (a, b) => a - b }];
     limit = Number(question.limit) || null;
   }
-  const catalog = questionMetrics(state, question.base || resolveTable(question.table));
+  const catalog = questionMetrics(state, question.base || resolveTable(question.table), question);
   if (!measures.length || measures.some(id => !catalog.some(m => m.id === id))) {
     return { rows: [], notes: [], truncated: false, error: 'Metrik tidak tersedia untuk tabel atau akun ini. Pilih ulang metrik.' };
   }
@@ -3660,7 +3713,7 @@ function questionToModel(question, state, opts) {
   const info = currentAccountInfo();
   const ownerEmail = String(opts.ownerEmail || question.ownerEmail || (info && info.email) || '').trim().toLowerCase();
   // REST API, berkas, dan Google Sheets tidak pernah memakai mode Live.
-  const mode = isScheduleOnlyConnector(source && source.connector) || opts.mode === 'Terjadwal' ? 'Terjadwal' : 'Live';
+  const mode = opts.mode === 'Terjadwal' || isScheduleOnlyConnector(source && source.connector) ? 'Terjadwal' : 'Live';
   const sourceCache = source && source.cacheSec != null ? Number(source.cacheSec) : NaN;
   const wantedCache = opts.cacheSec != null ? Number(opts.cacheSec) : sourceCache;
   const cacheSec = mode === 'Live' ? (isFinite(wantedCache) && wantedCache > 0 ? wantedCache : 60) : null;
@@ -3679,7 +3732,7 @@ function questionToModel(question, state, opts) {
     });
   });
   const measures = [];
-  const catalog = new Map(questionMetrics(state, question.base || resolveTable(question.table)).map(m => [m.id, m]));
+  const catalog = new Map(questionMetrics(state, question.base || resolveTable(question.table), question).map(m => [m.id, m]));
   if (fields.measures.some(id => !catalog.has(id))) return null;
   // Simpan operand bersama Model agar rasio dihitung ulang pada granularitas dashboard.
   function formula(id) {

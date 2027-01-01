@@ -36,6 +36,8 @@ assert.equal(api.status, 'ready');
 assert.match(api.desc, /simulasi/i);
 assert.ok(B.BI_CONNECTORS.filter(c => c.key !== 'mongo' && c.key !== 'api').every(c => c.status === 'ready' || c.status === 'soon'));
 assert.ok(!B.BI_CONNECTORS.some(c => c.key === 'mongo'));
+assert.ok(!B.BI_CONNECTORS.some(c => /mongo/i.test(c.name + ' ' + c.desc)));
+assert.ok(B.BI_CONNECTORS.find(c => c.key === 'elastic').status === 'soon');
 assert.deepEqual(B.DB_TYPE_SOON.map(c => c.key), ['mongo']);
 assert.match(B.DB_TYPE_SOON[0].desc, /Menyusul/);
 assert.deepEqual(B.BI_CONNECTORS.filter(c => Object.prototype.hasOwnProperty.call(W.DEFAULT_PORT, c.key)).map(c => c.key), ['postgres', 'mysql', 'mssql']);
@@ -57,6 +59,13 @@ const safe = B.restSafePairs(parsed);
 assert.deepEqual(safe, [{ key: 'Accept', value: 'application/json' }, { key: 'updated_since', value: '2026-11-25' }]);
 assert.ok(!JSON.stringify(safe).includes('rahasia'));
 
+assert.equal(B.restPreviewResult('ok').state, 'ready');
+assert.equal(B.restPreviewResult('empty').state, 'empty');
+assert.equal(B.restPreviewResult('cors').state, 'error');
+assert.match(B.restPreviewResult('cors').message, /CORS/);
+assert.match(B.restPreviewResult('error').message, /500/);
+assert.match(B.restMappingError([{ path: 'a', name: 'x', type: 'text' }, { path: 'b', name: 'x', type: 'text' }]), /unik/);
+assert.match(B.restMappingError([]), /minimal satu kolom/);
 const src = {
   id: 'src-rest-1', connector: 'api', name: 'REST API · Order Eksternal',
   detail: B.restSourceDetail(B.REST_SAMPLE.url),
@@ -76,6 +85,7 @@ assert.ok(table.columns.some(c => c.name === 'jumlah' && c.type === 'number'));
 assert.ok(table.columns.some(c => c.name === 'tanggal' && c.type === 'date'));
 assert.equal(table.rows[0].outlet_id, 'O-KGF');
 assert.equal(table.rows[0].kota, 'Jakarta');
+assert.equal(table.rows[0].date, '2026-11-24');
 assert.ok(!JSON.stringify(src).includes('kunci-contoh'));
 assert.equal(B.restTableForSource(Object.assign({}, src, { id: 'src-rest-2', restTableId: 'rest_orders_2' })).id, 'rest_orders_2');
 
@@ -84,16 +94,23 @@ state.sources = state.sources.concat([src]);
 B.syncModelTables(state);
 assert.ok(B.BI_TABLES.rest_orders);
 assert.equal(B.questionTable(src, 'rest_orders'), 'rest_orders');
+assert.ok(B.BI_DIMS.find(d => d.id === 'tanggal').tables.includes('rest_orders'));
+assert.ok(B.BI_DIMS.find(d => d.id === 'outlet').tables.includes('rest_orders'));
+assert.ok(B.questionSources(state).some(s => s.id === src.id));
 const catalog = P.sourceCatalog(state);
 const conn = catalog.find(c => c.connId === src.id);
 assert.ok(conn && conn.tables.some(t => t.table === 'rest_orders' && t.rowCount === 6));
-const metrics = B.questionMetrics(state, 'rest_orders');
+
+const metrics = B.questionMetrics(state, 'rest_orders', { sourceId: src.id, table: 'rest_orders' });
 const sumJumlah = metrics.find(m => m.col === 'jumlah' && m.agg === 'sum');
 assert.ok(sumJumlah);
 const q = { id: 'q-rest', name: 'Total order per outlet', base: 'rest_orders', table: 'rest_orders', sourceId: src.id, dims: ['outlet'], measures: [sumJumlah.id], filters: {}, kind: 'builder' };
 const run = B.runQuestion(q, state);
 assert.equal(run.rows.length, 6);
 assert.equal(run.rows.reduce((a, r) => a + Number(r[sumJumlah.id] || 0), 0), 4310000);
+const byDate = B.runQuestion(Object.assign({}, q, { dims: ['tanggal'] }), state);
+assert.equal(byDate.rows.length, 2);
+assert.equal(byDate.rows.reduce((a, r) => a + Number(r[sumJumlah.id] || 0), 0), 4310000);
 const model = B.questionToModel(q, state, { id: 'ds-rest', mode: 'Live' });
 assert.ok(model);
 assert.equal(model.dataset.mode, 'Terjadwal');
@@ -142,4 +159,12 @@ assert.equal(badTarget.ok, false);
 assert.match(badTarget.reason, /Tujuan harus berupa database/);
 assert.equal(W.requestTarget(state2, { connector: 'postgres', name: 'SQL Tujuan', detail: 'db.test:5432 / x', schemas: ['ods'], sim: 'ok' }).ok, true);
 
-console.log('OK: katalog, MongoDB nonaktif, klasifikasi, pemetaan REST, Question/Model Terjadwal, pipeline ODS eksternal, tolak target ESTHINK/API');
+assert.deepEqual(model.dataset.tables, ['mdl_ds-rest']);
+
+const reopened = B.seedStudio();
+reopened.sources = reopened.sources.concat([JSON.parse(JSON.stringify(src))]);
+B.syncModelTables(reopened);
+assert.ok(B.BI_TABLES.rest_orders);
+assert.equal(B.runQuestion(q, reopened).rows.reduce((a, r) => a + Number(r[sumJumlah.id] || 0), 0), 4310000);
+
+console.log('OK: katalog tanpa MongoDB, REST siap, validasi, redaksi rahasia, state pratinjau, tabel JSON, Question tanggal/outlet, Model Terjadwal, buka ulang, pipeline ODS eksternal, tolak target ESTHINK/API');

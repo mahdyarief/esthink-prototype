@@ -193,7 +193,7 @@ App.page('esthink-sources', async function (el, ctx) {
     var opts = WIZ.SIM_OPTIONS;
     var curKey = simMeta(src).key;
     return h`<div>
-      ${isApi ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'info', body: 'Simulasi read-only: tidak ada request HTTP nyata, kredensial tidak disimpan, dan data contoh tidak masuk DB ESTHINK. Sinkron manual/terjadwal menjalankan pipeline ke ODS DB Analitik eksternal.' })}</div>` : ''}
+      ${isApi ? h`<div style="margin-bottom:10px">${ui.inlineNotice({ tone: 'info', body: 'Simulasi read-only: tidak ada request HTTP nyata, kredensial tidak disimpan, dan data contoh tidak masuk DB ESTHINK. Pratinjau JSON memakai data contoh; CORS bukan error nyata di prototipe ini. Sinkron manual/terjadwal menjalankan pipeline ke ODS DB Analitik eksternal.' })}</div>` : ''}
       ${isGsheet ? (gTabs || (src.tables || []).map(function (t) { return tablePreview(src.id, t); })) : (isBranch ? columns : (src.tables || []).map(function (t) { return tablePreview(src.id, t); }))}
       ${hasKnown || (isGsheet && gTabs) ? '' : h`<div style="font-size:12px;color:var(--text-300);margin-bottom:10px">Tabel baru akan tampil setelah sinkron pertama selesai.</div>`}
       ${connectionSummary(src)}
@@ -373,7 +373,7 @@ App.page('esthink-sources', async function (el, ctx) {
         ? h`<button type="button" data-source-edit="${s.id}" class="bi-source-edit-name" aria-label="Ubah sumber ${s.name}" title="Klik untuk mengubah konfigurasi sumber">${s.name}${App.icon('Pencil', 12, { style: 'opacity:.75;flex:none' })}</button>`
         : h`<span>${s.name}</span>`;
       return h`<tr data-source-row="${(s.name + ' ' + (c ? c.name : '')).toLowerCase()}"${editable ? h` data-source-row-edit="${s.id}" class="bi-src-editable" title="Klik untuk mengubah sumber ${s.name}"` : ''}>
-        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${nameHtml}${s.connector === 'api' ? h`<span class="badge badge-info" style="font-size:9.5px">Simulasi</span>` : ''}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
+        <td style="min-width:200px;overflow-wrap:anywhere"><div style="display:flex;gap:8px;align-items:center">${App.icon(Icon, 15)}<div><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap">${nameHtml}${s.connector === 'api' ? SH.pill('Simulasi', 'info') : ''}${s.ssh ? h`<span class="badge" data-variant="secondary" style="font-size:9.5px">SSH</span>` : ''}</div><div style="font-size:11px;color:var(--text-300)">${s.detail}</div></div></div></td>
         <td>${c ? c.name : ''}</td><td>${(s.tables || []).length}</td>
         <td><div>${s.mode}</div><div style="font-size:11px;color:var(--text-300)">${s.mode === 'Live' ? 'Cache ' + cacheLabel(s.cacheSec) : s.schedule}</div></td>
         <td style="font-family:var(--font-mono);font-size:12px">${(String(s.lastSync).match(/^(.*?)(?: (\d{2}:\d{2}))?$/) || []).slice(1).filter(Boolean).map(function (part) { return h`<div style="white-space:nowrap">${part}</div>`; })}</td>
