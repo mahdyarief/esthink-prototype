@@ -779,6 +779,17 @@ exports.modelParams = (state, pipe) => {
 
 exports.TEMPLATES = [{ id: 'cabang-ods', name: 'Gabungkan cabang ke ODS' }, { id: 'ods-sales', name: 'ODS ke Mart Sales' }, { id: 'kosong', name: 'Kosong' }];
 exports.fromTemplate = id => {
+  if (id === 'contoh-cabang') {
+    // Langkah pembersihannya sama dengan templat cabang; bedanya diringkas lalu langsung menjadi dataset ESTHINK.
+    const p = exports.fromTemplate('cabang-ods'), t = targetNode(p), name = 'Penjualan 3 cabang (contoh)';
+    p.nodes.filter(n => n.kind === 'source').forEach(n => { n.config.saveRaw = false; });
+    p.nodes.splice(-1, 0, mk('aggregate-1', 'aggregate', t.inputs, {
+      by: [{ col: 'tanggal', as: 'date' }, { col: 'outlet_id', as: 'outlet_id' }, { col: 'cabang', as: 'cabang' }, { col: 'kategori', as: 'kategori' }],
+      aggs: [{ fn: 'sum', col: 'nilai', as: 'pendapatan', label: 'Pendapatan cabang', fmt: 'idr' }, { fn: 'count', col: '', as: 'transaksi', label: 'Transaksi cabang', fmt: 'int' },
+        { fn: 'sum', col: 'jumlah', as: 'item', label: 'Item cabang', fmt: 'int' }] }));
+    t.inputs = ['aggregate-1'];
+    return Object.assign(p, { id: 'pl-contoh-cabang-' + ownerSlug(account()), name, target: { connId: 'esthink', layer: '', table: name, mode: 'ganti', keys: [], grain: 'per outlet per kategori per hari' } });
+  }
   const stop = r => Object.assign(r, { act: 'hentikan' });
   let name, schedule, nodes, target;
   if (id === 'cabang-ods') {
