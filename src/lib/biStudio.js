@@ -8,6 +8,8 @@ exports.dashDomain = exports.NO_AXIS_NEEDED = exports.BI_VISUALS = exports.BI_TO
 exports.PREP_MIN_WIDTH = 1024;
 exports.PREP_WIDTH_HINT = 'Untuk menyusun alur di Data Preparation, gunakan layar dengan lebar minimal ' + exports.PREP_MIN_WIDTH + ' px.';
 exports.dimLabel = dimLabel;
+// Cara hitung angka dasar, dipakai Model Data dan Metric Builder.
+exports.MEASURE_AGGS = [['sum', 'Dijumlahkan'], ['avg', 'Dirata-rata'], ['max', 'Nilai terbesar'], ['min', 'Nilai terkecil'], ['count', 'Dihitung barisnya']];
 // Pilihan jadwal dan cache sumber, dipakai wizard sumber dan Model Data.
 exports.GSHEET_ACCESS_MODES = [['service-account', 'Akun layanan (service account)'], ['oauth', 'Akun Google (OAuth)']];
 exports.GSHEET_SERVICE_ACCOUNT = 'esthink-reader@esthink-analytics.iam.gserviceaccount.com';
@@ -1192,7 +1194,7 @@ function mergeSharedDef(item, sd) {
   const iv = Number(item && item.version) || 1;
   const sv = Number(sd.version) || 1;
   if (sv >= iv) {
-    ['status', 'version', 'history', 'reviewedBy', 'certifiedBy'].forEach(k => { if (sd[k] !== undefined) merged[k] = sd[k]; });
+    ['status', 'submitted', 'version', 'history'].forEach(k => { if (sd[k] !== undefined) merged[k] = sd[k]; });
   }
   if (sv > iv) {
     ['label', 'methodNote', 'a', 'op', 'b', 'scale', 'fmt', 'desc', 'createdBy'].forEach(k => { if (sd[k] !== undefined) merged[k] = sd[k]; });
@@ -1202,7 +1204,7 @@ function mergeSharedDef(item, sd) {
 function sharedRecordRemainsShared(sd) {
   if (!sd) return false;
   const st = String(sd.status || '');
-  if (st === 'Reviewed') return true;
+  if (st === 'Reviewed' || sd.submitted) return true;
   if (st === 'Certified') {
     const hist = Array.isArray(sd.history) ? sd.history : [];
     return hist.some(e => e && (e.to === 'Reviewed' || e.to === 'Certified'));
@@ -1598,7 +1600,7 @@ function loadStudio() {
     try { localStorage.setItem(k, JSON.stringify(personalOut)); } catch (e) {}
   }
   base.revokedModels = computeRevokedModels(base);
-  return markModelMeasuresDraft(base);
+  return markCalcsDraft(markModelMeasuresDraft(base));
 }
 function saveStudio(state) {
   const info = currentAccountInfo();
@@ -2192,9 +2194,9 @@ function canCertify(state, metric) {
     m = hit ? hit.def : null;
   }
   if (!m) return { ok: false, reason: 'Metrik tidak ditemukan.' };
-  if (!can('metric.certify')) return { ok: false, reason: 'Hanya Organization Admin atau Metric Owner yang dapat mensertifikasi metrik.' };
+  if (!can('metric.certify')) return { ok: false, reason: 'Hanya Organization Admin atau Metric Owner yang dapat meninjau dan mensertifikasi metrik.' };
   const creator = String(m.createdBy || '').trim().toLowerCase();
-  if (creator && creator === info.email) return { ok: false, reason: 'Pembuat metrik tidak dapat mensertifikasi metriknya sendiri.' };
+  if (creator && creator === info.email) return { ok: false, reason: 'Pembuat metrik tidak dapat meninjau atau mensertifikasi metriknya sendiri.' };
   return { ok: true, reason: '' };
 }
 exports.canCertify = canCertify;
@@ -2214,7 +2216,7 @@ exports.guardPage = guardPage;
 function maySeeReviewedDef(it, info) {
   if (!it || !info) return false;
   const status = String(it.status || '');
-  if (status === 'Reviewed') return canCertify(null, it).ok;
+  if (status === 'Reviewed' || it.submitted) return canCertify(null, it).ok;
   if (status === 'Certified') {
     const hist = Array.isArray(it.history) ? it.history : [];
     if (!hist.some(e => e && (e.to === 'Reviewed' || e.to === 'Certified'))) return false;
@@ -2231,6 +2233,7 @@ function metricStatusResult(stateObj, ok, reason) {
   try { Object.defineProperty(out, 'state', { value: out, enumerable: false, configurable: true }); } catch (e) {}
   return out;
 }
+/** entry.submitted: metrik tetap Draft tetapi diajukan, jadi terlihat oleh peninjau. */
 function setMetricStatus(state, metricId, status, entry) {
   const st = state || {};
   const info = currentAccountInfo();
@@ -2246,7 +2249,7 @@ function setMetricStatus(state, metricId, status, entry) {
   const creator = String(permDef.createdBy || '').trim().toLowerCase();
   const ownerEmail = String(permDef.ownerEmail || (existing && existing.ownerEmail) || '').trim().toLowerCase();
   const isOwner = (creator && creator === info.email) || (ownerEmail && ownerEmail === info.email);
-  if (status === 'Certified') {
+  if (status === 'Certified' || status === 'Reviewed') {
     const chk = canCertify(st, permDef);
     if (!chk.ok) return metricStatusResult(st, false, chk.reason);
   } else if (!isOwner) {
@@ -2268,13 +2271,14 @@ function setMetricStatus(state, metricId, status, entry) {
     if (!histEntry.byRole) histEntry.byRole = info.roleLabel;
   }
   const nextHistory = histEntry ? baseHistory.concat([histEntry]) : baseHistory.slice();
-  const nextDef = Object.assign({}, def, { status: status, version: nextVersion, history: nextHistory });
+  const submitted = status === 'Draft' && !!(entry && entry.submitted);
+  const nextDef = Object.assign({}, def, { status: status, submitted: submitted, version: nextVersion, history: nextHistory });
   let sharedOk = true;
   if (existing) {
-    const updated = Object.assign({}, existing, { status: status, version: nextVersion, history: nextHistory });
+    const updated = Object.assign({}, existing, { status: status, submitted: submitted, version: nextVersion, history: nextHistory });
     shared[cat] = shared[cat].map(x => x && x.id === metricId ? updated : x);
     sharedOk = writeSharedStoreData(shared) !== false;
-  } else if (status && status !== 'Draft') {
+  } else if (status && (status !== 'Draft' || submitted)) {
     const rec = Object.assign({}, nextDef, { ownerEmail: nextDef.ownerEmail || def.createdBy || info.email });
     shared[cat] = (shared[cat] || []).concat([rec]);
     sharedOk = writeSharedStoreData(shared) !== false;
@@ -4341,6 +4345,13 @@ function seedStudio() {
     dashboards: [...seedDashboards(), ...(0, _biDomainData.domainDashboards)()]
   };
 }
+/** Metrik turunan buatan pengguna tanpa status (dulu disimpan Report Builder) belum pernah diperiksa, jadi Draft. */
+function markCalcsDraft(state) {
+  const seeds = seedDefinitionSets().calcs, unchecked = c => c && c.id && !c.status && !seeds.has(c.id);
+  if (!state || !Array.isArray(state.calcs) || !state.calcs.some(unchecked)) return state;
+  const me = currentAccountInfo()?.email;
+  return { ...state, calcs: state.calcs.map(c => unchecked(c) ? { ...c, status: 'Draft', createdBy: c.createdBy || c.ownerEmail || me } : c) };
+}
 /** Ukuran pada Model buatan pengguna (tabel mdl_*) tanpa status menjadi Draft dan
  * tanpa pembuat diisi createdBy/ownerEmail dari pemilik modelnya (termasuk state lama). */
 function markModelMeasuresDraft(state) {
@@ -4397,7 +4408,7 @@ function mergeSeed(state) {
     dashboards
   };
   merged.revokedModels = computeRevokedModels(merged);
-  return markModelMeasuresDraft(merged);
+  return markCalcsDraft(markModelMeasuresDraft(merged));
 }
 
 // ── Jadwal pusat & riwayat simulasi (gelombang 2) ────────────────────────────

@@ -196,26 +196,29 @@
     'studio-metric': [
       step('Metrik Pendapatan per Pengunjung Uji tersimpan sebagai Draft',
         async function (a) {
-          if (!document.querySelector('[data-bi-metric-field="label"]')) await a.click('[data-bi-metric-new]');
+          await a.select('[data-bi-metric-model]', 'ds-kinerja');
+          await a.click('[data-bi-metric-new]');
+          await a.select('[data-bi-metric-field="a"]', 'pendapatan');
+          await a.select('[data-bi-metric-field="b"]', 'pengunjung');
           await a.fill('[data-bi-metric-field="label"]', 'Pendapatan per Pengunjung Uji');
           await a.click('[data-bi-metric-save]');
         },
         function () {
           return metricStatusByLabel('Pendapatan per Pengunjung Uji') === 'Draft' ? 'Metrik tersimpan: status Draft.' : '';
         }),
-      step('Metrik berubah menjadi Reviewed; pembuat tidak melihat tombol Sertifikasi',
+      step('Metrik diajukan; pembuat tidak melihat tombol Tandai Reviewed',
         async function (a) {
-          if (!document.querySelector('[data-bi-metric-review^="m-"]')) await a.click('[data-bi-metric-open^="m-"]');
-          await a.click('[data-bi-metric-review^="m-"]');
+          if (!document.querySelector('[data-bi-metric-submit^="m-"]')) await a.click('[data-bi-metric-open^="m-"]');
+          await a.click('[data-bi-metric-submit^="m-"]');
         },
         function () {
           var card = metricCardByLabel('Pendapatan per Pengunjung Uji');
           var badge = card && card.querySelector('[data-bi-metric-status]');
           var note = card && card.querySelector('[data-bi-metric-owner-note]');
-          if (!badge || badge.getAttribute('data-status') !== 'Reviewed') return '';
-          if (card.querySelector('[data-bi-metric-certify]')) return '';
+          if (!badge || !badge.hasAttribute('data-submitted')) return '';
+          if (card.querySelector('[data-bi-metric-review]')) return '';
           if (!note) return '';
-          return 'Metrik berubah: status Reviewed; Sertifikasi tidak tampil (' + (note.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) + ').';
+          return 'Metrik menunggu tinjauan; Tandai Reviewed tidak tampil (' + (note.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) + ').';
         }),
       step('Metrik contoh Konversi dikembalikan ke Draft lalu ditandai Reviewed',
         async function (a) {

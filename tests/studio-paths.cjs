@@ -10,6 +10,8 @@ async function check(browser, width) {
   const value = selector => page.inputValue(selector);
   const metric = '[data-bi-metric-field=label]';
   const menu = '[data-q-add-menu=measure]';
+  /** Pilih dua metrik dasar pertama yang satuannya boleh digabung dengan operasi itu. */
+  const formula = async () => { await page.selectOption('[data-bi-metric-field=a]', { index: 1 }); await page.selectOption('[data-bi-metric-field=b]', { index: 2 }); };
   page.setDefaultTimeout(8000);
   await page.goto(process.argv[2]);
   await page.getByText('Retail Intelligence', { exact: true }).first().click();
@@ -94,6 +96,7 @@ async function check(browser, width) {
   assert.equal(await value('[data-q-table]'), output);
   await page.goBack();
   await click('[data-start-metric]');
+  await formula();
   await page.fill(metric, 'Rasio hasil Prep');
   await page.selectOption('[data-bi-metric-field=op]', '+');
   await click('[data-bi-metric-save]');
@@ -102,6 +105,7 @@ async function check(browser, width) {
   await dashboard('Hasil Prep', output, 'src-esthink');
 
   await startFrom('metric', 'transactions');
+  await formula();
   await page.fill(metric, 'Nilai per transaksi');
   await click('[data-bi-metric-save]');
   await click('[data-use-question]');
@@ -116,6 +120,7 @@ async function check(browser, width) {
     const text = await page.locator(menu).innerText();
     for (const label of ['Metrik dasar', 'Metrik tersimpan', 'Buat metrik baru']) assert.ok(text.includes(label));
     await click('[data-q-create-metric]');
+    await formula();
     await page.fill(metric, cancel ? 'Dibatalkan' : 'Metrik kedua');
     if (cancel) await click('[data-bi-metric-close]');
     else { await click('[data-bi-metric-save]'); await click('[data-use-question]'); }

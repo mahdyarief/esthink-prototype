@@ -100,7 +100,6 @@ App.page('esthink-bi-builder', async function (el, ctx) {
   var dirty = false;
   var autosaveTimer = null;
   var autosaveMsg = '';
-  var calcOpen = false;
   var alertFor = null;
   var pub = null;
   var ins = {};
@@ -1021,7 +1020,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       ${groupHtml('DIMENSI', shown.filter(function (f) { return f.kind === 'text' || f.kind === 'date'; }), selV)}
       ${groupHtml('METRIK', shown.filter(function (f) { return f.kind === 'number'; }), selV)}
       ${groupHtml('METRIK TURUNAN', shown.filter(function (f) { return f.kind === 'calc'; }), selV)}
-      <button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="width:100%;justify-content:center" data-bi-new-calc>${App.icon('Sigma', 12)} Metrik turunan baru</button>
+      ${SH.can('metric.create') ? h`<button type="button" class="btn-sm-ghost" data-variant="ghost" data-size="sm" style="width:100%;justify-content:center" data-bi-new-calc>${App.icon('Sigma', 12)} Buat metrik turunan</button>` : ''}
     </aside>`;
 
     var cardSpecs = [];
@@ -1107,35 +1106,17 @@ App.page('esthink-bi-builder', async function (el, ctx) {
       if (tf) tf.focus();
     }
     SH.mountCards(el, B, cardSpecs, pendingMounts, function () { return disposed; }, function (d) { destroys.push(d); });
-    if (calcOpen) openCalc();
     if (alertFor) openAlert(alertFor);
     if (pub) openPublish();
     rendering = false;
     if (renderQueued) { renderQueued = false; render(); }
   }
 
-  function openCalc() {
-    var st = studio.get();
-    var ds = dsOf();
-    if (!ds) return;
-    var F = B.fieldsOf(ds, st.measures, st.calcs);
-    SH.openCalcModal({
-      onClose: function () { calcOpen = false; restoreTriggerFocus('[data-bi-new-calc]'); },
-      options: F.measures.concat(F.calcs),
-      onSave: function (c) {
-        if (!canCreateDashboard()) {
-          ui.toast('error', 'Peran akun aktif tidak dapat menambah metrik turunan.');
-          return;
-        }
-        var ok = false;
-        suppress = true;
-        try {
-          ok = studio.update(function (s) { return Object.assign({}, s, { calcs: s.calcs.concat([Object.assign({ id: B.uid('calc') }, c)]) }); });
-        } finally { suppress = false; }
-        if (ok) ui.toast('success', 'Metrik turunan "' + c.label + '" ditambahkan ke model');
-        render();
-      }
-    });
+  /** Metrik hanya dibuat di Metric Builder. Laporan disimpan dulu supaya bisa dilanjutkan. */
+  function openMetricBuilder() {
+    if (dirty && !autosave()) { ui.toast('error', 'Isi nama dashboard dulu agar laporan ini tersimpan.'); return; }
+    var saved = studio.get().dashboards.some(function (d) { return d.id === draft.id; });
+    ctx.navigate('esthink-bi-metric', { dataset: draft.dataset, ...(saved && { report: draft.id }) });
   }
   function openAlert(vid) {
     var v = (draft.visuals || []).find(function (x) { return x.id === vid; });
@@ -1348,7 +1329,7 @@ App.page('esthink-bi-builder', async function (el, ctx) {
     if (t.closest && t.closest('[data-bi-add-visual]')) { var sv = sel; sel = null; addVisual('bar'); render(); return; }
     var addType = t.closest && t.closest('[data-bi-add-type]');
     if (addType) { addVisual(addType.getAttribute('data-bi-add-type')); render(); return; }
-    if (t.closest && t.closest('[data-bi-new-calc]')) { calcOpen = true; render(); return; }
+    if (t.closest && t.closest('[data-bi-new-calc]')) { openMetricBuilder(); return; }
     var panelDone = t.closest && t.closest('[data-bi-panel-done]');
     if (panelDone) { sel = null; render(); return; }
     var typeBtn = t.closest && t.closest('[data-bi-type]');

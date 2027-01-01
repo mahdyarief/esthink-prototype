@@ -788,51 +788,6 @@ import './intelligence-filters.js';
       ${fixed || opts.time === 'mixed' ? h`<small style="flex-basis:100%;color:var(--text-200)">${fixed ? 'Filter tanggal nonaktif. Data tidak memiliki kolom tanggal. Pertahankan tanggal saat agregasi untuk memfilter periode.' : 'Periode hanya berlaku untuk visual bertanggal. Visual tanpa tanggal menampilkan seluruh data.'}</small>` : ''}</div>`;
   }
 
-  // ── CalcModal (ported from BiModel.jsx) ───────────────────────────────────
-  // openCalcModal({options, onSave}) ; options: measures+calcs [{id,label}]
-  function openCalcModal(o) {
-    var f = { label: '', a: 'pendapatan', op: '/', b: 'kwh', scale: 1, fmt: 'idr' };
-    var L = function (id) { var found = (o.options || []).find(function (x) { return x.id === id; }); return found ? found.label : id; };
-    function body() {
-      var optsA = (o.options || []).map(function (opt) { return h`<option value="${opt.id}"${f.a === opt.id ? h` selected` : ''}>${opt.label}</option>`; });
-      var optsB = (o.options || []).map(function (opt) { return h`<option value="${opt.id}"${f.b === opt.id ? h` selected` : ''}>${opt.label}</option>`; });
-      var optsOp = ['/', '-', '+', '*'].map(function (op) { return h`<option value="${op}"${f.op === op ? h` selected` : ''}>${op}</option>`; });
-      var optsFmt = [['idr', 'Rupiah'], ['pct', 'Persen'], ['int', 'Angka bulat'], ['dec', 'Desimal']].map(function (pair) { return h`<option value="${pair[0]}"${f.fmt === pair[0] ? h` selected` : ''}>${pair[1]}</option>`; });
-      return h`<div class="et-stack" style="display:grid;grid-template-columns:1fr 80px 1fr;gap:0 10px">${ui.field({ label: 'Nama', required: true, span: 3, id: 'calc-label', control: h`<input id="calc-label" aria-label="Nama metrik turunan baru" data-calc-field="label" value="${f.label}" placeholder="mis. Pendapatan per kWh" class="input">` })}${ui.field({ label: 'Metrik A', span: 1, id: 'calc-a', control: h`<select id="calc-a" aria-label="Metrik A metrik turunan baru" data-calc-field="a" class="select">${optsA}</select>` })}${ui.field({ label: 'Operasi', span: 1, id: 'calc-op', control: h`<select id="calc-op" aria-label="Operasi metrik turunan baru" data-calc-field="op" class="select">${optsOp}</select>` })}${ui.field({ label: 'Metrik B', span: 1, id: 'calc-b', control: h`<select id="calc-b" aria-label="Metrik B metrik turunan baru" data-calc-field="b" class="select">${optsB}</select>` })}${ui.field({ label: 'Dikali', span: 1, id: 'calc-scale', hint: '100 untuk persen', control: h`<input id="calc-scale" aria-label="Pengali skala metrik turunan baru" data-calc-field="scale" type="number" value="${f.scale}" class="input">` })}${ui.field({ label: 'Format', span: 2, id: 'calc-fmt', control: h`<select id="calc-fmt" aria-label="Format metrik turunan baru" data-calc-field="fmt" class="select">${optsFmt}</select>` })}</div><div style="font-size:12px;background:var(--bg-overlay);padding:10px;border-radius:6px;font-family:var(--font-mono)">${f.label || 'Metrik baru'} = ${calcText(f, L)}</div>`;
-    }
-    function footer() {
-      return (!f.label.trim() ? h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save disabled>Simpan</button>` : h`<button type="button" class="btn-sm-outline" data-calc-cancel>Batal</button><button type="button" class="btn-sm" data-calc-save>Simpan</button>`);
-    }
-    var handle = ui.modal.open({
-      title: 'Metrik turunan baru', sub: 'Gabungkan dua metrik dengan satu operasi', width: 560, onClose: (o.onClose||null),
-      body: body(), footer: footer()
-    });
-    handle.el.addEventListener('input', function (e) {
-      var t = e.target.closest && e.target.closest('[data-calc-field]');
-      if (!t) return;
-      f[t.getAttribute('data-calc-field')] = t.value;
-      handle.setBody(body());
-      handle.setFooter(footer());
-      var again = handle.el.querySelector('[data-calc-field="' + t.getAttribute('data-calc-field') + '"]');
-      if (again) { again.focus(); try { again.setSelectionRange(again.value.length, again.value.length); } catch (err) {} }
-    });
-    handle.el.addEventListener('change', function (e) {
-      var t = e.target.closest && e.target.closest('[data-calc-field]');
-      if (!t) return;
-      f[t.getAttribute('data-calc-field')] = t.value;
-      handle.setBody(body());
-      handle.setFooter(footer());
-    });
-    handle.el.addEventListener('click', function (e) {
-      if (e.target.closest && e.target.closest('[data-calc-cancel]')) { handle.close(); }
-      else if (e.target.closest && e.target.closest('[data-calc-save]') && f.label.trim()) {
-        handle.close();
-        o.onSave(Object.assign({}, f, { scale: +f.scale }));
-      }
-    });
-    return handle;
-  }
-
   // ── VisualCard (ported from BiBuilder, minus drag/resize wiring handled by page) ──
   // exploreMenu: tampilkan tombol Telusuri, pengganti tombol mode drill dan AI Insight per kartu.
   // actions: tombol kartu milik halaman, menggantikan tombol AI Insight.
@@ -1154,7 +1109,6 @@ import './intelligence-filters.js';
     changedPeriod: changedPeriod,
     periodInputs: periodInputs,
     slicersHtml: slicersHtml,
-    openCalcModal: openCalcModal,
     visualCardHtml: visualCardHtml,
     mountLineage: mountLineage,
     BI_COLORS: BI_COLORS,
